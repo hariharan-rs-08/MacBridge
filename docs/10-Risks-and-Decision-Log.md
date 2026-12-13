@@ -66,6 +66,27 @@ Likelihood and impact: H high, M medium, L low.
 | [ADR-020](adr/ADR-020-Agent-Driven-Companion.md) | Thin companion: native renderer for agent-defined widgets and dashboards | Accepted |
 | [ADR-021](adr/ADR-021-Optional-iCloud-Alerts.md) | Optional alerts through the user's iCloud | Proposed |
 
+### Decided by default (2026-12-13, revisit after the end-of-project test)
+
+The product owner asked for the build to continue through every phase
+without review stops and to test at the end. These defaults close the
+items that were waiting for a decision; each can be changed after testing.
+
+| Item | Default |
+|---|---|
+| UX Q1: when sharing starts | After onboarding. The listener runs only on a trusted network, and only while a device is paired or a pairing window is open |
+| UX Q2: devices without a camera | Yes: "Copy pairing link" on the Mac, "Paste link" on the companion |
+| UX Q3: permission names | As drafted |
+| UX Q4: Mac asleep | "The Mac is asleep. MacBridge can't wake it; it reconnects when the Mac wakes." |
+| UX Q5: identity warning | As drafted; actions "Pair again" and "Remove this Mac" |
+| Renderer level 1 | The 14 proposed primitives (S5 result), with the `list` and `picker` bindings designed in 4.14 |
+| Companion key storage | Secure Enclave when TLS client authentication accepts it (checked once at first launch), otherwise a software key, this device only |
+| Mac signing | Apple Development for local builds; a scripted Developer ID sign, notarize and staple step runs when a Developer ID certificate is present |
+| iOS install channel | Development builds installed from Xcode or `devicectl`; the app warns 14 days before the profile expires |
+| Mac updates | Sparkle 2, pinned, Mac app only, appcast on GitHub Releases; on once Developer ID signing exists |
+| VPN, internet access, iCloud alerts (6b), installing the companion over USB | Not in scope |
+| S1/S3/S4 device runs, S5 accessibility | Built on the written fallbacks; the device checks are in the [test guide](13-Test-Guide.md) |
+
 ## 10.3 Open decisions
 
 - Signing team for Developer ID and device builds (blocks the Developer ID part of the key-storage spike, R-29).

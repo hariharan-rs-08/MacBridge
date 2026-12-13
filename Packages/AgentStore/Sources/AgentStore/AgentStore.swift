@@ -1,7 +1,5 @@
-
-/// Paired devices, grants, automations, dashboards, trusted networks, audit files.
-///
-/// Phase 0 skeleton: real types arrive in Phase 1.
+/// Paired devices, grants, automations, dashboards, trusted networks and audit
+/// files on disk (docs 4.15).
 public enum AgentStoreModule {
     public static let name = "AgentStore"
 }

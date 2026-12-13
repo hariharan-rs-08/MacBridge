@@ -36,7 +36,8 @@ let package = Package(
             dependencies: [
                 "AgentServer",
                 .product(name: "BridgeTestSupport", package: "BridgeTestSupport"),
-            ]
+            ],
+            resources: [.copy("Fixtures")]
         ),
     ],
     swiftLanguageModes: [.v6]

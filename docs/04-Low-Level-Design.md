@@ -466,10 +466,13 @@ Rules:
 ## 4.15 Agent persistence and migrations
 
 - Files in `~/Library/Application Support/MacBridge`: `devices.json` (devices and grants), `automations.json`, `dashboards.json`, `networks.json`, and the audit files.
-- Each file is `{schemaVersion, revision, data}`. `devices.json` also carries an HMAC signature (6.10).
+- Each file has two lines: a header `{"schemaVersion":n,"revision":r,"signature":"…"}` and the data as compact JSON. Keeping the data on its own line lets the signature cover its exact bytes, with no re-encoding, while the file stays readable.
+- `devices.json` is signed: the HMAC-SHA256 covers `"<file name>|<schemaVersion>|<revision>|" + data`, so a file can't be swapped with another store's file or given an edited header (6.10). The key is a 256-bit generic password in the data-protection Keychain, this device only (`KeychainStoreKey`).
+- Implemented by `VersionedStore` and `AtomicFile` in `AgentStore`; `PersistentDeviceRegistry` in `AgentServer` keeps the devices. A file from a newer app is left untouched and never overwritten.
+- `Tests/AgentServerTests/Fixtures/devices.v<n>.json` keeps one signed file per released schema; each must keep loading.
 - Writes are atomic: write a temporary file, `fsync`, rename.
-- Before a migration the old file is copied to `Backups/<name>.<schemaVersion>.json`; the last 3 are kept.
-- A file that fails to decode or verify is moved aside, never overwritten. The Mac app shows what is affected and offers to restore a backup or pair again.
+- Before a migration the old file is copied to `Backups/<name>.v<schemaVersion>.<time>.json`; the last 3 are kept. After a migration the file is rewritten in the current schema.
+- A file that fails to decode or verify is moved to `Quarantine/`, never overwritten. The Mac app shows what is affected and offers to restore a backup or pair again.
 - CI runs migration tests from every released schema.
 
 ## 4.16 Version compatibility
