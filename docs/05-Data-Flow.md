@@ -16,7 +16,17 @@ sequenceDiagram
 
 The TXT record carries `agentID` (so the companion can mark a result as
 "paired") and the supported protocol range. It never carries keys,
-codes or user data.
+codes or user data. As built (`BridgeDiscovery`): keys `v` (record
+version, `1`), `id` (agent ID) and `pv` (`min-max`); records that don't
+parse are ignored. A paired Mac's session tries the Bonjour endpoint first
+and the stored addresses after it; seeing the Mac on Bonjour skips any
+retry wait.
+
+macOS Local Network privacy hides browse results from unsigned
+command-line processes (found while building; `dns-sd` and resolution of a
+known service name still work). The automated test therefore connects
+through the agent's service by name, and browsing is checked in the apps
+([test guide](13-Test-Guide.md) 1.6).
 
 The agent advertises only on trusted networks
 ([ADR-019](adr/ADR-019-Trusted-Networks.md)). On other networks nothing

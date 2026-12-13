@@ -30,3 +30,5 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 | 1.3 | Pair the iPhone, force-quit the companion, reopen it | It reconnects to the same Mac without pairing again |
 | 1.4 | On the iPhone, Settings > Diagnostics shows the key storage | "Secure Enclave" on any iPhone with one; "Software" means the self-test failed: please report it with the diagnostics export |
 | 1.5 | "Forget this Mac" on the iPhone while connected | The device disappears from the Mac's device list |
+| 1.6 | Open the companion on the same Wi-Fi as the Mac | The Mac appears in the list within a few seconds, marked "Paired" if it is |
+| 1.7 | Deny Local Network on the iPhone (Settings > Privacy > Local Network), reopen the companion | The "Local Network access is off" screen with a button to Settings |

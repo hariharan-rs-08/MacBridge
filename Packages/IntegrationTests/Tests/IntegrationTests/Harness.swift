@@ -36,12 +36,14 @@ struct TestAgent {
     let agentID: UUID
 
     static func start(identity: TestIdentity = TestIdentities.load(.agent), registry: InMemoryDeviceRegistry = InMemoryDeviceRegistry(),
-                      agentID: UUID = UUID(), port: UInt16 = 0, heartbeatInterval: TimeInterval = 0.2) async throws -> TestAgent {
+                      agentID: UUID = UUID(), port: UInt16 = 0, heartbeatInterval: TimeInterval = 0.2,
+                      advertiseAs name: String? = nil) async throws -> TestAgent {
         let desk = ApprovalDesk()
         let coordinator = PairingCoordinator(agentID: agentID, agentPin: identity.pin, registry: registry) { desk.handle($0) }
         desk.coordinator = coordinator
-        var configuration = AgentConfiguration(agentID: agentID, agentName: "Test Mac", agentVersion: "0.1.0")
+        var configuration = AgentConfiguration(agentID: agentID, agentName: name ?? "Test Mac", agentVersion: "0.1.0")
         configuration.port = port
+        configuration.advertise = name != nil
         configuration.heartbeatInterval = heartbeatInterval
         configuration.heartbeatTimeout = 1
         configuration.preAuthTimeout = 2

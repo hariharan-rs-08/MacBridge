@@ -35,7 +35,7 @@
     "CompanionRenderer": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore"], "imports": ["SwiftUI", "Charts"]},
     "CompanionStore": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore"], "imports": []},
     "CompanionSession": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport"], "imports": ["Network", "Security"]},
-    "IntegrationTests": {"kind": "test", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport", "BridgeTestSupport", "AgentServer", "CompanionSession"], "imports": ["Network", "Security"]}
+    "IntegrationTests": {"kind": "test", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport", "BridgeDiscovery", "BridgeTestSupport", "AgentServer", "CompanionSession"], "imports": ["Network", "Security"]}
   },
   "apps": {
     "Apps/MacBridge-macOS": {

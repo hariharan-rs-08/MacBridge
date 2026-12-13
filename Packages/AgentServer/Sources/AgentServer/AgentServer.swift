@@ -1,4 +1,5 @@
 import BridgeCore
+import BridgeDiscovery
 import BridgeProtocol
 import BridgeSecurity
 import BridgeTransport
@@ -24,6 +25,8 @@ public struct AgentConfiguration: Sendable {
     /// `pair.result`) within this time (docs 6.11).
     public var preAuthTimeout: TimeInterval = 10
     public var limits = ConnectionLimits()
+    /// Publish `_macbridge._tcp` on Bonjour (docs 5.1). Off in most tests.
+    public var advertise = true
 
     public init(agentID: UUID, agentName: String, agentVersion: String) {
         self.agentID = agentID
@@ -70,6 +73,11 @@ public final class AgentServer: @unchecked Sendable {
         let parameters = BridgeTLS.serverParameters(identity: identity, queue: queue)
         parameters.allowLocalEndpointReuse = true
         let listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: configuration.port) ?? .any)
+        if configuration.advertise {
+            let advert = ServiceAdvert(agentID: configuration.agentID, protocolMin: ProtocolVersion.supported.lowerBound,
+                                       protocolMax: ProtocolVersion.supported.upperBound)
+            listener.service = NWListener.Service(name: configuration.agentName, type: BridgeService.type, txtRecord: advert.txtRecord)
+        }
         self.listener = listener
         listener.newConnectionHandler = { [weak self] connection in
             guard let self else { connection.cancel(); return }

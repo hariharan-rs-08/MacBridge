@@ -48,6 +48,8 @@ public actor CompanionSession {
     private var generation = 0
     private var rpc: FramedRPC?
     private var hostIndex = 0
+    /// The Mac's Bonjour endpoint while it is being seen (tried first).
+    private var discoveredEndpoint: NWEndpoint?
     private var lastReceived: TimeInterval = 0
     private var retryTask: Task<Void, Never>?
     private var probeTask: Task<Void, Never>?
@@ -74,6 +76,18 @@ public actor CompanionSession {
     public func enterForeground() { handle(.foregrounded) }
     public func networkChanged() { handle(.networkChanged) }
     public func retry() { handle(.userRetry) }
+
+    /// Bonjour saw this Mac (or lost it). Seeing it skips any wait (docs 4.6).
+    public func discovered(_ endpoint: NWEndpoint?) {
+        let wasUnknown = discoveredEndpoint == nil
+        discoveredEndpoint = endpoint
+        guard endpoint != nil, wasUnknown else { return }
+        switch machine.state {
+        case .reconnecting: handle(.networkChanged)
+        case .failed(.unreachable), .macUnavailable: handle(.macReappeared)
+        default: break
+        }
+    }
 
     /// One request on the authenticated session.
     public func request<B: BridgeBody, R: BridgeBody>(_ op: OperationID, _ body: B, as type: R.Type) async throws(RequestError) -> R {
@@ -158,12 +172,14 @@ public actor CompanionSession {
     private func open() {
         generation += 1
         let generation = generation
-        let host = mac.hosts[hostIndex % max(mac.hosts.count, 1)]
+        let endpoints = (discoveredEndpoint.map { [$0] } ?? [])
+            + mac.hosts.map { NWEndpoint.hostPort(host: NWEndpoint.Host($0), port: NWEndpoint.Port(rawValue: mac.port)!) }
+        let endpoint = endpoints[hostIndex % max(endpoints.count, 1)]
         let observer = PinObserver()
         let parameters = BridgeTLS.clientParameters(identity: identity.identity, agentPin: mac.agentPin, queue: queue) {
             if let pin = $0 { observer.set(pin) }
         }
-        let connection = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: mac.port)!, using: parameters)
+        let connection = NWConnection(to: endpoint, using: parameters)
         let queue = self.queue
         let timeout = settings.connectTimeout
         Task {
