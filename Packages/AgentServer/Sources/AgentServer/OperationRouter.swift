@@ -30,6 +30,7 @@ public actor OperationRouter {
     public enum Outcome: Sendable {
         case body(any BridgeBody)
         case error(WireError)
+        case stream(OperationStream)
     }
 
     public init(registry: OperationRegistry, clock: any BridgeClock, audit: any AuditSink,
@@ -115,6 +116,13 @@ public actor OperationRouter {
         let deadline = header.deadlineMs.map { clock.now + Double($0) / 1000 }
         let context = RequestContext(principal: .device(deviceID), deviceID: deviceID, grants: grants,
                                      requestID: header.id, instanceID: instanceID, deadline: deadline)
+        if registry[op]?.event != nil, let streaming = handler as? any StreamingOperationHandler {
+            do throws(WireError) {
+                return await finish(policy, principal, .stream(try await streaming.subscribe(request, context: context)))
+            } catch {
+                return await finish(policy, principal, .error(error))
+            }
+        }
         let outcome = await run(handler, request, context, timeout: header.deadlineMs.map { Double($0) / 1000 },
                                 kind: policy.kind)
         // 10. Remember the outcome under the idempotency key.
@@ -161,7 +169,7 @@ public actor OperationRouter {
     private func finish(_ policy: OperationPolicy, _ principal: String, _ outcome: Outcome) async -> Outcome {
         if policy.kind == .command {
             let result: String = switch outcome {
-            case .body: "ok"
+            case .body, .stream: "ok"
             case let .error(error): error.code.rawValue
             }
             await audit.record(AuditEntry(time: Date(), principal: principal, op: policy.op, outcome: result))

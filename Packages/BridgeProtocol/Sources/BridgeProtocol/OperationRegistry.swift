@@ -80,9 +80,20 @@ public struct OperationRegistry: Sendable {
         OperationSpec(.pairResult, request: Empty.self, response: PairResult.self, idempotent: true, preAuth: true),
         OperationSpec(.capabilitiesList, request: Empty.self, response: CapabilityList.self, idempotent: true),
         OperationSpec(.deviceForget, request: Empty.self, response: Empty.self, idempotent: true),
+        OperationSpec(.uiCatalog, request: UICatalogRequest.self, response: UICatalog.self, idempotent: true),
+        OperationSpec(.metricsSnapshot, request: MetricsSubscription.self, response: MetricsSnapshot.self, idempotent: true),
+        OperationSpec(.metricsSubscribe, request: MetricsSubscription.self, response: MetricsSnapshot.self,
+                      event: MetricsSnapshot.self, idempotent: true),
     ])
 
+    /// Deepest JSON nesting accepted in a frame, checked on the raw bytes
+    /// before decoding (a hostile document can't exhaust the decoder's stack).
+    public static let maxFrameNesting = 32
+
     public func decode(_ frame: Data) throws(ProtocolError) -> IncomingMessage {
+        guard CatalogLoader.rawNesting(frame) <= Self.maxFrameNesting else {
+            throw .malformed("nested deeper than \(Self.maxFrameNesting) levels")
+        }
         let decoder = BridgeJSON.decoder()
         let header: EnvelopeHeader
         do {
@@ -107,7 +118,10 @@ public struct OperationRegistry: Sendable {
             guard header.hasBody != (header.error != nil) else {
                 throw .violation("response must have exactly one of body and error")
             }
-            guard let spec = specs[op] else { throw .violation("response for unknown operation \(op)") }
+            // A newer agent may answer operations this build doesn't know
+            // (an action from an agent-defined widget, ADR-020): keep the
+            // header, skip the body.
+            guard let spec = specs[op] else { return IncomingMessage(header: header, body: nil) }
             if header.error != nil { return IncomingMessage(header: header, body: nil) }
             return IncomingMessage(header: header, body: try Self.body(spec.response, frame, header))
 
@@ -115,7 +129,8 @@ public struct OperationRegistry: Sendable {
             guard header.stream != nil, header.seq != nil, let op = header.op else {
                 throw .violation("event without stream, seq or op")
             }
-            guard let eventType = specs[op]?.event else { throw .violation("\(op) has no events") }
+            guard let spec = specs[op] else { return IncomingMessage(header: header, body: nil) }
+            guard let eventType = spec.event else { throw .violation("\(op) has no events") }
             guard header.hasBody else { throw .violation("event without body") }
             return IncomingMessage(header: header, body: try Self.body(eventType, frame, header))
 

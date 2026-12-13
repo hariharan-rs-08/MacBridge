@@ -1,5 +1,6 @@
 import BridgeCore
 import CompanionHost
+import CompanionRenderer
 import SwiftUI
 
 /// I5–I8 for the paired Mac.
@@ -46,7 +47,7 @@ struct MacView: View {
                     .padding()
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
                 }
-                DashboardPlaceholder(connected: isConnected)
+                Dashboard(widgets: controller.widgets, connected: isConnected)
             }
             .padding()
         }
@@ -140,16 +141,41 @@ struct StatusChip: View {
     }
 }
 
-/// Until the first widget arrives from the Mac (Phase 1 step 12).
-struct DashboardPlaceholder: View {
+/// The Mac's widgets (ADR-020), drawn by the renderer; dimmed with
+/// "Updated N s ago" when the values are old (I5, docs 4.11).
+struct Dashboard: View {
+    let widgets: LiveWidgets
     let connected: Bool
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        ContentUnavailableView(
-            connected ? "No widgets yet" : "Waiting for the Mac",
-            systemImage: "square.grid.2x2",
-            description: Text(connected ? "Widgets from your Mac appear here." : "Widgets appear once the Mac is connected."))
-        .opacity(connected ? 1 : 0.6)
+        if widgets.widgets.isEmpty {
+            ContentUnavailableView(
+                connected ? (widgets.problem ?? "No widgets yet") : "Waiting for the Mac",
+                systemImage: "square.grid.2x2",
+                description: Text(connected ? "Widgets from your Mac appear here." : "Widgets appear once the Mac is connected."))
+            .opacity(connected ? 1 : 0.6)
+        } else {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let stale = !connected || widgets.isStale(now: context.date)
+                VStack(alignment: .leading, spacing: 12) {
+                    if stale, let age = widgets.secondsSinceUpdate(now: context.date), age > 6 {
+                        Text("Updated \(Int(age)) s ago").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
+                        ForEach(widgets.widgets) { widget in
+                            WidgetCard(widget: widget, source: widgets)
+                        }
+                    }
+                    .opacity(stale ? 0.55 : 1)
+                }
+            }
+        }
+    }
+
+    private var columns: [GridItem] {
+        let count = sizeClass == .regular ? 2 : 1
+        return Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: count)
     }
 }
 

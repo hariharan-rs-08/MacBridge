@@ -56,6 +56,16 @@ public actor CompanionSession {
     private var probeTask: Task<Void, Never>?
     private var heartbeatTask: Task<Void, Never>?
 
+    /// Open subscriptions, kept across reconnects (docs 5.5 resubscribe).
+    private struct Subscription {
+        let op: OperationID
+        let body: any BridgeBody
+        let continuation: AsyncStream<IncomingMessage>.Continuation
+    }
+    private var subscriptions: [UUID: Subscription] = [:]
+    /// Wire stream ID (the request ID) -> subscription, for this connection.
+    private var streamOwners: [UUID: UUID] = [:]
+
     public init(mac: PairedMac, identity: SecIdentity, hello: Hello, clock: any BridgeClock = SystemClock(),
                 policy: BackoffPolicy = .standard, settings: Settings = Settings(), registry: OperationRegistry = .v1) {
         self.registry = registry
@@ -125,6 +135,78 @@ public actor CompanionSession {
         closeConnection(goodbye: nil)
     }
 
+    /// Runs an operation that may be newer than this build (a widget's
+    /// action): succeeds when the Mac answers without an error.
+    public func call<B: BridgeBody>(_ op: OperationID, _ body: B, idem: UUID? = nil) async throws(RequestError) {
+        guard case .connected = machine.state, let rpc else { throw .notConnected }
+        let message: IncomingMessage
+        do {
+            message = try await rpc.request(op, body, idem: idem, timeout: settings.requestTimeout)
+        } catch is RequestTimedOut {
+            throw .timedOut
+        } catch {
+            throw .notConnected
+        }
+        if let error = message.header.error { throw .refused(error) }
+    }
+
+    // MARK: - Subscriptions
+
+    /// A subscription (`metrics.subscribe`, `state.subscribe`): yields the
+    /// first answer and then every event. Opened whenever the session is
+    /// connected, again after each reconnect; ends when the caller stops
+    /// listening (a cancel goes to the Mac).
+    public func subscribe<B: BridgeBody>(_ op: OperationID, _ body: B) -> AsyncStream<IncomingMessage> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream.makeStream(of: IncomingMessage.self, bufferingPolicy: .bufferingNewest(8))
+        subscriptions[id] = Subscription(op: op, body: body, continuation: continuation)
+        continuation.onTermination = { _ in
+            Task { await self.unsubscribe(id) }
+        }
+        if case .connected = machine.state { open(subscription: id) }
+        return stream
+    }
+
+    private func unsubscribe(_ id: UUID) {
+        guard subscriptions.removeValue(forKey: id) != nil else { return }
+        guard let wire = streamOwners.first(where: { $0.value == id })?.key else { return }
+        streamOwners[wire] = nil
+        if let rpc { Task { try? await rpc.send(Envelope<Empty>.cancel(wire)) } }
+    }
+
+    private func open(subscription id: UUID) {
+        guard let subscription = subscriptions[id], let rpc else { return }
+        let wire = UUID()
+        streamOwners[wire] = id
+        let generation = generation
+        let timeout = settings.requestTimeout
+        Task {
+            let answer = try? await Self.send(subscription.body, op: subscription.op, id: wire, over: rpc, timeout: timeout)
+            await self.subscriptionAnswered(id, wire: wire, answer, generation)
+        }
+    }
+
+    private static func send<B: BridgeBody>(_ body: B, op: OperationID, id: UUID, over rpc: FramedRPC,
+                                            timeout: TimeInterval) async throws -> IncomingMessage {
+        try await rpc.request(op, body, id: id, timeout: timeout)
+    }
+
+    private func subscriptionAnswered(_ id: UUID, wire: UUID, _ answer: IncomingMessage?, _ generation: Int) {
+        guard generation == self.generation, let subscription = subscriptions[id], let answer else { return }
+        subscription.continuation.yield(answer)
+        if answer.header.error != nil {
+            // Refused (no permission, unknown operation): the caller sees why.
+            streamOwners[wire] = nil
+            subscriptions[id] = nil
+            subscription.continuation.finish()
+        }
+    }
+
+    private func resubscribeAll() {
+        streamOwners = [:]
+        for id in subscriptions.keys { open(subscription: id) }
+    }
+
     // MARK: - The machine
 
     private func handle(_ event: ConnectionEvent) {
@@ -169,7 +251,9 @@ public actor CompanionSession {
             probeTask = nil
         case let .closeConnection(reason):
             closeConnection(goodbye: reason)
-        case .resubscribe, .startDiscovery, .stopDiscovery, .sendPairClaim, .awaitPairResult,
+        case .resubscribe:
+            resubscribeAll()
+        case .startDiscovery, .stopDiscovery, .sendPairClaim, .awaitPairResult,
              .deleteCredentials, .showIdentityWarning:
             // Pairing runs in PairingClient; credentials and screens belong to
             // the app, which follows `states` (Unpaired, IdentityChanged).
@@ -262,8 +346,12 @@ public actor CompanionSession {
             }
         case .goodbye:
             if let goodbye = message.body(as: Goodbye.self) { handle(.goodbye(goodbye.reason)) }
+        case .event:
+            if let wire = message.header.stream, let owner = streamOwners[wire] {
+                subscriptions[owner]?.continuation.yield(message)
+            }
         default:
-            break   // events arrive with subscriptions (Phase 2)
+            break
         }
     }
 

@@ -1,0 +1,131 @@
+{
+  "catalogVersion": 1,
+  "widgets": [
+    {
+      "id": "cpu.gauge",
+      "minRendererLevel": 1,
+      "title": "CPU",
+      "root": {
+        "type": "stack", "axis": "vertical", "spacing": "small",
+        "children": [
+          { "type": "text", "text": "CPU", "style": "headline" },
+          { "type": "gauge", "label": "CPU load", "bind": { "metric": "cpu.total" }, "range": [0, 100], "format": "percent",
+            "thresholds": [ { "atLeast": 70, "level": "warning" }, { "atLeast": 90, "level": "critical" } ] },
+          { "type": "chart", "label": "CPU, last minute", "bind": { "metric": "cpu.total" }, "kind": "line",
+            "windowSeconds": 60, "range": [0, 100], "format": "percent" }
+        ]
+      }
+    },
+    {
+      "id": "memory.usage",
+      "minRendererLevel": 1,
+      "title": "Memory",
+      "root": {
+        "type": "stack", "axis": "vertical", "spacing": "small",
+        "children": [
+          { "type": "text", "text": "Memory", "style": "headline" },
+          { "type": "value", "label": "Used", "bind": { "metric": "memory.used" }, "format": "bytes" },
+          { "type": "value", "label": "Pressure", "bind": { "metric": "memory.usedPercent" }, "format": "percent",
+            "thresholds": [ { "atLeast": 80, "level": "warning" }, { "atLeast": 95, "level": "critical" } ] },
+          { "type": "chart", "label": "Memory used, last minute", "bind": { "metric": "memory.usedPercent" }, "kind": "area",
+            "windowSeconds": 60, "range": [0, 100], "format": "percent" }
+        ]
+      }
+    },
+    {
+      "id": "network.throughput",
+      "minRendererLevel": 1,
+      "title": "Network",
+      "root": {
+        "type": "stack", "axis": "vertical", "spacing": "small",
+        "children": [
+          { "type": "text", "text": "Network (en0)", "style": "headline" },
+          { "type": "grid", "columns": 2, "children": [
+            { "type": "value", "label": "Down", "bind": { "metric": "net.en0.rx" }, "format": "bytesPerSecond" },
+            { "type": "value", "label": "Up", "bind": { "metric": "net.en0.tx" }, "format": "bytesPerSecond" }
+          ] },
+          { "type": "chart", "label": "Download, last minute", "bind": { "metric": "net.en0.rx" }, "kind": "bar",
+            "windowSeconds": 60, "format": "bytesPerSecond" }
+        ]
+      }
+    },
+    {
+      "id": "media.controls",
+      "minRendererLevel": 1,
+      "title": "Media",
+      "root": {
+        "type": "stack", "axis": "vertical", "spacing": "medium",
+        "children": [
+          { "type": "text", "text": "Media", "style": "headline" },
+          { "type": "stack", "axis": "horizontal", "spacing": "large", "children": [
+            { "type": "button", "label": "Previous track", "symbol": "backward.fill", "iconOnly": true,
+              "action": { "op": "media.key", "params": { "key": "previous" } } },
+            { "type": "button", "label": "Play or pause", "symbol": "playpause.fill", "iconOnly": true,
+              "action": { "op": "media.key", "params": { "key": "playPause" } } },
+            { "type": "button", "label": "Next track", "symbol": "forward.fill", "iconOnly": true,
+              "action": { "op": "media.key", "params": { "key": "next" } } }
+          ] },
+          { "type": "slider", "label": "Volume", "bind": { "state": "audio.volume" }, "range": [0, 100], "step": 1,
+            "format": "percent", "action": { "op": "audio.setVolume", "params": { "value": "$value" } } },
+          { "type": "toggle", "label": "Mute", "bind": { "state": "audio.muted" },
+            "action": { "op": "audio.setMute", "params": { "muted": "$value" } } }
+        ]
+      }
+    },
+    {
+      "id": "future.heatmap",
+      "minRendererLevel": 2,
+      "title": "Core heatmap",
+      "root": { "type": "heatmap", "bind": { "metric": "cpu.perCore" } },
+      "fallback": {
+        "type": "stack", "axis": "vertical", "spacing": "small",
+        "children": [
+          { "type": "text", "text": "Core heatmap", "style": "headline" },
+          { "type": "value", "label": "All cores", "bind": { "metric": "cpu.total" }, "format": "percent" },
+          { "type": "text", "text": "Update the iPhone app for the full heatmap.", "style": "footnote" }
+        ]
+      }
+    },
+    {
+      "id": "battery.summary",
+      "minRendererLevel": 1,
+      "title": "Battery",
+      "root": {
+        "type": "stack", "axis": "vertical", "spacing": "small",
+        "children": [
+          { "type": "text", "text": "Battery", "style": "headline" },
+          { "type": "ring3d", "bind": { "metric": "power.level" } },
+          { "type": "value", "label": "Charge", "bind": { "metric": "power.level" }, "format": "percent" }
+        ]
+      }
+    },
+    {
+      "id": "test.too-deep",
+      "minRendererLevel": 1,
+      "title": "Too deep (must be rejected)",
+      "root": { "type": "stack", "axis": "vertical", "children": [
+        { "type": "stack", "axis": "vertical", "children": [
+          { "type": "stack", "axis": "vertical", "children": [
+            { "type": "stack", "axis": "vertical", "children": [
+              { "type": "stack", "axis": "vertical", "children": [
+                { "type": "stack", "axis": "vertical", "children": [
+                  { "type": "stack", "axis": "vertical", "children": [
+                    { "type": "stack", "axis": "vertical", "children": [
+                      { "type": "text", "text": "nine levels down" }
+                    ] }
+                  ] }
+                ] }
+              ] }
+            ] }
+          ] }
+        ] }
+      ] }
+    },
+    {
+      "id": "test.malformed",
+      "minRendererLevel": 1,
+      "title": "Malformed (must be rejected)",
+      "root": { "type": "gauge", "label": "No binding", "range": [0, 100] }
+    }
+  ]
+}

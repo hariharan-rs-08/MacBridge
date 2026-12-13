@@ -1,0 +1,135 @@
+import BridgeProtocol
+import Foundation
+
+/// Reads one metric group. Delta metrics (CPU, network, disk I/O) keep the
+/// previous sample, so the first read reports them `unsupported` (docs 4.8).
+public protocol MetricReader: Sendable {
+    func read(_ group: MetricGroup) -> [MetricValue]
+}
+
+/// The real Mac (S6 readers).
+public final class SystemMetricReader: MetricReader, @unchecked Sendable {
+    private let lock = NSLock()
+    private var lastTicks: [CPUTicks]?
+    private var lastNetwork: (at: TimeInterval, rx: UInt64, tx: UInt64)?
+    private var lastDisk: (at: TimeInterval, read: UInt64, written: UInt64)?
+
+    public init() {}
+
+    public func read(_ group: MetricGroup) -> [MetricValue] {
+        lock.withLock {
+            switch group {
+            case .cpu: cpu()
+            case .memory: memory()
+            case .network: network()
+            case .disk: disk()
+            case .power: power()
+            case .thermal: [MetricValue(id: "thermal.state", value: .level(PowerSampler.thermal), source: "ProcessInfo.thermalState")]
+            case .unknown: []
+            }
+        }
+    }
+
+    private func cpu() -> [MetricValue] {
+        let ticks = CPUSampler.ticks()
+        defer { lastTicks = ticks }
+        guard let previous = lastTicks, previous.count == ticks.count, !ticks.isEmpty else {
+            return ["cpu.total", "cpu.user", "cpu.system"].map {
+                MetricValue(id: $0, value: nil, availability: .unsupported, source: "host_processor_info")
+            }
+        }
+        let usage = CPUSampler.usage(from: previous, to: ticks)
+        return [
+            MetricValue(id: "cpu.total", value: .percent(usage.busy), source: "host_processor_info"),
+            MetricValue(id: "cpu.user", value: .percent(usage.user), source: "host_processor_info"),
+            MetricValue(id: "cpu.system", value: .percent(usage.system), source: "host_processor_info"),
+            MetricValue(id: "cpu.cores", value: .count(ticks.count), source: "host_processor_info"),
+        ]
+    }
+
+    private func memory() -> [MetricValue] {
+        guard let memory = MemorySampler.read() else {
+            return [MetricValue(id: "memory.used", value: nil, availability: .unsupported, source: "host_statistics64")]
+        }
+        let source = "host_statistics64"
+        return [
+            MetricValue(id: "memory.used", value: .bytes(memory.used), source: source),
+            MetricValue(id: "memory.total", value: .bytes(memory.physical), source: "hw.memsize"),
+            MetricValue(id: "memory.usedPercent", value: .percent(memory.physical > 0 ? Double(memory.used) / Double(memory.physical) * 100 : 0), source: source),
+            MetricValue(id: "memory.app", value: .bytes(memory.appMemory), source: source),
+            MetricValue(id: "memory.wired", value: .bytes(memory.wired), source: source),
+            MetricValue(id: "memory.compressed", value: .bytes(memory.compressed), source: source),
+            MetricValue(id: "memory.swapUsed", value: .bytes(memory.swapUsed), source: "vm.swapusage"),
+            MetricValue(id: "memory.pressure", value: .level(memory.pressure), source: "kern.memorystatus_vm_pressure_level"),
+        ]
+    }
+
+    private func network() -> [MetricValue] {
+        // Physical interfaces only: tunnels carry the same bytes again.
+        let counters = NetworkSampler.counters().filter { $0.key.hasPrefix("en") }
+        let rx = counters.values.reduce(0) { $0 &+ $1.rx }, tx = counters.values.reduce(0) { $0 &+ $1.tx }
+        let now = ProcessInfo.processInfo.systemUptime
+        defer { lastNetwork = (now, rx, tx) }
+        guard let last = lastNetwork, now > last.at else {
+            return ["net.rx", "net.tx"].map { MetricValue(id: $0, value: nil, availability: .unsupported, source: "IFMIB_IFDATA") }
+        }
+        let seconds = now - last.at
+        return [
+            MetricValue(id: "net.rx", value: .bytesPerSecond(Double(rx &- last.rx) / seconds), source: "IFMIB_IFDATA"),
+            MetricValue(id: "net.tx", value: .bytesPerSecond(Double(tx &- last.tx) / seconds), source: "IFMIB_IFDATA"),
+        ]
+    }
+
+    private func disk() -> [MetricValue] {
+        var values: [MetricValue] = []
+        if let capacity = DiskSampler.capacity() {
+            values.append(MetricValue(id: "disk.total", value: .bytes(UInt64(max(0, capacity.total))), source: "volumeTotalCapacity"))
+            values.append(MetricValue(id: "disk.available", value: .bytes(UInt64(max(0, capacity.availableForImportantUsage))),
+                                      source: "volumeAvailableCapacityForImportantUsage"))
+            let used = capacity.total > 0 ? Double(capacity.total - capacity.availableForImportantUsage) / Double(capacity.total) * 100 : 0
+            values.append(MetricValue(id: "disk.usedPercent", value: .percent(used), source: "volumeTotalCapacity"))
+        }
+        let io = DiskSampler.ioBytes()
+        let now = ProcessInfo.processInfo.systemUptime
+        if let last = lastDisk, now > last.at {
+            let seconds = now - last.at
+            values.append(MetricValue(id: "disk.read", value: .bytesPerSecond(Double(io.read &- last.read) / seconds), source: "IOBlockStorageDriver"))
+            values.append(MetricValue(id: "disk.write", value: .bytesPerSecond(Double(io.written &- last.written) / seconds), source: "IOBlockStorageDriver"))
+        }
+        lastDisk = (now, io.read, io.written)
+        return values
+    }
+
+    private func power() -> [MetricValue] {
+        guard let battery = PowerSampler.battery() else {
+            // Desktop Macs have no battery (docs Phase 2: availability per model).
+            return [MetricValue(id: "power.battery", value: nil, availability: .unsupported, source: "IOPowerSources")]
+        }
+        return [
+            MetricValue(id: "power.battery", value: .percent(Double(battery.percent)), source: "IOPowerSources"),
+            MetricValue(id: "power.charging", value: .level(battery.charging ? "charging" : "notCharging"), source: "IOPowerSources"),
+        ]
+    }
+}
+
+/// Deterministic values for tests and the simulated provider (roadmap Phase 1).
+public final class SimulatedMetricReader: MetricReader, @unchecked Sendable {
+    private let lock = NSLock()
+    private var tick = 0
+    public init() {}
+
+    public func read(_ group: MetricGroup) -> [MetricValue] {
+        let t = lock.withLock { () -> Int in
+            tick += 1
+            return tick
+        }
+        let wave = 50 + 30 * sin(Double(t) / 3)
+        switch group {
+        case .cpu: return [MetricValue(id: "cpu.total", value: .percent(wave), source: "simulated")]
+        case .memory: return [MetricValue(id: "memory.used", value: .bytes(8 << 30), source: "simulated"),
+                              MetricValue(id: "memory.total", value: .bytes(16 << 30), source: "simulated")]
+        case .network: return [MetricValue(id: "net.rx", value: .bytesPerSecond(wave * 1000), source: "simulated")]
+        default: return []
+        }
+    }
+}

@@ -22,6 +22,10 @@ actor AgentSession {
     private var lastReceived: TimeInterval
     private var closed = false
     private var timers: [Task<Void, Never>] = []
+    /// Open subscriptions by request ID (the stream ID on the wire).
+    private var streams: [UUID: Task<Void, Never>] = [:]
+    /// Most subscriptions a session may hold at once.
+    private static let maxStreams = 16
 
     private static let preAuthOperations: Set<OperationID> = [.pairClaim, .pairResult, .sessionHello]
 
@@ -62,6 +66,8 @@ actor AgentSession {
         guard !closed else { return }
         closed = true
         for timer in timers { timer.cancel() }
+        for stream in streams.values { stream.cancel() }
+        streams = [:]
         if let id = device?.id { server.eventSink.yield(.deviceDisconnected(id)) }
         if let reason {
             try? await send(Envelope.goodbye(reason))
@@ -81,8 +87,11 @@ actor AgentSession {
             return
         }
         switch message.header.kind {
-        case .heartbeat, .cancel:
+        case .heartbeat:
             return
+        case .cancel:
+            // Ends a subscription (docs 4.2); unknown IDs are ignored.
+            if let id = message.header.re { streams.removeValue(forKey: id)?.cancel() }
         case .goodbye:
             await close(goodbye: nil)
         case .response, .event:
@@ -132,8 +141,39 @@ actor AgentSession {
             switch outcome {
             case let .body(body): await respondAny(header, body)
             case let .error(error): await sendError(op: op, re: header.id, error)
+            case let .stream(stream): await open(stream, for: header)
             }
         }
+    }
+
+    /// Answers a subscription and pumps its events. Each event is the newest
+    /// state (the handler's stream keeps only the newest), so a slow client
+    /// skips values instead of building a backlog; `seq` shows the skips.
+    private func open(_ stream: OperationStream, for header: EnvelopeHeader) async {
+        guard let op = header.op else { return }
+        guard streams.count < Self.maxStreams else {
+            await sendError(op: op, re: header.id, WireError(code: .rateLimited, message: "Too many open subscriptions.", retryable: true))
+            return
+        }
+        await respondAny(header, stream.first)
+        let id = header.id
+        streams[id]?.cancel()
+        streams[id] = Task {
+            var seq: UInt64 = 0
+            for await body in stream.events {
+                guard !Task.isCancelled else { break }
+                seq += 1
+                await self.sendEvent(op: op, stream: id, seq: seq, body)
+            }
+        }
+    }
+
+    private func sendEvent(op: OperationID, stream: UUID, seq: UInt64, _ body: any BridgeBody) async {
+        await sendEventTyped(op: op, stream: stream, seq: seq, body)
+    }
+
+    private func sendEventTyped<B: BridgeBody>(op: OperationID, stream: UUID, seq: UInt64, _ body: B) async {
+        try? await send(Envelope.event(op, stream: stream, seq: seq, body))
     }
 
     /// The device's current record, or nil (and the session closed) if it

@@ -16,6 +16,7 @@ let package = Package(
         .package(path: "../BridgeSecurity"),
         .package(path: "../BridgeDiscovery"),
         .package(path: "../CompanionSession"),
+        .package(path: "../CompanionRenderer"),
         .package(path: "../BridgeTestSupport"),
     ],
     targets: [
@@ -27,6 +28,7 @@ let package = Package(
                 .product(name: "BridgeSecurity", package: "BridgeSecurity"),
                 .product(name: "BridgeDiscovery", package: "BridgeDiscovery"),
                 .product(name: "CompanionSession", package: "CompanionSession"),
+                .product(name: "CompanionRenderer", package: "CompanionRenderer"),
             ]
         ),
         .testTarget(

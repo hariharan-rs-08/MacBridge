@@ -1,0 +1,12 @@
+{
+  "body": {
+    "catalogVersion": 3,
+    "definition": "{\"catalogVersion\":3,\"widgets\":[{\"id\":\"cpu.gauge\",\"minRendererLevel\":1,\"root\":{\"bind\":{\"metric\":\"cpu.total\"},\"format\":\"percent\",\"label\":\"CPU\",\"range\":[0,100],\"type\":\"gauge\"},\"title\":\"CPU\"}]}"
+  },
+  "id": "90000007-0000-4000-8000-000000000000",
+  "kind": "response",
+  "op": "ui.catalog",
+  "re": "66666666-6666-4666-8666-666666666666",
+  "sentAt": "2026-12-13T10:00:00.000Z",
+  "v": 1
+}

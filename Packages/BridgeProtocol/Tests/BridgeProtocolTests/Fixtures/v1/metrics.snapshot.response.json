@@ -1,0 +1,16 @@
+{
+  "body": {
+    "capturedAt": "2026-12-13T10:00:01.500Z",
+    "values": [
+      {"availability": "available", "id": "cpu.total", "source": "host_processor_info", "value": {"percent": 23.5}},
+      {"availability": "available", "id": "memory.used", "source": "host_statistics64", "value": {"bytes": 11811160064}},
+      {"availability": "unsupported", "id": "power.battery", "source": "IOPowerSources"}
+    ]
+  },
+  "id": "90000008-0000-4000-8000-000000000008",
+  "kind": "response",
+  "op": "metrics.snapshot",
+  "re": "77777777-7777-4777-8777-777777777778",
+  "sentAt": "2026-12-13T10:00:01.500Z",
+  "v": 1
+}

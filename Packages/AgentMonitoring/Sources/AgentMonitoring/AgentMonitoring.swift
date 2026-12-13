@@ -1,7 +1,5 @@
-
-/// macOS metric adapters, sampler, coalescing.
-///
-/// Phase 0 skeleton: real types arrive in Phase 1.
+/// macOS metric adapters, the shared samplers and the metric operations
+/// (docs 4.8, 4.9; readers from spike S6).
 public enum AgentMonitoringModule {
     public static let name = "AgentMonitoring"
 }

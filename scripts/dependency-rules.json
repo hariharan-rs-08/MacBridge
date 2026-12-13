@@ -35,9 +35,9 @@
     "AgentCatalog": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime", "AgentStore"], "imports": []},
     "CompanionRenderer": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore"], "imports": ["SwiftUI", "Charts"]},
     "CompanionStore": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore"], "imports": []},
-    "CompanionHost": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeDiscovery", "CompanionSession"], "imports": ["Network"]},
+    "CompanionHost": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeDiscovery", "CompanionSession", "CompanionRenderer"], "imports": ["Network"]},
     "CompanionSession": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport"], "imports": ["Network", "Security"]},
-    "IntegrationTests": {"kind": "test", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport", "BridgeDiscovery", "BridgeTestSupport", "AgentRuntime", "AgentStore", "AgentServer", "AgentHost", "CompanionSession", "CompanionHost"], "imports": ["Network", "Security"]}
+    "IntegrationTests": {"kind": "test", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport", "BridgeDiscovery", "BridgeTestSupport", "AgentRuntime", "AgentStore", "AgentServer", "AgentHost", "AgentMonitoring", "AgentCatalog", "CompanionSession", "CompanionHost", "CompanionRenderer"], "imports": ["Network", "Security"]}
   },
   "apps": {
     "Apps/MacBridge-macOS": {

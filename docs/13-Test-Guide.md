@@ -53,5 +53,9 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 | 1.26 | Pair a device (trusts the network), then join another Wi-Fi (e.g. a phone hotspot) | Menu: paused on this network; back on the first Wi-Fi it shares again within a few seconds |
 | 1.27 | Settings… > Trusted networks: rename, remove the current one | The label changes in the menu; removing the current one pauses sharing |
 | 1.28 | Mesh Wi-Fi, Ethernet, IPv6-only network (S3 pending runs) | The same network keeps one entry; note any "less certain" entries in your report |
+| 1.29 | Connected iPhone dashboard | CPU, Memory, Network, Disk and Battery cards (no Battery values on a desktop Mac); values change every 2 s and match Activity Monitor roughly |
+| 1.30 | Mac asleep or Wi-Fi off on the iPhone | Cards dim with "Updated N s ago"; values resume after reconnecting |
+| 1.31 | VoiceOver on the dashboard | Each gauge, value and chart reads its label and value; charts read "Now …, lowest …, highest …" |
+| 1.32 | iPad landscape | Two columns of cards |
 
 Screens can be previewed without a Mac: launch the app with `-demo welcome|awaiting|problem|connected|reconnecting|asleep|unreachable|update|identity|removed`.

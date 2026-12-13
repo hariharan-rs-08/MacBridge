@@ -100,6 +100,8 @@ public final class CompanionController {
     public private(set) var session: CompanionSession?
     /// Recent connection states, for the diagnostics export.
     public private(set) var history: [String] = []
+    /// The dashboard's widgets and values (ADR-020).
+    public let widgets = LiveWidgets()
 
     public let dependencies: Dependencies
     private var identity: DeviceIdentity?
@@ -231,6 +233,7 @@ public final class CompanionController {
 
     private func connect(to mac: PairedMac) async {
         await session?.disconnect()
+        widgets.reset()
         stateTask?.cancel()
         self.mac = mac
         do {
@@ -255,7 +258,10 @@ public final class CompanionController {
     private func sessionChanged(_ state: ConnectionState) async {
         history.append("\(Date().formatted(.iso8601)) \(state)")
         if history.count > 200 { history.removeFirst(history.count - 200) }
-        if case .connected = state { welcome = await session?.welcome }
+        if case .connected = state, let session {
+            welcome = await session.welcome
+            if let welcome { await widgets.connected(to: session, capabilities: welcome.capabilities) }
+        }
         if state == .unpaired, let mac {
             // The Mac removed this device: its credentials are useless now.
             try? dependencies.macs.delete(agentID: mac.agentID)
@@ -292,6 +298,7 @@ public final class CompanionController {
         session = nil
         mac = nil
         welcome = nil
+        widgets.reset()
         screen = .welcome
     }
 

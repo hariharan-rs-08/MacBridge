@@ -1,0 +1,461 @@
+import Foundation
+
+/// One element of an agent-defined widget (renderer level 1, ADR-020).
+///
+/// Wire shape: a JSON object tagged by `type`, with the case's fields beside it:
+/// `{"type":"gauge","label":"CPU","bind":{"metric":"cpu.total"},"range":[0,100]}`.
+/// An unknown `type` decodes to `.unknown` and is drawn as a placeholder, so a
+/// newer agent never breaks an older companion.
+public indirect enum UINode: Sendable, Equatable {
+    case stack(StackNode)
+    case grid(GridNode)
+    case text(TextNode)
+    case value(ValueNode)
+    case gauge(GaugeNode)
+    case chart(ChartNode)
+    case button(ButtonNode)
+    case slider(SliderNode)
+    case toggle(ToggleNode)
+    case list(ListNode)
+    case picker(PickerNode)
+    case progress(ProgressNode)
+    case badge(BadgeNode)
+    case symbol(SymbolNode)
+    case unknown(type: String)
+
+    public var typeName: String {
+        switch self {
+        case .stack: "stack"
+        case .grid: "grid"
+        case .text: "text"
+        case .value: "value"
+        case .gauge: "gauge"
+        case .chart: "chart"
+        case .button: "button"
+        case .slider: "slider"
+        case .toggle: "toggle"
+        case .list: "list"
+        case .picker: "picker"
+        case .progress: "progress"
+        case .badge: "badge"
+        case .symbol: "symbol"
+        case let .unknown(type): type
+        }
+    }
+
+    public var children: [UINode] {
+        switch self {
+        case let .stack(node): node.children
+        case let .grid(node): node.children
+        case let .list(node): [node.row]
+        default: []
+        }
+    }
+
+    /// The primitives renderer level 1 draws (frozen 2026-12-13, ADR-020).
+    public static let level1Types: Set<String> = [
+        "stack", "grid", "text", "value", "gauge", "chart", "button", "slider", "toggle",
+        "list", "picker", "progress", "badge", "symbol",
+    ]
+}
+
+extension UINode: Codable {
+    private enum TypeKey: String, CodingKey { case type }
+
+    public init(from decoder: Decoder) throws {
+        let type = try decoder.container(keyedBy: TypeKey.self).decode(String.self, forKey: .type)
+        switch type {
+        case "stack": self = .stack(try StackNode(from: decoder))
+        case "grid": self = .grid(try GridNode(from: decoder))
+        case "text": self = .text(try TextNode(from: decoder))
+        case "value": self = .value(try ValueNode(from: decoder))
+        case "gauge": self = .gauge(try GaugeNode(from: decoder))
+        case "chart": self = .chart(try ChartNode(from: decoder))
+        case "button": self = .button(try ButtonNode(from: decoder))
+        case "slider": self = .slider(try SliderNode(from: decoder))
+        case "toggle": self = .toggle(try ToggleNode(from: decoder))
+        case "list": self = .list(try ListNode(from: decoder))
+        case "picker": self = .picker(try PickerNode(from: decoder))
+        case "progress": self = .progress(try ProgressNode(from: decoder))
+        case "badge": self = .badge(try BadgeNode(from: decoder))
+        case "symbol": self = .symbol(try SymbolNode(from: decoder))
+        default: self = .unknown(type: type)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: TypeKey.self)
+        try container.encode(typeName, forKey: .type)
+        switch self {
+        case let .stack(node): try node.encode(to: encoder)
+        case let .grid(node): try node.encode(to: encoder)
+        case let .text(node): try node.encode(to: encoder)
+        case let .value(node): try node.encode(to: encoder)
+        case let .gauge(node): try node.encode(to: encoder)
+        case let .chart(node): try node.encode(to: encoder)
+        case let .button(node): try node.encode(to: encoder)
+        case let .slider(node): try node.encode(to: encoder)
+        case let .toggle(node): try node.encode(to: encoder)
+        case let .list(node): try node.encode(to: encoder)
+        case let .picker(node): try node.encode(to: encoder)
+        case let .progress(node): try node.encode(to: encoder)
+        case let .badge(node): try node.encode(to: encoder)
+        case let .symbol(node): try node.encode(to: encoder)
+        case .unknown: break
+        }
+    }
+}
+
+// MARK: - Layout
+
+public struct StackNode: Codable, Sendable, Equatable {
+    public var axis: Axis
+    public var spacing: Spacing?
+    public var children: [UINode]
+
+    public init(axis: Axis, spacing: Spacing? = nil, children: [UINode]) {
+        self.axis = axis
+        self.spacing = spacing
+        self.children = children
+    }
+}
+
+public struct GridNode: Codable, Sendable, Equatable {
+    public var columns: Int
+    public var children: [UINode]
+
+    public init(columns: Int, children: [UINode]) {
+        self.columns = columns
+        self.children = children
+    }
+}
+
+// MARK: - Display
+
+public struct TextNode: Codable, Sendable, Equatable {
+    public var text: String
+    public var style: TextStyle?
+
+    public init(text: String, style: TextStyle? = nil) {
+        self.text = text
+        self.style = style
+    }
+}
+
+public struct ValueNode: Codable, Sendable, Equatable {
+    public var label: String?
+    public var bind: DataBinding
+    public var format: ValueFormat
+    public var thresholds: [Threshold]?
+
+    public init(label: String? = nil, bind: DataBinding, format: ValueFormat, thresholds: [Threshold]? = nil) {
+        self.label = label
+        self.bind = bind
+        self.format = format
+        self.thresholds = thresholds
+    }
+}
+
+public struct GaugeNode: Codable, Sendable, Equatable {
+    public var label: String
+    public var bind: DataBinding
+    public var range: [Double]          // [min, max]
+    public var format: ValueFormat?
+    public var thresholds: [Threshold]?
+
+    public init(label: String, bind: DataBinding, range: [Double], format: ValueFormat? = nil, thresholds: [Threshold]? = nil) {
+        self.label = label
+        self.bind = bind
+        self.range = range
+        self.format = format
+        self.thresholds = thresholds
+    }
+}
+
+public struct ChartNode: Codable, Sendable, Equatable {
+    public var label: String
+    public var bind: DataBinding
+    public var kind: ChartKind?
+    public var windowSeconds: Int?
+    public var range: [Double]?
+    public var format: ValueFormat?
+
+    public init(label: String, bind: DataBinding, kind: ChartKind? = nil, windowSeconds: Int? = nil, range: [Double]? = nil, format: ValueFormat? = nil) {
+        self.label = label
+        self.bind = bind
+        self.kind = kind
+        self.windowSeconds = windowSeconds
+        self.range = range
+        self.format = format
+    }
+}
+
+// MARK: - Input
+
+public struct ButtonNode: Codable, Sendable, Equatable {
+    public var label: String           // also the accessibility label
+    public var symbol: String?         // SF Symbol name; no remote images
+    public var iconOnly: Bool?
+    public var action: ActionRef
+
+    public init(label: String, symbol: String? = nil, iconOnly: Bool? = nil, action: ActionRef) {
+        self.label = label
+        self.symbol = symbol
+        self.iconOnly = iconOnly
+        self.action = action
+    }
+}
+
+public struct SliderNode: Codable, Sendable, Equatable {
+    public var label: String
+    public var bind: DataBinding
+    public var range: [Double]
+    public var step: Double?
+    public var format: ValueFormat?
+    public var action: ActionRef
+
+    public init(label: String, bind: DataBinding, range: [Double], step: Double? = nil, format: ValueFormat? = nil, action: ActionRef) {
+        self.label = label
+        self.bind = bind
+        self.range = range
+        self.step = step
+        self.format = format
+        self.action = action
+    }
+}
+
+public struct ToggleNode: Codable, Sendable, Equatable {
+    public var label: String
+    public var bind: DataBinding
+    public var action: ActionRef
+
+    public init(label: String, bind: DataBinding, action: ActionRef) {
+        self.label = label
+        self.bind = bind
+        self.action = action
+    }
+}
+
+// MARK: - Collections and status (frozen in level 1, decision log 2026-12-13)
+
+/// Rows from a collection binding (`{"collection": "process.top"}`); inside
+/// `row`, `{"item": "field"}` bindings read the current row and an action
+/// parameter `"$item.<field>"` is replaced by that row's field.
+public struct ListNode: Codable, Sendable, Equatable {
+    public var label: String?
+    public var bind: DataBinding
+    public var row: UINode
+    public var limit: Int?
+    public var emptyText: String?
+
+    public init(label: String? = nil, bind: DataBinding, row: UINode, limit: Int? = nil, emptyText: String? = nil) {
+        self.label = label
+        self.bind = bind
+        self.row = row
+        self.limit = limit
+        self.emptyText = emptyText
+    }
+}
+
+/// A choice from options the agent provides as state
+/// (`options: {"state": "audio.outputs"}`, a list of rows with `id` and `label`).
+public struct PickerNode: Codable, Sendable, Equatable {
+    public var label: String
+    public var bind: DataBinding
+    public var options: DataBinding
+    public var action: ActionRef
+
+    public init(label: String, bind: DataBinding, options: DataBinding, action: ActionRef) {
+        self.label = label
+        self.bind = bind
+        self.options = options
+        self.action = action
+    }
+}
+
+/// A linear bar (battery, long tasks); `gauge` covers circular.
+public struct ProgressNode: Codable, Sendable, Equatable {
+    public var label: String
+    public var bind: DataBinding
+    public var range: [Double]?
+    public var format: ValueFormat?
+
+    public init(label: String, bind: DataBinding, range: [Double]? = nil, format: ValueFormat? = nil) {
+        self.label = label
+        self.bind = bind
+        self.range = range
+        self.format = format
+    }
+}
+
+/// A status chip: fixed `text`, or the bound value, coloured by `level` or thresholds.
+public struct BadgeNode: Codable, Sendable, Equatable {
+    public var text: String?
+    public var bind: DataBinding?
+    public var level: ThresholdLevel?
+    public var thresholds: [Threshold]?
+
+    public init(text: String? = nil, bind: DataBinding? = nil, level: ThresholdLevel? = nil, thresholds: [Threshold]? = nil) {
+        self.text = text
+        self.bind = bind
+        self.level = level
+        self.thresholds = thresholds
+    }
+}
+
+/// An SF Symbol (no remote images), with the label VoiceOver reads.
+public struct SymbolNode: Codable, Sendable, Equatable {
+    public var name: String
+    public var label: String
+    public var level: ThresholdLevel?
+
+    public init(name: String, label: String, level: ThresholdLevel? = nil) {
+        self.name = name
+        self.label = label
+        self.level = level
+    }
+}
+
+// MARK: - Values
+
+/// Where a primitive reads its value: a metric stream or agent state.
+public enum DataBinding: Sendable, Equatable, Hashable, Codable {
+    case metric(String)       // "cpu.total", from metrics.subscribe
+    case state(String)        // "audio.volume", from state.subscribe
+    case collection(String)   // "process.top": rows for a list
+    case item(String)         // a field of the current list row
+
+    private enum Keys: String, CodingKey { case metric, state, collection, item }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: Keys.self)
+        if let metric = try container.decodeIfPresent(String.self, forKey: .metric) {
+            self = .metric(metric)
+        } else if let state = try container.decodeIfPresent(String.self, forKey: .state) {
+            self = .state(state)
+        } else if let collection = try container.decodeIfPresent(String.self, forKey: .collection) {
+            self = .collection(collection)
+        } else if let item = try container.decodeIfPresent(String.self, forKey: .item) {
+            self = .item(item)
+        } else {
+            throw DecodingError.dataCorrupted(.init(
+                codingPath: decoder.codingPath, debugDescription: "binding needs \"metric\", \"state\", \"collection\" or \"item\""
+            ))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: Keys.self)
+        switch self {
+        case let .metric(id): try container.encode(id, forKey: .metric)
+        case let .state(path): try container.encode(path, forKey: .state)
+        case let .collection(id): try container.encode(id, forKey: .collection)
+        case let .item(field): try container.encode(field, forKey: .item)
+        }
+    }
+
+    public var id: String {
+        switch self {
+        case let .metric(id), let .state(id), let .collection(id), let .item(id): id
+        }
+    }
+}
+
+/// An operation call. A parameter value of `"$value"` is replaced by the
+/// control's current value (slider position, toggle state).
+public struct ActionRef: Codable, Sendable, Equatable {
+    public var op: String
+    public var params: [String: ParamValue]?
+
+    public init(op: String, params: [String: ParamValue]? = nil) {
+        self.op = op
+        self.params = params
+    }
+}
+
+public enum ParamValue: Sendable, Equatable, Codable, CustomStringConvertible {
+    case string(String)
+    case number(Double)
+    case bool(Bool)
+
+    public static let controlValue = ParamValue.string("$value")
+
+    /// `"$item.<field>"`: the field's name, inside a list row.
+    public var itemField: String? {
+        guard case let .string(text) = self, text.hasPrefix("$item.") else { return nil }
+        let field = String(text.dropFirst(6))
+        return field.isEmpty ? nil : field
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let value = try? container.decode(Bool.self) { self = .bool(value) }
+        else if let value = try? container.decode(Double.self) { self = .number(value) }
+        else { self = .string(try container.decode(String.self)) }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case let .string(value): try container.encode(value)
+        case let .number(value): try container.encode(value)
+        case let .bool(value): try container.encode(value)
+        }
+    }
+
+    public var description: String {
+        switch self {
+        case let .string(value): "\"\(value)\""
+        case let .number(value): value.rounded() == value ? String(Int(value)) : String(value)
+        case let .bool(value): String(value)
+        }
+    }
+}
+
+public struct Threshold: Codable, Sendable, Equatable {
+    public var atLeast: Double
+    public var level: ThresholdLevel
+
+    public init(atLeast: Double, level: ThresholdLevel) {
+        self.atLeast = atLeast
+        self.level = level
+    }
+}
+
+// MARK: - Tolerant enums
+// Unknown values from a newer agent fall back to a safe default instead of
+// failing the whole widget.
+
+private func decodeTolerant<T: RawRepresentable>(_ decoder: Decoder, fallback: T) throws -> T where T.RawValue == String {
+    T(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? fallback
+}
+
+public enum Axis: String, Codable, Sendable {
+    case vertical, horizontal
+    public init(from decoder: Decoder) throws { self = try decodeTolerant(decoder, fallback: .vertical) }
+}
+
+public enum Spacing: String, Codable, Sendable {
+    case small, medium, large
+    public init(from decoder: Decoder) throws { self = try decodeTolerant(decoder, fallback: .medium) }
+}
+
+public enum TextStyle: String, Codable, Sendable {
+    case title, headline, body, caption, footnote
+    public init(from decoder: Decoder) throws { self = try decodeTolerant(decoder, fallback: .body) }
+}
+
+public enum ValueFormat: String, Codable, Sendable {
+    case number, percent, bytes, bytesPerSecond, celsius, duration
+    public init(from decoder: Decoder) throws { self = try decodeTolerant(decoder, fallback: .number) }
+}
+
+public enum ChartKind: String, Codable, Sendable {
+    case line, area, bar
+    public init(from decoder: Decoder) throws { self = try decodeTolerant(decoder, fallback: .line) }
+}
+
+public enum ThresholdLevel: String, Codable, Sendable {
+    case normal, warning, critical
+    public init(from decoder: Decoder) throws { self = try decodeTolerant(decoder, fallback: .normal) }
+}

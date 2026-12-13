@@ -77,6 +77,15 @@ language beyond simple formatting (`percent`, `bytes`, `rate`,
 - New iOS permissions (camera, notifications) or OS integration (widgets on the Home Screen, Live Activities).
 - Renderer bug fixes.
 
+## Level 1, as frozen (2026-12-13)
+
+The 14 primitives and the JSON shape are in [docs 4.14](../04-Low-Level-Design.md#414-ui-definitions).
+Cut from the original list: `section` (a stack with a headline), `page`
+(dashboards own pages), `spacer`, `table` (lists of values), `stepper`
+(slider with a step), `status`/`emptyState` (native). The first widgets in
+the product are the monitoring widgets (CPU, memory, network, disk,
+battery), defined by the agent and drawn by renderer level 1.
+
 ## Consequences
 
 - Most features (new metrics, controls, developer views, automations UI) need only an agent update.

@@ -19,6 +19,9 @@ let package = Package(
         .package(path: "../AgentStore"),
         .package(path: "../CompanionSession"),
         .package(path: "../CompanionHost"),
+        .package(path: "../CompanionRenderer"),
+        .package(path: "../AgentMonitoring"),
+        .package(path: "../AgentCatalog"),
     ],
     targets: [
         .testTarget(
@@ -36,6 +39,9 @@ let package = Package(
                 .product(name: "AgentStore", package: "AgentStore"),
                 .product(name: "CompanionSession", package: "CompanionSession"),
                 .product(name: "CompanionHost", package: "CompanionHost"),
+                .product(name: "CompanionRenderer", package: "CompanionRenderer"),
+                .product(name: "AgentMonitoring", package: "AgentMonitoring"),
+                .product(name: "AgentCatalog", package: "AgentCatalog"),
             ]
         ),
     ],

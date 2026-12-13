@@ -57,10 +57,11 @@ actor FramedRPC {
     }
 
     /// Sends a request and waits for its response (or `timeout`).
-    func request<B: BridgeBody>(_ op: OperationID, _ body: B, idem: UUID? = nil, deadlineMs: Int? = nil,
+    func request<B: BridgeBody>(_ op: OperationID, _ body: B, id: UUID? = nil, idem: UUID? = nil, deadlineMs: Int? = nil,
                                 timeout: TimeInterval) async throws -> IncomingMessage {
         guard !ended else { throw ConnectionClosed() }
-        let envelope = Envelope.request(op, body, idem: idem, deadlineMs: deadlineMs)
+        var envelope = Envelope.request(op, body, idem: idem, deadlineMs: deadlineMs)
+        if let id { envelope.id = id }
         let id = envelope.id
         let timer = Task {
             try? await Task.sleep(for: .seconds(timeout))

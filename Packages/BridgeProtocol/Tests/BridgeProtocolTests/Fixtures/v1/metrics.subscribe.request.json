@@ -1,0 +1,11 @@
+{
+  "body": {
+    "groups": ["cpu", "memory"],
+    "profile": "balanced"
+  },
+  "id": "77777777-7777-4777-8777-777777777777",
+  "kind": "request",
+  "op": "metrics.subscribe",
+  "sentAt": "2026-12-13T10:00:00.000Z",
+  "v": 1
+}

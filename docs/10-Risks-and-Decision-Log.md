@@ -31,7 +31,7 @@ Likelihood and impact: H high, M medium, L low.
 | R-23 | No App Store on either platform limits reach | M | L | Accepted trade-off (ADR-015) | 0 |
 | R-24 | iOS builds expire and must be re-signed and reinstalled | H | H | Build-expiry warning in the app; renewal routine; few builds thanks to ADR-020 | 8 |
 | R-25 | iOS install channel limits (device registration caps, employee-only in-house distribution, TestFlight expiry) | M | M | Choose the channel in Phase 0 (10.3) | 0 |
-| R-26 | Renderer primitives can't express a needed feature | M | M | Fallbacks, renderer levels, plan primitives per phase; an iOS build when unavoidable. Spike S5: 9 primitives built and working; 14-primitive level 1 proposed, freeze pending | 1 |
+| R-26 | Renderer primitives can't express a needed feature | M | M | Fallbacks, renderer levels, plan primitives per phase; an iOS build when unavoidable. Level 1 frozen with 14 primitives (2026-12-13); unknown operations' responses accepted so new Mac actions need no iPhone update | 1 |
 | R-27 | Old companion builds stay in use for a long time | H | M | Support window and compatibility tests (4.16); "Update the iPhone app" hints | 1 |
 | R-28 | Router fingerprint unreadable or unstable on some networks | M | L | Fallback fingerprint and one more prompt. Spike S3: works on home Wi-Fi (about 1 ms, matches `arp`); other networks pending | 0 |
 | R-29 | Data-protection Keychain not usable by the Developer ID Mac app | L | M | Spike S2: works in a development-signed app, including a Secure Enclave key as the TLS identity (2026-12-13); Developer ID build pending. Hardware-UUID binding as the second check (6.10) | 0 |

@@ -171,3 +171,24 @@ public final class StaticSessionEnvironment: SessionEnvironment, @unchecked Send
         continuation.yield(event)
     }
 }
+
+/// A subscription's first answer and its events (docs 4.3 "request + events").
+/// Create `events` with `.bufferingNewest(1)` and put the full current state
+/// in every event: a slow client then gets the newest value, not a backlog
+/// (docs 4.8, event lane).
+public struct OperationStream: Sendable {
+    public let first: any BridgeBody
+    public let events: AsyncStream<any BridgeBody>
+
+    public init(first: any BridgeBody, events: AsyncStream<any BridgeBody>) {
+        self.first = first
+        self.events = events
+    }
+}
+
+/// A handler whose operations stream events (metrics.subscribe, state.subscribe).
+/// The stream ends when the companion cancels or the session closes: the
+/// handler sees `events` terminated (use `onTermination` to stop work).
+public protocol StreamingOperationHandler: OperationHandler {
+    func subscribe(_ request: IncomingMessage, context: RequestContext) async throws(WireError) -> OperationStream
+}

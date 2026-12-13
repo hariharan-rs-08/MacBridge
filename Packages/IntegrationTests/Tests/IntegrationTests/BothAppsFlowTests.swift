@@ -1,5 +1,9 @@
+import AgentCatalog
 import AgentHost
+import AgentMonitoring
 import AgentRuntime
+import BridgeProtocol
+import CompanionRenderer
 import AgentStore
 import BridgeCore
 import BridgeSecurity
@@ -88,6 +92,33 @@ struct BothAppsFlowTests {
         #expect(await eventually { await MainActor.run { phone.screen == .pairingProblem(.rejected) } })
         phone.dismissProblem()
         #expect(phone.screen == .welcome)
+        await mac.shutDown()
+    }
+
+    @Test func theDashboardShowsTheMacsWidgetsWithLiveValues() async throws {
+        let mac = macApp()
+        mac.register(MetricsHub(reader: SimulatedMetricReader()))
+        mac.register(try CatalogHandler(widgets: MonitoringWidgets.all))
+        await mac.start()
+        await mac.trustCurrentNetwork()
+        let phone = phoneApp(InMemoryPairedMacStore())
+        let window = try #require(await mac.beginPairing())
+        var payload = try PairingPayload.parse(window.link)
+        payload.hosts = ["127.0.0.1"]
+        phone.handleScannedPayloadForTesting(payload)
+        #expect(await eventually { await MainActor.run { !mac.pendingApprovals.isEmpty } })
+        await mac.approve(mac.pendingApprovals[0].id)
+        #expect(await eventually { await MainActor.run { phone.screen == .mac(.connected(.wifi)) } })
+
+        // The catalog comes from the Mac and passes the renderer's checks.
+        #expect(await eventually { await MainActor.run { phone.widgets.widgets.count == 5 } })
+        #expect(phone.widgets.widgets.map(\.id) == ["cpu.overview", "memory.overview", "network.overview", "disk.overview", "power.overview"])
+        #expect(phone.widgets.widgets.allSatisfy { if case .ready = $0.status { true } else { false } })
+        // Values stream in: the first answer, then samples every 2 s.
+        #expect(await eventually(8) { await MainActor.run { (phone.widgets.sample(for: "cpu.total")?.history.count ?? 0) >= 2 } })
+        #expect(phone.widgets.sample(for: "memory.used")?.value == Double(8 << 30))
+        #expect(phone.widgets.isStale() == false)
+        await phone.forgetMac()
         await mac.shutDown()
     }
 }
