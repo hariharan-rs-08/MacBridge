@@ -201,11 +201,24 @@ public enum IdentityFactory {
 
     /// Removes the key and certificate stored under `label`.
     public static func delete(label: String, keychain: KeychainKind = .platformDefault) {
+        // Certificates are found through the key's public-key hash: in the file
+        // Keychain a certificate's label doesn't stick, so deleting by label
+        // left certificates behind (found while building BridgeSecurity).
+        var result: CFTypeRef?
+        let keyQuery = scoped([
+            kSecClass as String: kSecClassKey,
+            kSecAttrApplicationTag as String: Data(label.utf8),
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+        ], keychain)
+        if SecItemCopyMatching(keyQuery as CFDictionary, &result) == errSecSuccess, let keys = result as? [[String: Any]] {
+            for hash in keys.compactMap({ $0[kSecAttrApplicationLabel as String] as? Data }) {
+                SecItemDelete(scoped([kSecClass as String: kSecClassCertificate, kSecAttrPublicKeyHash as String: hash], keychain) as CFDictionary)
+            }
+        }
+        SecItemDelete(scoped([kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: Data(label.utf8)], keychain) as CFDictionary)
         for itemClass in [kSecClassCertificate, kSecClassKey] {
-            SecItemDelete(scoped([
-                kSecClass as String: itemClass,
-                kSecAttrLabel as String: label,
-            ], keychain) as CFDictionary)
+            SecItemDelete(scoped([kSecClass as String: itemClass, kSecAttrLabel as String: label], keychain) as CFDictionary)
         }
     }
 }

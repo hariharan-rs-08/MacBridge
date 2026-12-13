@@ -36,7 +36,7 @@ Exit criteria:
 
 Build:
 
-- `BridgeProtocol`, `BridgeCore`, `BridgeSecurity`, `BridgeTransport`, `BridgeDiscovery`, `BridgeTestSupport`. **`BridgeProtocol` done** (envelope, two-step decode, v1 messages, error codes, fixtures). **Framing done** in `BridgeTransport` (`FrameDecoder`, `BridgeFramer` with the pre-auth limit, `NWFramedConnection`). **`BridgeCore` done** (state machine, backoff, failover, `BridgeClock`; `ManualClock` in `BridgeTestSupport`).
+- `BridgeProtocol`, `BridgeCore`, `BridgeSecurity`, `BridgeTransport`, `BridgeDiscovery`, `BridgeTestSupport`. **`BridgeProtocol` done** (envelope, two-step decode, v1 messages, error codes, fixtures). **Framing done** in `BridgeTransport` (`FrameDecoder`, `BridgeFramer` with the pre-auth limit, `NWFramedConnection`). **`BridgeCore` done** (state machine, backoff, failover, `BridgeClock`; `ManualClock` in `BridgeTestSupport`). **`BridgeSecurity` done** (SPKI pins, self-signed certificates, Keychain identity store with Secure Enclave fallback, comparison code, pairing code and link, address policy).
 - Menu-bar Mac app with agent lifecycle and login item.
 - Bonjour publication and discovery.
 - QR pairing with Mac-side approval and comparison code.

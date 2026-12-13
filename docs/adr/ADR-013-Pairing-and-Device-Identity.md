@@ -61,6 +61,7 @@ macbridge://pair?v=1&n=<Mac name>&a=<agentID>&fp=<agent SPKI SHA-256>&h=<host1,h
 4. It sends `pair.claim {code, deviceName, platform, model}`. The device public key is taken from the TLS session, never from the body, so the claim proves the device holds the key.
 5. The agent checks the code and computes the comparison code:
    `SAS = first 4 bytes of HMAC-SHA256(key: code, "MacBridge-SAS-v1" ‖ agentSPKI ‖ deviceSPKI)` as a big-endian integer, mod 1,000,000, shown as 6 digits.
+   Exact inputs (`BridgeSecurity.ComparisonCode`): `code` is the one-time code's 16 raw bytes (not its text); `agentSPKI` and `deviceSPKI` are the 32-byte SHA-256 digests behind each pin; the label is the 16 ASCII bytes `MacBridge-SAS-v1`. Leading zeros are kept (`003655`). Test vectors were computed independently with Python's `hmac` module.
 6. The Mac shows the device name, platform, model and SAS; the companion shows the same SAS.
 7. The user approves on the Mac within 2 minutes.
 8. The agent stores the device record (`deviceID`, SPKI, name, platform, pairedAt, grants = `system.metrics.read`, `usbLinkKey`) and answers the companion's waiting `pair.result` request with `PairResult {agentID, deviceID, grants, usbLinkKey}`. (`pair.claim` itself is answered at step 6 with `PairPending {comparisonCode}`, because each request gets exactly one response.)
@@ -97,6 +98,7 @@ Spike S1 ([`Spikes/S1-MutualTLS/RESULT.md`](../../Spikes/S1-MutualTLS/RESULT.md)
 - Pending: whether the device key can live in the Secure Enclave (R-20), and handshake timings.
 - Implementation notes for `BridgeSecurity`:
   - Pair the certificate with its key explicitly (`SecIdentityCreateWithCertificate` on macOS; on iOS, match certificate bytes). A label query can return an unrelated identity.
+  - Find a stored identity through its key: private key by application tag, then the certificate whose `kSecAttrPublicKeyHash` equals the key's `kSecAttrApplicationLabel`. Certificate labels don't stick in the file Keychain, so label-based lookups and deletes failed (found while building `BridgeSecurity`).
   - Treat a connection as authenticated only after the first response, because a TLS 1.3 client reports `ready` before the server has checked its certificate.
 
 ## Security and privacy

@@ -26,7 +26,7 @@ transport. USB is implemented over usbmuxd for Developer ID builds
 - Discovery results show a human-readable Mac name and whether the Mac is already paired.
 - The user can add a host manually when discovery is unavailable.
 - Discovery is never treated as authentication.
-- Addresses accepted from discovery, manual entry or a pairing payload are limited to private, link-local and user-VPN ranges (IPv4 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10; IPv6 fc00::/7, fe80::/10).
+- Addresses accepted from discovery, manual entry or a pairing payload are limited to private, link-local and user-VPN ranges (IPv4 10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10; IPv6 fc00::/7, fe80::/10). Pairing links carry IP addresses only, never host names; IPv4 parts with leading zeros (`192.168.001.1`) are refused because some parsers read them as octal; an IPv6 zone (`%en0`) is accepted only on link-local addresses.
 - The agent is discoverable and reachable over the network only on trusted networks (FR-15).
 
 ### FR-03: Pairing and device management
