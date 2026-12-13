@@ -33,6 +33,7 @@ struct MenuContent: View {
         Divider()
         Button("Settings…") { windows.showSettings() }
             .keyboardShortcut(",")
+        Button("Automations…") { windows.showAutomations() }
         Button("Audit Log…") { windows.showAuditLog() }
         Button("Export Diagnostics…") { Task { await exportDiagnostics() } }
         Button("About MacBridge") {

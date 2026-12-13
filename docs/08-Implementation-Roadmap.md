@@ -235,6 +235,31 @@ Exit criteria:
 
 ## Phase 6: automation and notifications
 
+**Status (14 Dec 2026): built**; tests are written and compiled, and run
+in the final test pass:
+
+- Protocol: `Automation` (owner, trigger, conditions, up to 20 steps),
+  triggers (manual, schedule, interval, Mac events, app launched, metric
+  above, webhook), conditions (metric above/below, time window, app
+  running), `automations.*`, `notifications.*`; unknown triggers and
+  conditions never run.
+- `AgentAutomation.AutomationEngine`: validation before saving, owner
+  rules (only the owner or the Mac user edits; the owner never changes),
+  run-time authorization through the router as `automation(id, owner)`
+  (current grant + `automation.unattended.<permission>` when nobody is
+  present; a device running a manual automation uses its own grants),
+  5-minute limit, no automation can start another, revoking a device
+  disables its automations, history (200 runs), alerts (6a) with
+  preferences; manual automations are the macros of FR-07 (`MacroState`
+  topic and `AutomationWidgets.macros`).
+- `WebhookListener` (6.9): 127.0.0.1 only, HMAC-SHA256 over
+  timestamp.body, 5-minute window, replay cache, 64 KiB, 30/min per hook;
+  secrets in the Keychain, shown once with a curl example.
+- Mac: Automations window (list, editor, history, notification
+  preferences, webhooks); alerts as macOS notifications.
+- Companion: automations list, run, enable (own), history, alerts, local
+  notifications while running.
+
 Build:
 
 - Trigger/condition/action model with owners.

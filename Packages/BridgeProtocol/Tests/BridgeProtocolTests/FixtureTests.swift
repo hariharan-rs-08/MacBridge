@@ -184,5 +184,22 @@ struct FixtureWriter {
         try write(.dashboardsDelete, DashboardDelete(id: fixed, revision: 4), Empty())
         try write(.simulatorBoot, SimulatorAction(udid: "0D200000-0000-4000-8000-000000000001"), Empty())
         try write(.simulatorShutdown, SimulatorAction(udid: "0D200000-0000-4000-8000-000000000001"), Empty())
+        let automationID = UUID(uuidString: "0D300000-0000-4000-8000-000000000001")!
+        let automation = Automation(id: automationID, revision: 2, name: "Evening", owner: Automation.localOwner,
+                                    trigger: .schedule(time: "19:00", weekdays: [2, 3, 4, 5, 6]),
+                                    conditions: [.timeBetween(from: "07:00", to: "22:00")],
+                                    steps: [AutomationStep(op: .audioSetVolume, params: ["value": .number(20)])])
+        let run = AutomationRun(id: UUID(uuidString: "0D300000-0000-4000-8000-000000000002")!, automationID: automationID, name: "Evening",
+                                trigger: "device", started: time, finished: time, outcome: "succeeded")
+        let alert = AlertRecord(id: UUID(uuidString: "0D300000-0000-4000-8000-000000000003")!, time: time, kind: "alert", title: "Build done")
+        try write(.automationsList, Empty(), AutomationList(automations: [automation]), event: AutomationList(automations: [automation]))
+        try write(.automationsSave, automation, AutomationSaved(revision: 3))
+        try write(.automationsDelete, AutomationRef(id: automationID, revision: 3), Empty())
+        try write(.automationsSetEnabled, AutomationRef(id: automationID, enabled: false), Empty())
+        try write(.automationsRun, AutomationRef(id: automationID), run)
+        try write(.automationsHistory, Empty(), AutomationHistory(runs: [run]), event: AutomationHistory(runs: [run]))
+        try write(.notificationsHistory, Empty(), NotificationHistory(alerts: [alert]), event: NotificationHistory(alerts: [alert]))
+        try write(.notificationsPreferences, NotificationPreferences(), NotificationPreferences())
+        try write(.notificationsPost, PostAlert(title: "Build done"), Empty())
     }
 }

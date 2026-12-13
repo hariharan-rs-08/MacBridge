@@ -72,6 +72,14 @@ public actor MetricsHub: StreamingOperationHandler {
         return OperationStream(first: Self.snapshot(subscriber), events: events)
     }
 
+    /// The newest value of one metric, reading its group if nobody samples
+    /// it (automation triggers and conditions).
+    public func current(_ metric: String) -> Double? {
+        guard let group = MetricGroup(metricID: metric) else { return nil }
+        if samplers[group] == nil { lastValues[group] = reader.read(group) }
+        return lastValues[group]?.first { $0.id == metric }?.value?.number
+    }
+
     /// Groups being sampled now, and how often (for tests and diagnostics).
     public var activeSamplers: [MetricGroup: TimeInterval] { samplers.mapValues(\.interval) }
     public var subscriberCount: Int { subscribers.count }

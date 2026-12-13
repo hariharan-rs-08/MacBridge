@@ -137,6 +137,12 @@ public final class AgentController {
     private var pairingTimer: Task<Void, Never>?
     /// Handlers the app registers; re-registered on every (re)start.
     private var handlers: [any OperationHandler] = []
+    /// Called with each new server (e.g. the automation engine needs its router).
+    public var onServerStarted: [@MainActor (AgentServer) async -> Void] = []
+    /// Called when a device is removed (its automations stop, docs 6.8).
+    public var onDeviceRemoved: [@MainActor (UUID) async -> Void] = []
+    /// Mac events for automations ("macWoke", "networkChanged").
+    public var onEvent: [@MainActor (String) async -> Void] = []
     private var environmentTask: Task<Void, Never>?
     private var networkTask: Task<Void, Never>?
     /// `grants.request` (docs 6.6); registered with every server.
@@ -277,6 +283,7 @@ public final class AgentController {
 
     /// A path change: serve, or stop, according to the new network's trust.
     public func networkChanged() async {
+        for hook in onEvent { await hook("networkChanged") }
         switch sharing {
         case .on, .untrustedNetwork, .offline, .failed:
             let previous = currentNetwork
@@ -311,6 +318,7 @@ public final class AgentController {
             await stopServer(.sleeping)
             sharing = .asleep
         case .didWake:
+            for hook in onEvent { await hook("macWoke") }
             guard sharing == .asleep else { return }
             sharing = .off
             await start()
@@ -394,6 +402,7 @@ public final class AgentController {
         }
         let port = try await server.start()
         self.server = server
+        for hook in onServerStarted { await hook(server) }
         sharing = .on(port: port)
         eventsTask = Task { [weak self] in
             for await _ in server.events { await self?.refreshDevices() }
@@ -484,6 +493,14 @@ public final class AgentController {
         (dependencies.audit as? FileAuditSink)?.entries() ?? []
     }
 
+    /// An automation owner's current grants (docs 6.8): the Mac user has
+    /// everything; a device has its grants unless removed or revoked.
+    public func grants(ofOwner owner: String) async -> Set<PermissionID>? {
+        if owner == "local" { return nil }
+        guard let id = UUID(uuidString: owner), let record = await registry?.device(id: id), !record.revoked else { return nil }
+        return Set(record.grants)
+    }
+
     // MARK: - Grant requests (docs 6.6)
 
     public func answer(_ request: GrantRequestEvent, allow: Bool) async {
@@ -540,6 +557,7 @@ public final class AgentController {
         if let server { await server.revoke(id) } else { await registry?.revoke(id) }
         await registry?.remove(id)
         await audit("device.remove", outcome: "ok", detail: record.map { "\($0.platform) \($0.model)" })
+        for hook in onDeviceRemoved { await hook(id) }
         await refreshDevices()
     }
 

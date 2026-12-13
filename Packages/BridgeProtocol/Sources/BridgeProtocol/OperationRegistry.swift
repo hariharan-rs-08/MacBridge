@@ -104,6 +104,16 @@ public struct OperationRegistry: Sendable {
         // Phase 5: developer dashboard (FR-08)
         OperationSpec(.simulatorBoot, request: SimulatorAction.self, response: Empty.self, idempotent: true),
         OperationSpec(.simulatorShutdown, request: SimulatorAction.self, response: Empty.self, idempotent: true),
+        // Phase 6: automation and notifications (FR-10, FR-11)
+        OperationSpec(.automationsList, request: Empty.self, response: AutomationList.self, event: AutomationList.self, idempotent: true),
+        OperationSpec(.automationsSave, request: Automation.self, response: AutomationSaved.self, idempotent: true),
+        OperationSpec(.automationsDelete, request: AutomationRef.self, response: Empty.self, idempotent: true),
+        OperationSpec(.automationsSetEnabled, request: AutomationRef.self, response: Empty.self, idempotent: true),
+        OperationSpec(.automationsRun, request: AutomationRef.self, response: AutomationRun.self, idempotent: false),
+        OperationSpec(.automationsHistory, request: Empty.self, response: AutomationHistory.self, event: AutomationHistory.self, idempotent: true),
+        OperationSpec(.notificationsHistory, request: Empty.self, response: NotificationHistory.self, event: NotificationHistory.self, idempotent: true),
+        OperationSpec(.notificationsPreferences, request: NotificationPreferences.self, response: NotificationPreferences.self, idempotent: true),
+        OperationSpec(.notificationsPost, request: PostAlert.self, response: Empty.self, idempotent: false),
     ])
 
     /// Deepest JSON nesting accepted in a frame, checked on the raw bytes

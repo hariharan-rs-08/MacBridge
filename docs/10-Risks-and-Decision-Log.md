@@ -88,7 +88,10 @@ items that were waiting for a decision; each can be changed after testing.
 | S1/S3/S4 device runs, S5 accessibility | Built on the written fallbacks; the device checks are in the [test guide](13-Test-Guide.md) |
 | Apps devices may open, at first | Safari, Music, Notes, Mail and Calendar when installed; the Mac user edits the list in Settings |
 | Grant changes on a connected device | Its sessions restart (`goodbye(restarting)`) so the new capability list applies at once |
-| User buttons and macros (FR-07) | Built with automations in Phase 6 |
+| User buttons and macros (FR-07) | Built with automations in Phase 6: manual automations appear as buttons on every paired device; each step is authorized with the running device's grants |
+| Automation editor | On the Mac only for now; devices can list, run, enable/disable their own and see history (the API already accepts device-owned automations) |
+| Webhook LAN binding with TLS (6.9) | Not built: the listener binds to 127.0.0.1 only |
+| Notifications 6b (iCloud) | Not in scope (decided earlier) |
 
 ## 10.3 Open decisions
 

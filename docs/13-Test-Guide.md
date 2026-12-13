@@ -110,4 +110,17 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 | 5.4 | Allow "Control simulators"; shut down a booted simulator from the iPhone | It shuts down; the badge changes |
 | 5.5 | Run a long build | "Builds running" lists it with the elapsed time |
 
+
+## Phase 6 checks
+
+| # | Check | Expected |
+|---|---|---|
+| 6.1 | Mac menu › Automations… › New: "Run by hand", step "Show an alert" | A macOS notification; the iPhone's Alerts list shows it (and a local notification if the app is open) |
+| 6.2 | Add the Macros widget on the iPhone, press Run | It runs; Recent runs on the iPhone shows "succeeded" |
+| 6.3 | "Every day at" a minute from now, step "Mute" | Mutes at that minute; History shows "schedule" |
+| 6.4 | "When a value goes above" CPU 80, step alert; load the Mac | One alert when CPU crosses 80 (not every 30 s) |
+| 6.5 | "Not between 22:00 and 07:00" on a manual automation at 23:00 | "skipped" with the reason |
+| 6.6 | Webhooks on; New automation with "Webhook"; run the curl example shown | 204 and the automation runs; the same request again is refused (replay) |
+| 6.7 | Remove the iPhone on the Mac while it owns an automation | The automation shows "Its device was removed" and doesn't run |
+
 Screens can be previewed without a Mac: launch the app with `-demo welcome|awaiting|problem|connected|reconnecting|asleep|unreachable|update|identity|removed`.

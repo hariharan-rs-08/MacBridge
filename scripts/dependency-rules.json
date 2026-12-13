@@ -37,7 +37,7 @@
     "CompanionStore": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore"], "imports": []},
     "CompanionHost": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeDiscovery", "CompanionSession", "CompanionRenderer", "CompanionStore"], "imports": ["Network", "OSLog"]},
     "CompanionSession": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport"], "imports": ["Network", "Security"]},
-    "IntegrationTests": {"kind": "test", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport", "BridgeDiscovery", "BridgeTestSupport", "AgentRuntime", "AgentStore", "AgentServer", "AgentHost", "AgentMonitoring", "AgentCatalog", "AgentCapabilities", "CompanionSession", "CompanionHost", "CompanionRenderer", "CompanionStore"], "imports": ["Network", "Security"]}
+    "IntegrationTests": {"kind": "test", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport", "BridgeDiscovery", "BridgeTestSupport", "AgentRuntime", "AgentStore", "AgentServer", "AgentHost", "AgentMonitoring", "AgentCatalog", "AgentCapabilities", "AgentAutomation", "CompanionSession", "CompanionHost", "CompanionRenderer", "CompanionStore"], "imports": ["Network", "Security"]}
   },
   "apps": {
     "Apps/MacBridge-macOS": {
@@ -62,7 +62,9 @@
         "SwiftUI",
         "AppKit",
         "ServiceManagement",
-        "UniformTypeIdentifiers"
+        "UniformTypeIdentifiers",
+        "UserNotifications",
+        "Security"
       ]
     },
     "Apps/MacBridge-iOS": {
@@ -84,7 +86,8 @@
         "AVFoundation",
         "LocalAuthentication",
         "Network",
-        "UniformTypeIdentifiers"
+        "UniformTypeIdentifiers",
+        "UserNotifications"
       ]
     }
   }

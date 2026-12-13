@@ -6,6 +6,8 @@ struct RootView: View {
     let controller: CompanionController
     @State private var scanning = false
     @State private var showingSettings = false
+    @State private var showingAutomations = false
+    @State private var showingAlerts = false
 
     var body: some View {
         NavigationStack {
@@ -13,7 +15,11 @@ struct RootView: View {
                 .toolbar {
                     if controller.mac != nil {
                         ToolbarItem(placement: .topBarTrailing) {
-                            Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                            Menu("More", systemImage: "ellipsis.circle") {
+                                Button("Automations", systemImage: "gearshape.2") { showingAutomations = true }
+                                Button("Alerts", systemImage: "bell") { showingAlerts = true }
+                                Button("Settings", systemImage: "gearshape") { showingSettings = true }
+                            }
                         }
                     }
                 }
@@ -30,6 +36,9 @@ struct RootView: View {
         .sheet(isPresented: $showingSettings) {
             SettingsView(controller: controller)
         }
+        .sheet(isPresented: $showingAutomations) { AutomationsScreen(model: controller.automations) }
+        .sheet(isPresented: $showingAlerts) { AlertsScreen(model: controller.automations) }
+        .onAppear { controller.automations.onNewAlert = { LocalAlerts.show($0) } }
     }
 
     @ViewBuilder

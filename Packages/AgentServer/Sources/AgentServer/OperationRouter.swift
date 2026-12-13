@@ -103,11 +103,28 @@ public actor OperationRouter {
     public func handles(_ op: OperationID) -> Bool { handlers[op] != nil }
 
     public func route(_ request: IncomingMessage, deviceID: UUID, grants: Set<PermissionID>, instanceID: UUID) async -> Outcome {
+        await route(request, principal: .device(deviceID), grants: grants, instanceID: instanceID)
+    }
+
+    /// The pipeline for any principal (devices, automations).
+    public func route(_ request: IncomingMessage, principal who: Principal, grants: Set<PermissionID>, instanceID: UUID) async -> Outcome {
         let header = request.header
         guard let op = header.op, let policy = policies[op], let handler = handlers[op] else {
             return .error(WireError(code: .unknownOperation, message: "This Mac doesn't offer that."))
         }
-        let principal = "device:\(deviceID.uuidString)"
+        let principal: String
+        let deviceID: UUID
+        switch who {
+        case let .device(id):
+            principal = "device:\(id.uuidString)"
+            deviceID = id
+        case let .automation(id, _):
+            principal = "automation:\(id.uuidString)"
+            deviceID = id               // rate limits and idempotency per automation
+        case .localUser:
+            principal = "local"
+            deviceID = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
+        }
 
         // 5. Authorization and the locked-screen policy.
         if let permission = policy.permission, !grants.contains(permission) {
@@ -137,7 +154,7 @@ public actor OperationRouter {
         }
         // 9. Execute, within the deadline.
         let deadline = header.deadlineMs.map { clock.now + Double($0) / 1000 }
-        let context = RequestContext(principal: .device(deviceID), deviceID: deviceID, grants: grants,
+        let context = RequestContext(principal: who, deviceID: deviceID, grants: grants,
                                      requestID: header.id, instanceID: instanceID, deadline: deadline)
         if registry[op]?.event != nil, let streaming = handler as? any StreamingOperationHandler {
             do throws(WireError) {
@@ -226,5 +243,26 @@ public actor OperationRouter {
         }
         entries[idem] = (now, outcome)
         idempotency[device] = entries
+    }
+}
+
+extension OperationRouter: OperationInvoker {
+    public func permission(for op: OperationID) -> PermissionID?? {
+        guard let policy = policies[op] else { return nil }
+        return .some(policy.permission)
+    }
+
+    public func invoke(_ op: OperationID, params: [String: ParamValue], principal: Principal, grants: Set<PermissionID>) async -> WireError? {
+        let message: IncomingMessage
+        do {
+            message = try registry.decode(BridgeJSON.encode(Envelope.request(op, ActionParams(params), idem: UUID())))
+        } catch {
+            return WireError(code: .invalidInput, message: "The step's settings don't fit \(op.rawValue).")
+        }
+        switch await route(message, principal: principal, grants: grants, instanceID: UUID()) {
+        case .body: return nil
+        case let .error(error): return error
+        case .stream: return WireError(code: .invalidInput, message: "\(op.rawValue) can't be a step.")
+        }
     }
 }

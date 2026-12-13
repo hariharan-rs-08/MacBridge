@@ -1,3 +1,4 @@
+import AgentAutomation
 import AgentHost
 import AppKit
 import SwiftUI
@@ -26,11 +27,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let controller = AgentController(dependencies: .production(agentVersion: AppDelegate.version))
     let controlSettings = ControlSettingsStore()
     let developerSettings = DeveloperSettingsStore()
+    let webhooks = WebhookStore()
+    var automations: AutomationEngine?
     lazy var windows = WindowPresenter(controller: controller, controls: controlSettings, developer: developerSettings)
     private var watcher: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        FeatureHandlers.register(with: controller, controls: controlSettings, developer: developerSettings)
+        let engine = FeatureHandlers.register(with: controller, controls: controlSettings, developer: developerSettings, webhooks: webhooks)
+        automations = engine
+        windows.automations = (engine, webhooks)
         if let index = CommandLine.arguments.firstIndex(of: "--self-check"), index + 1 < CommandLine.arguments.count {
             Task { await SelfCheck.run(writingTo: CommandLine.arguments[index + 1]) }
             return

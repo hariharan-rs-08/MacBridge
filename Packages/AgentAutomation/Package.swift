@@ -12,6 +12,7 @@
     .package(path: "../BridgeProtocol"),
     .package(path: "../BridgeCore"),
     .package(path: "../AgentRuntime"),
+    .package(path: "../BridgeTestSupport"),
 ],
         targets: [
             .target(
@@ -24,7 +25,7 @@
             ),
             .testTarget(
                 name: "AgentAutomationTests",
-                dependencies: ["AgentAutomation"]
+                dependencies: ["AgentAutomation", .product(name: "BridgeTestSupport", package: "BridgeTestSupport")]
             ),
         ],
         swiftLanguageModes: [.v6]

@@ -111,6 +111,8 @@ public final class CompanionController {
     public let widgets = LiveWidgets()
     /// The Mac's dashboards (docs 4.10).
     public let dashboards: DashboardsModel
+    /// The Mac's automations and alerts (FR-10, FR-11).
+    public let automations = AutomationsModel()
 
     public let dependencies: Dependencies
     private var identity: DeviceIdentity?
@@ -277,6 +279,7 @@ public final class CompanionController {
             if let welcome {
                 await widgets.connected(to: session, capabilities: welcome.capabilities)
                 dashboards.connected(to: session, agentID: welcome.agentID)
+                if let mac { automations.connected(to: session, deviceID: mac.deviceID) }
             }
         }
         if state == .unpaired, let mac {
@@ -326,6 +329,7 @@ public final class CompanionController {
         welcome = nil
         widgets.reset()
         dashboards.reset()
+        automations.reset()
         screen = .welcome
     }
 

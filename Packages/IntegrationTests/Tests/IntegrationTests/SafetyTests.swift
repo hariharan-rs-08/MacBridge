@@ -1,3 +1,4 @@
+import AgentAutomation
 import AgentCapabilities
 import AgentCatalog
 import AgentMonitoring
@@ -18,11 +19,14 @@ struct SafetyTests {
         GrantRequests { _ in },
         StateHub(),
         DashboardsHandler(folder: FileManager.default.temporaryDirectory) { [] },
+        AutomationEngine(storage: InMemoryAutomationStorage(), hooks: AutomationEngine.Hooks(grants: { _ in nil })),
     ]
 
     /// Commands any paired session may send (docs 4.3: dashboards belong to
     /// every device of the Mac). Reviewed list: anything else needs a grant.
-    static let anySessionCommands: Set<OperationID> = [.dashboardsSave, .dashboardsDelete]
+    /// `automations.run`: each step is authorized with the running device's
+    /// own grants, so it gives nothing the device couldn't do directly.
+    static let anySessionCommands: Set<OperationID> = [.dashboardsSave, .dashboardsDelete, .automationsRun]
 
     @Test func noShellLikeOperationExists() {
         let words = ["shell", "exec", "script", "eval", "spawn", "terminal", "command.run"]

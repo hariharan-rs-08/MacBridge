@@ -1,0 +1,86 @@
+import BridgeProtocol
+import CompanionSession
+import Foundation
+import Observation
+
+/// The Mac's automations and alerts on the companion (FR-10, FR-11 6a):
+/// followed live, run by hand, enabled/disabled when this device owns them.
+@MainActor
+@Observable
+public final class AutomationsModel {
+    public private(set) var automations: [Automation] = []
+    public private(set) var runs: [AutomationRun] = []
+    public private(set) var alerts: [AlertRecord] = []
+    public private(set) var lastResult: String?
+    /// Called for each alert that arrives while the app runs (local notification).
+    public var onNewAlert: ((AlertRecord) -> Void)?
+
+    private var session: CompanionSession?
+    private var deviceID: UUID?
+    private var tasks: [Task<Void, Never>] = []
+    private var seenAlerts = Set<UUID>()
+
+    public init() {}
+
+    public func connected(to session: CompanionSession, deviceID: UUID) {
+        guard self.session !== session else { return }
+        self.session = session
+        self.deviceID = deviceID
+        tasks.forEach { $0.cancel() }
+        tasks = [
+            Task { [weak self] in
+                for await message in await session.subscribe(.automationsList, Empty()) {
+                    if let list = message.body(as: AutomationList.self) { self?.automations = list.automations }
+                }
+            },
+            Task { [weak self] in
+                for await message in await session.subscribe(.automationsHistory, Empty()) {
+                    if let history = message.body(as: AutomationHistory.self) { self?.runs = history.runs }
+                }
+            },
+            Task { [weak self] in
+                var first = true
+                for await message in await session.subscribe(.notificationsHistory, Empty()) {
+                    guard let history = message.body(as: NotificationHistory.self) else { continue }
+                    self?.received(history.alerts, announce: !first)
+                    first = false
+                }
+            },
+        ]
+    }
+
+    public func reset() {
+        tasks.forEach { $0.cancel() }
+        tasks = []
+        session = nil
+        automations = []
+        runs = []
+        alerts = []
+        seenAlerts = []
+    }
+
+    func received(_ list: [AlertRecord], announce: Bool) {
+        let new = list.filter { !seenAlerts.contains($0.id) }
+        seenAlerts.formUnion(list.map(\.id))
+        alerts = list
+        if announce { new.reversed().forEach { onNewAlert?($0) } }
+    }
+
+    /// Whether this device may switch the automation on or off (its owner).
+    public func owns(_ automation: Automation) -> Bool { automation.owner == deviceID?.uuidString }
+
+    public func run(_ automation: Automation) async {
+        guard let session else { return }
+        do throws(CompanionSession.RequestError) {
+            let run = try await session.request(.automationsRun, AutomationRef(id: automation.id), as: AutomationRun.self)
+            lastResult = run.outcome == "succeeded" ? "“\(automation.name)” ran." : "“\(automation.name)”: \(run.detail ?? run.outcome)"
+        } catch {
+            if case let .refused(wire) = error { lastResult = wire.message } else { lastResult = "The Mac didn't answer." }
+        }
+    }
+
+    public func setEnabled(_ automation: Automation, _ enabled: Bool) async {
+        guard let session else { return }
+        _ = try? await session.request(.automationsSetEnabled, AutomationRef(id: automation.id, enabled: enabled), as: Empty.self)
+    }
+}

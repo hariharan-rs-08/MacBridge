@@ -1,17 +1,21 @@
+import AgentAutomation
 import AgentCapabilities
 import AgentCatalog
 import AgentHost
 import AgentMonitoring
 import AgentRuntime
 import AgentStore
+import AppKit
 import BridgeProtocol
 
 /// Registers the feature packages' handlers with the router (docs 3.4).
 /// Each phase adds its handlers here.
 enum FeatureHandlers {
     @MainActor
-    static func register(with controller: AgentController, controls settings: ControlSettingsStore, developer: DeveloperSettingsStore) {
-        controller.register(MetricsHub())
+    static func register(with controller: AgentController, controls settings: ControlSettingsStore, developer: DeveloperSettingsStore,
+                         webhooks: WebhookStore) -> AutomationEngine {
+        let metrics = MetricsHub()
+        controller.register(metrics)
         let state = StateHub()
         let controls = ControlsHandler(controls: MacSystemControls(), settings: { await MainActor.run { settings.settings } })
         settings.onChange = { Task { await controls.settingsChanged() } }
@@ -24,11 +28,70 @@ enum FeatureHandlers {
             await state.add(developerHandler)
         }
         controller.register(state)
-        if let catalog = try? CatalogHandler(widgets: MonitoringWidgets.all + ControlWidgets.all + DeveloperWidgets.all) {
+        // Automations (FR-10, docs 6.8).
+        let audit = controller.dependencies.audit
+        let engine = AutomationEngine(storage: AutomationFiles(), hooks: AutomationEngine.Hooks(
+            grants: { owner in
+                owner == Automation.localOwner ? LocalOwner.grants : await controller.grants(ofOwner: owner)
+            },
+            metric: { await metrics.current($0) },
+            appRunning: { id in !NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty },
+            alert: { MacAlerts.show($0) },
+            audit: audit))
+        controller.register(engine)
+        let macros = MacroState(engine: engine)
+        Task {
+            await state.add(macros)
+            await engine.start()
+        }
+        controller.onServerStarted.append { server in await engine.attach(server.router) }
+        controller.onDeviceRemoved.append { id in
+            await engine.ownerRemoved(id)
+            macros.changed()
+        }
+        controller.onEvent.append { name in await engine.event(name) }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: nil) { note in
+            guard let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier else { return }
+            Task { await engine.appLaunched(id) }
+        }
+        WebhookRunner.shared.configure(engine: engine, store: webhooks)
+
+        if let catalog = try? CatalogHandler(widgets: MonitoringWidgets.all + ControlWidgets.all + DeveloperWidgets.all + [AutomationWidgets.macros]) {
             controller.register(catalog)
         }
         controller.register(DashboardsHandler(folder: AgentPaths.applicationSupport, signer: KeychainStoreKey()) {
             [WidgetCatalog.firstDashboard(monitoring: MonitoringWidgets.all, controls: ControlWidgets.all)]
         })
+        return engine
+    }
+}
+
+/// Starts and stops the webhook listener as the settings change (docs 6.9).
+@MainActor
+final class WebhookRunner {
+    static let shared = WebhookRunner()
+    private var listener: WebhookListener?
+
+    func configure(engine: AutomationEngine, store: WebhookStore) {
+        store.onChange = { [weak self, weak store] in
+            guard let self, let store else { return }
+            self.apply(engine: engine, store: store)
+        }
+        apply(engine: engine, store: store)
+    }
+
+    private func apply(engine: AutomationEngine, store: WebhookStore) {
+        listener?.stop()
+        listener = nil
+        guard store.settings.enabled else { return }
+        let entries = store.settings.hooks
+        let listener = WebhookListener(hooks: { WebhookStore.hooks(entries) }, fire: { id in
+            // A hook only starts the automation it was made for.
+            guard entries.contains(where: { $0.id == id }) else { return false }
+            return await engine.webhook(id)
+        })
+        self.listener = listener
+        let port = store.settings.port
+        Task { _ = try? await listener.start(port: port) }
     }
 }

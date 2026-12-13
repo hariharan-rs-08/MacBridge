@@ -192,3 +192,11 @@ public struct OperationStream: Sendable {
 public protocol StreamingOperationHandler: OperationHandler {
     func subscribe(_ request: IncomingMessage, context: RequestContext) async throws(WireError) -> OperationStream
 }
+
+/// Runs an operation on behalf of someone who isn't a connected device
+/// (an automation, docs 6.8), through the same pipeline as a request.
+public protocol OperationInvoker: Sendable {
+    /// The permission an operation needs; `.none` when it needs none, nil when unknown.
+    func permission(for op: OperationID) async -> PermissionID??
+    func invoke(_ op: OperationID, params: [String: ParamValue], principal: Principal, grants: Set<PermissionID>) async -> WireError?
+}

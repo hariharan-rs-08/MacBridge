@@ -1,3 +1,4 @@
+import AgentAutomation
 import AgentHost
 import AgentServer
 import AppKit
@@ -10,6 +11,7 @@ final class WindowPresenter {
     private let controls: ControlSettingsStore
     private let developer: DeveloperSettingsStore
     private var windows: [String: NSWindow] = [:]
+    var automations: (AutomationEngine, WebhookStore)?
 
     init(controller: AgentController, controls: ControlSettingsStore, developer: DeveloperSettingsStore) {
         self.controller = controller
@@ -21,6 +23,13 @@ final class WindowPresenter {
         let key = "grant-\(request.id)"
         show(key, title: "Permission Request") {
             GrantRequestView(request: request, controller: self.controller) { [weak self] in self?.close(key) }
+        }
+    }
+
+    func showAutomations() {
+        guard let (engine, webhooks) = automations else { return }
+        show("automations", title: "Automations") {
+            AutomationsView(engine: engine, webhooks: webhooks, controls: self.controls)
         }
     }
 

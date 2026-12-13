@@ -1,0 +1,123 @@
+import AgentAutomation
+import AgentHost
+import AgentStore
+import BridgeProtocol
+import Foundation
+import Security
+import UserNotifications
+
+/// Automations and preferences in signed files (docs 4.15).
+final class AutomationFiles: AutomationStorage, @unchecked Sendable {
+    private let automations: VersionedStore<[Automation]>
+    private let preferences: VersionedStore<NotificationPreferences>
+
+    init(folder: URL = AgentPaths.applicationSupport, key: any StoreKeyProvider = KeychainStoreKey()) {
+        automations = VersionedStore(name: "automations", folder: folder, schemaVersion: 1, signer: key)
+        preferences = VersionedStore(name: "notifications", folder: folder, schemaVersion: 1, signer: key)
+    }
+
+    func loadAutomations() -> [Automation] { (try? automations.load()?.value) ?? [] }
+    func saveAutomations(_ list: [Automation]) { try? automations.save(list, revision: Int(Date().timeIntervalSince1970)) }
+    func loadPreferences() -> NotificationPreferences { (try? preferences.load()?.value) ?? NotificationPreferences() }
+    func savePreferences(_ value: NotificationPreferences) { try? preferences.save(value, revision: Int(Date().timeIntervalSince1970)) }
+}
+
+/// Webhooks (docs 6.9): which exist and for which automation in
+/// `webhooks.json`; each secret in the Keychain (docs 6.10).
+@MainActor
+@Observable
+final class WebhookStore {
+    struct Entry: Codable, Equatable, Identifiable {
+        var id: UUID
+        var automationID: UUID
+    }
+    struct Settings: Codable, Equatable {
+        var enabled = false
+        var port: UInt16 = 47801
+        var hooks: [Entry] = []
+    }
+
+    private(set) var settings: Settings
+    private let store: VersionedStore<Settings>
+    var onChange: (() -> Void)?
+
+    init(folder: URL = AgentPaths.applicationSupport, key: any StoreKeyProvider = KeychainStoreKey()) {
+        store = VersionedStore(name: "webhooks", folder: folder, schemaVersion: 1, signer: key)
+        settings = (try? store.load()?.value) ?? Settings()
+    }
+
+    func setEnabled(_ on: Bool) {
+        settings.enabled = on
+        save()
+    }
+
+    /// Creates a hook for an automation; returns its secret (shown once).
+    func create(for automationID: UUID) -> (Entry, Data) {
+        let hook = WebhookListener.Hook()
+        let entry = Entry(id: hook.id, automationID: automationID)
+        Self.storeSecret(hook.secret, for: hook.id)
+        settings.hooks.append(entry)
+        save()
+        return (entry, hook.secret)
+    }
+
+    func remove(_ id: UUID) {
+        settings.hooks.removeAll { $0.id == id }
+        Self.deleteSecret(id)
+        save()
+    }
+
+    /// The hooks with their secrets, for the listener.
+    nonisolated static func hooks(_ entries: [Entry]) -> [WebhookListener.Hook] {
+        entries.compactMap { entry in secret(for: entry.id).map { WebhookListener.Hook(id: entry.id, secret: $0) } }
+    }
+
+    private func save() {
+        try? store.save(settings, revision: Int(Date().timeIntervalSince1970))
+        onChange?()
+    }
+
+    private nonisolated static func query(_ id: UUID) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.macbridge.webhooks",
+         kSecAttrAccount as String: id.uuidString, kSecUseDataProtectionKeychain as String: true]
+    }
+
+    private nonisolated static func storeSecret(_ secret: Data, for id: UUID) {
+        var add = query(id)
+        add[kSecValueData as String] = secret
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemDelete(query(id) as CFDictionary)
+        SecItemAdd(add as CFDictionary, nil)
+    }
+
+    nonisolated static func secret(for id: UUID) -> Data? {
+        var q = query(id)
+        q[kSecReturnData as String] = true
+        var result: CFTypeRef?
+        return SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess ? result as? Data : nil
+    }
+
+    private nonisolated static func deleteSecret(_ id: UUID) { SecItemDelete(query(id) as CFDictionary) }
+}
+
+/// Alerts on the Mac (FR-11 6a); payloads stay out unless the step set a body.
+enum MacAlerts {
+    static func show(_ alert: AlertRecord) {
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = alert.title
+            if let body = alert.body { content.body = body }
+            center.add(UNNotificationRequest(identifier: alert.id.uuidString, content: content, trigger: nil))
+        }
+    }
+}
+
+/// Every permission, plus the unattended variants: what the Mac user's
+/// own automations may use (docs 6.8: `localUser`).
+enum LocalOwner {
+    static let base: [PermissionID] = [.metricsRead, .processesRead, .applicationsLaunch, .mediaControl, .shortcutsExecute,
+                                       .processesSignal, .developerStatusRead, .developerControl, .automationManage]
+    static let grants: Set<PermissionID> = Set(base + base.map(PermissionID.unattended))
+}
