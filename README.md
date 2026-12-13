@@ -86,3 +86,9 @@ found in the first review and adds evidence from the open-source
 companion has shipped pinned-certificate pairing and USB over usbmuxd
 on a real iPhone. Items marked **Proposed** still need a spike or a
 product decision before implementation.
+
+**Phase 0 is complete** (13 Dec 2026), with four items carried into
+Phase 1: see the [Phase 0 review](docs/12-Phase-0-Review.md). The UX
+flows are drafted for review in [docs/ux/phase-0-flows.md](docs/ux/phase-0-flows.md).
+Shared packages built so far: `BridgeProtocol`, `BridgeTransport`
+(framing), `BridgeCore` and `BridgeSecurity`.
