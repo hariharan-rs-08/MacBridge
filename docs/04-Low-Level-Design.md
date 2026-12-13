@@ -517,6 +517,17 @@ Companion builds change rarely and may stay installed for a long time
 - With no common version, the companion says which app to update ("Update MacBridge on your Mac" or "Update the iPhone app") and shows both versions.
 - CI runs fixture tests for every supported companion version against the current agent.
 
+As built: the agent's `conn.version_unsupported` error carries
+`details` (`agentMin`, `agentMax`, `agentVersion`; `WireError.details` is
+optional, so older builds ignore it), and the companion shows "Update this
+app" or "Update MacBridge on your Mac" with both versions (`UpdateAdvice`).
+`session.hello` lists the companion's renderer level and its 14
+primitives. Each released companion leaves its frames in
+`Packages/IntegrationTests/Tests/IntegrationTests/Compatibility/companion-<version>/`
+(hello, capabilities, catalog, metrics subscription); `CompatibilityTests`
+replays them over TLS against the current agent on every CI run. Add a
+folder for each companion release; never edit an old one.
+
 ## 4.17 Mac session environment
 
 | Situation | Agent behaviour | Companion shows |

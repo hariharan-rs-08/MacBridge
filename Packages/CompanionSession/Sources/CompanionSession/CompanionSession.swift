@@ -45,6 +45,8 @@ public actor CompanionSession {
     public private(set) var welcome: Welcome?
     /// Agent clock minus local clock, from heartbeats (docs 4.11).
     public private(set) var agentClockOffset: TimeInterval?
+    /// Set when the Mac refused the hello for want of a common protocol version.
+    public private(set) var versionRefusal: WireError?
 
     private var generation = 0
     private var rpc: FramedRPC?
@@ -322,7 +324,9 @@ public actor CompanionSession {
         if let error = message.header.error {
             switch error.code {
             case .deviceUnknown, .deviceRevoked: handle(.deviceUnknownOrRevoked)
-            case .versionUnsupported: handle(.versionUnsupported)
+            case .versionUnsupported:
+                versionRefusal = error
+                handle(.versionUnsupported)
             default: handle(.connectionLost)
             }
             return

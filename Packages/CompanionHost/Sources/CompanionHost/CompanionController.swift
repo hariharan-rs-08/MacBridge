@@ -2,6 +2,7 @@ import BridgeCore
 import BridgeDiscovery
 import BridgeProtocol
 import BridgeSecurity
+import CompanionRenderer
 import CompanionSession
 import Foundation
 import Network
@@ -58,7 +59,7 @@ public final class CompanionController {
         case reconnecting
         case unavailable(UnavailableReason)           // I6
         case unreachable                              // I6 Failed(unreachable)
-        case updateNeeded                             // I6 Failed(versionUnsupported)
+        case updateNeeded(UpdateAdvice)               // I6 Failed(versionUnsupported)
         case identityChanged                          // I7
         case removed                                  // I8
         case backgrounded
@@ -74,6 +75,8 @@ public final class CompanionController {
         public var settings: CompanionSession.Settings
         public var registry: OperationRegistry
         public var discovery: Bool
+        /// The protocol range this build speaks (tests vary it, docs 4.16).
+        public var protocolVersions = VersionRange(ProtocolVersion.supported)
 
         public init(macs: any PairedMacStore, identity: @escaping @Sendable () async throws -> DeviceIdentity, device: DeviceInfo,
                     appVersion: String, clock: any BridgeClock = SystemClock(), policy: BackoffPolicy = .standard,
@@ -97,6 +100,8 @@ public final class CompanionController {
     /// Macs seen on Bonjour right now (I1 hint, "Paired" marks).
     public private(set) var nearby: [DiscoveredMac] = []
     public private(set) var keyStorage: KeyStorage?
+    /// The Mac app's version, when it refused an incompatible hello.
+    public private(set) var macVersion: String?
     public private(set) var session: CompanionSession?
     /// Recent connection states, for the diagnostics export.
     public private(set) var history: [String] = []
@@ -268,6 +273,15 @@ public final class CompanionController {
         }
         if case .pairing = screen { return }
         if case .pairingProblem = screen { return }
+        if state == .failed(.versionUnsupported), let refusal = await session?.versionRefusal {
+            let ours = dependencies.protocolVersions
+            let advice = UpdateAdvice.advise(companion: ours.min...ours.max,
+                                             agentMin: refusal.details?["agentMin"].flatMap(Int.init),
+                                             agentMax: refusal.details?["agentMax"].flatMap(Int.init))
+            macVersion = refusal.details?["agentVersion"]
+            screen = .mac(.updateNeeded(advice))
+            return
+        }
         screen = .mac(Self.macScreen(for: state))
     }
 
@@ -284,7 +298,7 @@ public final class CompanionController {
         case .suspended: .backgrounded
         case let .macUnavailable(reason): .unavailable(reason)
         case .failed(.unreachable): .unreachable
-        case .failed(.versionUnsupported): .updateNeeded
+        case .failed(.versionUnsupported): .updateNeeded(.unknown)
         case .identityChanged: .identityChanged
         case .unpaired: .removed
         }
@@ -357,7 +371,7 @@ public final class CompanionController {
     }
 
     private func hello() -> Hello {
-        Hello(protocolVersions: VersionRange(ProtocolVersion.supported), primitives: [],
-              locale: Locale.current.identifier, appVersion: dependencies.appVersion)
+        Hello(protocolVersions: dependencies.protocolVersions, rendererLevel: CompanionRendererModule.rendererLevel,
+              primitives: UINode.level1Types.sorted(), locale: Locale.current.identifier, appVersion: dependencies.appVersion)
     }
 }

@@ -245,7 +245,11 @@ actor AgentSession {
             return
         }
         guard let version = hello.protocolVersions.highestCommon(with: ProtocolVersion.supported) else {
-            await refuseHello(header, .versionUnsupported, "No common protocol version.")
+            let details = ["agentMin": "\(ProtocolVersion.supported.lowerBound)", "agentMax": "\(ProtocolVersion.supported.upperBound)",
+                           "agentVersion": server.configuration.agentVersion]
+            await sendError(op: .sessionHello, re: header.id,
+                            WireError(code: .versionUnsupported, message: "No common protocol version.", details: details))
+            await close(goodbye: nil)
             return
         }
         guard let record = await server.devices.device(withPin: pin) else {

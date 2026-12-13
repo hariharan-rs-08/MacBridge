@@ -121,4 +121,28 @@ struct BothAppsFlowTests {
         await phone.forgetMac()
         await mac.shutDown()
     }
+
+    @Test func aNewerIPhoneAppIsToldToUpdateTheMac() async throws {
+        let mac = macApp()
+        await mac.start()
+        await mac.trustCurrentNetwork()
+        let identities = InMemoryIdentityStore(order: [.device])
+        var deps = CompanionController.Dependencies(
+            macs: InMemoryPairedMacStore(),
+            identity: { try identities.load(label: "d") ?? identities.create(label: "d", commonName: "T", preferSecureEnclave: true) },
+            device: DeviceInfo(name: "Future iPhone", platform: "iOS", model: "iPhone99,1"),
+            appVersion: "9.0", policy: Companion.fastPolicy, settings: Companion.fastSettings, discovery: false)
+        deps.protocolVersions = VersionRange(5...7)
+        let phone = CompanionController(dependencies: deps)
+        let window = try #require(await mac.beginPairing())
+        var payload = try PairingPayload.parse(window.link)
+        payload.hosts = ["127.0.0.1"]
+        phone.handleScannedPayloadForTesting(payload)
+        #expect(await eventually { await MainActor.run { !mac.pendingApprovals.isEmpty } })
+        await mac.approve(mac.pendingApprovals[0].id)
+        let reached = await eventually { await MainActor.run { phone.screen == .mac(.updateNeeded(.updateMac)) } }
+        #expect(reached)
+        #expect(phone.macVersion == "0.1.0")
+        await mac.shutDown()
+    }
 }

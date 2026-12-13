@@ -1,4 +1,5 @@
 import BridgeCore
+import BridgeProtocol
 import BridgeSecurity
 import BridgeTestSupport
 import CompanionSession
@@ -54,7 +55,7 @@ struct CompanionControllerTests {
         #expect(CompanionController.macScreen(for: .reconnecting(attempt: 2)) == .reconnecting)
         #expect(CompanionController.macScreen(for: .macUnavailable(.sleeping)) == .unavailable(.sleeping))
         #expect(CompanionController.macScreen(for: .failed(.unreachable)) == .unreachable)
-        #expect(CompanionController.macScreen(for: .failed(.versionUnsupported)) == .updateNeeded)
+        #expect(CompanionController.macScreen(for: .failed(.versionUnsupported)) == .updateNeeded(.unknown))
         #expect(CompanionController.macScreen(for: .identityChanged) == .identityChanged)
         #expect(CompanionController.macScreen(for: .unpaired) == .removed)
         #expect(CompanionController.macScreen(for: .suspended) == .backgrounded)
@@ -65,4 +66,10 @@ struct CompanionControllerTests {
                                                          .unreachable(macName: "M"), .rateLimited, .other("x")]
         #expect(all.allSatisfy { !$0.message.isEmpty })
     }
+}
+
+@Test func updateAdvice() {
+    #expect(UpdateAdvice.advise(companion: 1...1, agentMin: 2, agentMax: 3) == .updateCompanion)
+    #expect(UpdateAdvice.advise(companion: 3...4, agentMin: 1, agentMax: 2) == .updateMac)
+    #expect(UpdateAdvice.advise(companion: 1...2, agentMin: nil, agentMax: nil) == .unknown)
 }

@@ -57,5 +57,6 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 | 1.30 | Mac asleep or Wi-Fi off on the iPhone | Cards dim with "Updated N s ago"; values resume after reconnecting |
 | 1.31 | VoiceOver on the dashboard | Each gauge, value and chart reads its label and value; charts read "Now …, lowest …, highest …" |
 | 1.32 | iPad landscape | Two columns of cards |
+| 1.33 | (Later releases) Keep an old iPhone build installed, update only the Mac app | The old iPhone app still connects and shows the dashboard |
 
 Screens can be previewed without a Mac: launch the app with `-demo welcome|awaiting|problem|connected|reconnecting|asleep|unreachable|update|identity|removed`.

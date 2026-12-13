@@ -65,10 +65,28 @@ public struct WireError: Codable, Sendable, Equatable, Error {
     public var code: ErrorCode
     public var message: String          // safe to show; no internal detail
     public var retryable: Bool
+    /// Machine-readable facts for the companion, e.g. the agent's protocol
+    /// range on `conn.version_unsupported` (docs 4.16). Optional: older
+    /// builds ignore it.
+    public var details: [String: String]?
 
-    public init(code: ErrorCode, message: String, retryable: Bool = false) {
+    public init(code: ErrorCode, message: String, retryable: Bool = false, details: [String: String]? = nil) {
         self.code = code
         self.message = message
         self.retryable = retryable
+        self.details = details
+    }
+}
+
+/// Which app needs updating when no protocol version is shared (docs 4.16).
+public enum UpdateAdvice: String, Sendable, Equatable {
+    case updateCompanion, updateMac, unknown
+
+    /// Compares the two supported ranges.
+    public static func advise(companion: ClosedRange<Int>, agentMin: Int?, agentMax: Int?) -> UpdateAdvice {
+        guard let agentMin, let agentMax else { return .unknown }
+        if companion.upperBound < agentMin { return .updateCompanion }
+        if companion.lowerBound > agentMax { return .updateMac }
+        return .unknown
     }
 }

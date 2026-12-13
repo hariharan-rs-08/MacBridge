@@ -1,0 +1,1 @@
+{"body":{"appVersion":"0.1.0","locale":"en_IN","primitives":["badge","button","chart","gauge","grid","list","picker","progress","slider","stack","symbol","text","toggle","value"],"protocolVersions":{"max":1,"min":1},"rendererLevel":1},"id":"0C000001-0000-4000-8000-000000000001","kind":"request","op":"session.hello","sentAt":"2027-01-15T08:00:00.000Z","v":1}

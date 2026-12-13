@@ -67,8 +67,15 @@ struct MacView: View {
             ("Sharing is paused on \(name)", nil)
         case .unreachable:
             ("Can't reach \(name)", "Is it on and on the same network? If it moved to a new network, choose Share on This Network in its menu bar.")
-        case .updateNeeded:
-            ("Update needed", "MacBridge on this device and on \(name) can't talk to each other. Update the older one.")
+        case let .updateNeeded(advice):
+            switch advice {
+            case .updateCompanion:
+                ("Update this app", "\(name) uses a newer MacBridge (\(controller.macVersion ?? "?")) than this app (\(AppEnvironment.version)).")
+            case .updateMac:
+                ("Update MacBridge on your Mac", "This app (\(AppEnvironment.version)) is newer than MacBridge on \(name) (\(controller.macVersion ?? "?")).")
+            case .unknown:
+                ("Update needed", "MacBridge on this device and on \(name) can't talk to each other. Update the older one.")
+            }
         default:
             nil
         }

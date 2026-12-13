@@ -70,7 +70,7 @@ enum AppEnvironment {
         case "reconnecting": .mac(.reconnecting)
         case "asleep": .mac(.unavailable(.sleeping))
         case "unreachable": .mac(.unreachable)
-        case "update": .mac(.updateNeeded)
+        case "update": .mac(.updateNeeded(.updateCompanion))
         case "identity": .mac(.identityChanged)
         case "removed": .mac(.removed)
         default: nil

@@ -42,7 +42,8 @@ let package = Package(
                 .product(name: "CompanionRenderer", package: "CompanionRenderer"),
                 .product(name: "AgentMonitoring", package: "AgentMonitoring"),
                 .product(name: "AgentCatalog", package: "AgentCatalog"),
-            ]
+            ],
+            resources: [.copy("Compatibility")]
         ),
     ],
     swiftLanguageModes: [.v6]
