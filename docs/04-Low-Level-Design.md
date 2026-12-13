@@ -135,6 +135,15 @@ As built in Phase 3: `state.subscribe` takes `{topics}` ("audio",
 answering `Empty`; `grants.request` takes `{permission}`;
 `command.outcome` answers `{status: succeeded|failed|unknown, error?}`.
 
+`state.subscribe` is answered by `StateHub` (`AgentRuntime`), which
+merges topic providers registered by feature packages (controls:
+audio, media, apps, shortcuts; developer). Each provider read has a
+3-second limit, so a hung integration never stalls the others. Phase 5's
+developer status is the `developer` topic (`developer.results`,
+`developer.simulators`, `developer.repos`, `developer.tasks`, needing
+`developer.status.read`) instead of separate list operations; simulator
+actions are `developer.simulators.boot` / `.shutdown` (`developer.control`).
+
 Operations added by later phases. Each phase starts by adding its rows
 to the table above, with body types and fixtures:
 

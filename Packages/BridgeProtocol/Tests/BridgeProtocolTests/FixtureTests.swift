@@ -182,5 +182,7 @@ struct FixtureWriter {
         try write(.dashboardsList, Empty(), DashboardList(dashboards: [dashboard]), event: DashboardList(dashboards: [dashboard]))
         try write(.dashboardsSave, dashboard, DashboardSaved(revision: 4))
         try write(.dashboardsDelete, DashboardDelete(id: fixed, revision: 4), Empty())
+        try write(.simulatorBoot, SimulatorAction(udid: "0D200000-0000-4000-8000-000000000001"), Empty())
+        try write(.simulatorShutdown, SimulatorAction(udid: "0D200000-0000-4000-8000-000000000001"), Empty())
     }
 }

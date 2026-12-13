@@ -207,6 +207,8 @@ enum PermissionGroups {
         (.mediaControl, "Media control"),
         (.shortcutsExecute, "Run Shortcuts"),
         (.processesSignal, "Quit apps (asks on the device)"),
+        (.developerStatusRead, "See developer status"),
+        (.developerControl, "Control simulators"),
     ]
 
     static func title(_ permission: PermissionID) -> String {

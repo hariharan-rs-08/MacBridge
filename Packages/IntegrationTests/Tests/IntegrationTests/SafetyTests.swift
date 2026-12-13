@@ -16,6 +16,7 @@ struct SafetyTests {
         ControlsHandler(controls: FakeSystemControls(), settings: { ControlSettings() }),
         try! CatalogHandler(widgets: []),
         GrantRequests { _ in },
+        StateHub(),
         DashboardsHandler(folder: FileManager.default.temporaryDirectory) { [] },
     ]
 

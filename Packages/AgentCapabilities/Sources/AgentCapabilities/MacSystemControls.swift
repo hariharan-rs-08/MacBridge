@@ -264,35 +264,8 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
         }
     }
 
-    struct ToolFailed: Error {}
-
-    /// `/usr/bin/shortcuts` with a fixed argument list: no shell, a timeout,
-    /// at most 256 KiB of output (docs 6.7).
+    /// `/usr/bin/shortcuts` with a fixed argument list (docs 6.7).
     static func runTool(_ arguments: [String], timeout: TimeInterval) async throws -> String {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
-            process.arguments = arguments
-            process.environment = ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory()]
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = FileHandle.nullDevice
-            let once = NSLock()
-            nonisolated(unsafe) var finished = false
-            @Sendable func finish(_ result: Result<String, Error>) {
-                let first = once.withLock { () -> Bool in defer { finished = true }; return !finished }
-                if first { continuation.resume(with: result) }
-            }
-            process.terminationHandler = { process in
-                let data = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
-                let text = String(decoding: data.prefix(262_144), as: UTF8.self)
-                finish(process.terminationStatus == 0 ? .success(text) : .failure(ToolFailed()))
-            }
-            do { try process.run() } catch { finish(.failure(error)) }
-            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                if process.isRunning { process.terminate() }
-                finish(.failure(ToolFailed()))
-            }
-        }
+        try await ToolRunner.run("/usr/bin/shortcuts", arguments, timeout: timeout, outputLimit: 262_144).text
     }
 }

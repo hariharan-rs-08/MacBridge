@@ -101,6 +101,9 @@ public struct OperationRegistry: Sendable {
         OperationSpec(.dashboardsList, request: Empty.self, response: DashboardList.self, event: DashboardList.self, idempotent: true),
         OperationSpec(.dashboardsSave, request: Dashboard.self, response: DashboardSaved.self, idempotent: true),
         OperationSpec(.dashboardsDelete, request: DashboardDelete.self, response: Empty.self, idempotent: true),
+        // Phase 5: developer dashboard (FR-08)
+        OperationSpec(.simulatorBoot, request: SimulatorAction.self, response: Empty.self, idempotent: true),
+        OperationSpec(.simulatorShutdown, request: SimulatorAction.self, response: Empty.self, idempotent: true),
     ])
 
     /// Deepest JSON nesting accepted in a frame, checked on the raw bytes

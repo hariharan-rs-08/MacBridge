@@ -3,17 +3,18 @@ import BridgeCore
 import BridgeProtocol
 import Foundation
 
-/// The control deck (FR-06, FR-07): actions with their policies, and
-/// `state.subscribe` for the state widgets bind to. Each topic needs the
-/// grant that its controls need, so a device only sees what it may use.
-public actor ControlsHandler: StreamingOperationHandler {
+/// The control deck (FR-06, FR-07): actions with their policies, and the
+/// state widgets bind to (a `StateProvider` for `StateHub`). Each topic
+/// needs the grant its controls need, so a device only sees what it may use.
+public actor ControlsHandler: OperationHandler, StateProvider {
     public static let mediaApps = ["com.apple.Music": "Music", "com.spotify.client": "Spotify"]
 
     private let controls: any SystemControls
     private let settings: @Sendable () async -> ControlSettings
     private let selfBundleID: String?
     private let clock: any BridgeClock
-    private var subscribers: [UUID: (topics: Set<String>, continuation: AsyncStream<any BridgeBody>.Continuation)] = [:]
+    public nonisolated let changes: AsyncStream<Void>
+    private let changed: AsyncStream<Void>.Continuation
     private var watcher: Task<Void, Never>?
 
     public init(controls: any SystemControls, settings: @escaping @Sendable () async -> ControlSettings,
@@ -22,11 +23,25 @@ public actor ControlsHandler: StreamingOperationHandler {
         self.settings = settings
         self.selfBundleID = selfBundleID
         self.clock = clock
+        (changes, changed) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let systemChanges = controls.changes
+        let changed = self.changed
+        watcher = Task {
+            for await _ in systemChanges { changed.yield() }
+        }
+    }
+
+    public nonisolated var topics: [String: Set<PermissionID>] {
+        [
+            "audio": [.mediaControl],
+            "media": [.mediaControl],
+            "apps": [.applicationsLaunch, .processesSignal, .processesRead],
+            "shortcuts": [.shortcutsExecute],
+        ]
     }
 
     public nonisolated var policies: [OperationPolicy] {
         [
-            OperationPolicy(.stateSubscribe, kind: .read, permission: nil),
             OperationPolicy(.appsLaunch, kind: .command, permission: .applicationsLaunch, allowedWhileLocked: false,
                             rateLimit: RateLimit(5, per: 60)),
             OperationPolicy(.processesQuit, kind: .command, permission: .processesSignal, allowedWhileLocked: false,
@@ -123,72 +138,13 @@ public actor ControlsHandler: StreamingOperationHandler {
 
     // MARK: - State
 
-    /// The topics a device may see, by its grants.
-    static func allowedTopics(_ requested: [String], grants: Set<PermissionID>) -> Set<String> {
-        Set(requested.filter { topic in
-            switch topic {
-            case "audio", "media": grants.contains(.mediaControl)
-            case "apps": grants.contains(.applicationsLaunch) || grants.contains(.processesSignal) || grants.contains(.processesRead)
-            case "shortcuts": grants.contains(.shortcutsExecute)
-            default: false
-            }
-        })
-    }
-
-    public func subscribe(_ request: IncomingMessage, context: RequestContext) async throws(WireError) -> OperationStream {
-        let requested = request.body(as: StateSubscription.self)?.topics ?? []
-        let topics = Self.allowedTopics(requested, grants: context.grants)
-        let id = UUID()
-        let (events, continuation) = AsyncStream.makeStream(of: (any BridgeBody).self, bufferingPolicy: .bufferingNewest(1))
-        subscribers[id] = (topics, continuation)
-        continuation.onTermination = { _ in Task { await self.remove(id) } }
-        startWatching()
-        return OperationStream(first: await snapshot(topics), events: events)
-    }
-
-    private func remove(_ id: UUID) {
-        subscribers[id] = nil
-        if subscribers.isEmpty {
-            watcher?.cancel()
-            watcher = nil
-        }
-    }
-
     /// The Mac's settings changed (apps or Shortcuts lists).
-    public func settingsChanged() { publish() }
+    public func settingsChanged() { changed.yield() }
 
-    public var subscriberCount: Int { subscribers.count }
+    private func publish() { changed.yield() }
 
-    private func startWatching() {
-        guard watcher == nil else { return }
-        let changes = controls.changes
-        let clock = self.clock
-        watcher = Task {
-            // Changes from the system, and a refresh every 10 s in case a
-            // notification was missed.
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask {
-                    for await _ in changes { await self.publish() }
-                }
-                group.addTask {
-                    while !Task.isCancelled {
-                        try? await clock.sleep(for: 10)
-                        await self.publish()
-                    }
-                }
-            }
-        }
-    }
-
-    private func publish() {
-        guard !subscribers.isEmpty else { return }
-        Task { await self.send() }
-    }
-
-    private func send() async {
-        for (_, subscriber) in subscribers {
-            subscriber.continuation.yield(await snapshot(subscriber.topics))
-        }
+    public func values(for topic: String) async -> [String: StateItem] {
+        await snapshot([topic]).values
     }
 
     func snapshot(_ topics: Set<String>) async -> StateSnapshot {

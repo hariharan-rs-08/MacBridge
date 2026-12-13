@@ -35,7 +35,11 @@ struct ControlDeckTests {
             environment: StaticSessionEnvironment(), audit: InMemoryAuditSink(), agentName: "Studio Mac",
             agentVersion: "0.1.0", port: 0, advertise: false, addresses: { ["192.168.1.20"] }, hardwareUUID: { "HW" }))
         let settings = ControlSettings(launchableApps: ["com.apple.Notes"], shortcuts: ["Start focus"])
-        mac.register(ControlsHandler(controls: system, settings: { settings }, selfBundleID: "com.macbridge"))
+        let controls = ControlsHandler(controls: system, settings: { settings }, selfBundleID: "com.macbridge")
+        let state = StateHub()
+        await state.add(controls)
+        mac.register(controls)
+        mac.register(state)
         mac.register(try CatalogHandler(widgets: ControlWidgets.all))
         await mac.start()
         await mac.trustCurrentNetwork()
@@ -57,7 +61,9 @@ struct ControlDeckTests {
         for grant in grants { await mac.setGrant(grant, true, for: deviceID) }
         // The session restarts with the new grants; wait for state to arrive.
         if grants.contains(.mediaControl) {
-            #expect(await eventually(8) { await MainActor.run { phone.widgets.state(for: "audio.volume") == .number(50) } })
+            #expect(await eventually(8) { await MainActor.run {
+                phone.widgets.state(for: "audio.volume") == .number(50) && phone.widgets.isAvailable("audio.setVolume")
+            } })
         }
         return Setup(mac: mac, phone: phone, system: system, deviceID: deviceID)
     }

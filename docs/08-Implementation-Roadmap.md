@@ -198,6 +198,27 @@ Exit criteria:
 
 ## Phase 5: developer dashboard
 
+**Status (14 Dec 2026): complete** in code and automated tests:
+
+- `StateHub` (AgentRuntime) owns `state.subscribe`; feature packages add
+  topic providers; a slow provider is skipped after 3 s.
+- `AgentCapabilities/Developer`: `ToolRunner` (absolute path, fixed
+  arguments, no shell, reduced environment, timeout, output cap),
+  `TestResults` (xcresulttool), `Simulators` (simctl), `GitSummary`
+  (hardened flags and environment; a repository whose own config names
+  filters, fsmonitor, includes or hooks is refused before git runs),
+  `BuildTasks` (libproc), `DeveloperHandler` (feature flag off by default,
+  `developer` topic, simulator boot/shutdown with `developer.control`),
+  `DeveloperWidgets`.
+- Mac: Settings > Developer (switch, results folders, repositories, chosen
+  in an open dialog for Files and Folders access).
+- ADR-018 risk records for every tool and undocumented interface used.
+- Tests: hostile repositories (fsmonitor, clean filter, include) refused
+  with nothing run; hooks don't run; parsers on real-format fixtures; the
+  real process table; isolation (one failing integration, one hung
+  provider); end to end: grants reveal developer state, a simulator
+  action reaches the Mac.
+
 Build:
 
 - Xcode results via `xcresulttool`, newest `.xcresult` in chosen folders.

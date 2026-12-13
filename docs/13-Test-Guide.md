@@ -99,4 +99,15 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 | 4.6 | iPad with a keyboard: ⌘E, ⌘[, ⌘] | Edit mode, previous and next page |
 | 4.7 | Largest Dynamic Type, VoiceOver on the edit buttons | Text fits; buttons read "Move earlier", "Change size, now medium", "Remove CPU" |
 
+
+## Phase 5 checks
+
+| # | Check | Expected |
+|---|---|---|
+| 5.1 | Mac Settings > Developer: turn on; Devices: allow "See developer status" | Add the Test results, Simulators, Repositories and Builds widgets on the iPhone; they fill in |
+| 5.2 | Run tests in Xcode, then look at Test results | The newest run with passed/failed counts |
+| 5.3 | Add a repository in a protected folder (Documents/Desktop) | macOS may ask for access; then branch and changes show |
+| 5.4 | Allow "Control simulators"; shut down a booted simulator from the iPhone | It shuts down; the badge changes |
+| 5.5 | Run a long build | "Builds running" lists it with the elapsed time |
+
 Screens can be previewed without a Mac: launch the app with `-demo welcome|awaiting|problem|connected|reconnecting|asleep|unreachable|update|identity|removed`.

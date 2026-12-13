@@ -496,8 +496,8 @@ public final class AgentController {
     // MARK: - Allowed while locked (requirements 2.4)
 
     public static let lockedDefaults: [PermissionID: Bool] = [
-        .metricsRead: true, .processesRead: true, .mediaControl: true, "developer.status.read": true,
-        .applicationsLaunch: false, .shortcutsExecute: false, .processesSignal: false,
+        .metricsRead: true, .processesRead: true, .mediaControl: true, .developerStatusRead: true,
+        .applicationsLaunch: false, .shortcutsExecute: false, .processesSignal: false, .developerControl: false,
     ]
 
     public func allowedWhileLocked(_ permission: PermissionID) -> Bool {

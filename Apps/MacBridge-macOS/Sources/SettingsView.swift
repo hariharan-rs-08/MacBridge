@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     let controller: AgentController
     let controls: ControlSettingsStore
+    let developer: DeveloperSettingsStore
     @State private var editing: String?
     @State private var newLabel = ""
     @State private var availableShortcuts: [String] = []
@@ -17,6 +18,8 @@ struct SettingsView: View {
             networks.tabItem { Label("Networks", systemImage: "wifi") }
             ControlsSettingsView(controller: controller, controls: controls)
                 .tabItem { Label("Controls", systemImage: "slider.horizontal.3") }
+            DeveloperSettingsView(developer: developer)
+                .tabItem { Label("Developer", systemImage: "hammer") }
         }
         .frame(width: 560, height: 460)
     }
@@ -136,5 +139,56 @@ struct ControlsSettingsView: View {
         guard panel.runModal() == .OK else { return }
         let ids = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
         controls.setLaunchableApps(Array(Set(controls.settings.launchableApps + ids)).sorted())
+    }
+}
+
+/// The developer dashboard (FR-08), off by default.
+struct DeveloperSettingsView: View {
+    let developer: DeveloperSettingsStore
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Show developer status on devices", isOn: Binding(get: { developer.settings.enabled },
+                                                                          set: { on in developer.update { $0.enabled = on } }))
+            } footer: {
+                Text("Test results, simulators, repositories and running builds. Devices also need the permission in Devices.")
+            }
+            Section("Folders with test results") {
+                ForEach(developer.settings.resultFolders, id: \.self) { path in
+                    HStack {
+                        Text((path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Button("Remove") { developer.update { $0.resultFolders.removeAll { $0 == path } } }
+                    }
+                }
+                Button("Add Folder…") { if let url = chooseFolder() { developer.update { $0.resultFolders.append(url.path) } } }
+            }
+            Section {
+                ForEach(developer.settings.repositories, id: \.self) { path in
+                    HStack {
+                        Text((path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Button("Remove") { developer.update { $0.repositories.removeAll { $0 == path } } }
+                    }
+                }
+                Button("Add Repository…") { if let url = chooseFolder() { developer.update { $0.repositories.append(url.path) } } }
+            } header: {
+                Text("Git repositories")
+            } footer: {
+                Text("Read only. A repository whose own settings could run programs isn't read.")
+            }
+        }
+        .formStyle(.grouped)
+        .disabled(false)
+    }
+
+    /// An open dialog, so macOS grants access to protected folders (docs 6.13).
+    private func chooseFolder() -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        return panel.runModal() == .OK ? panel.url : nil
     }
 }

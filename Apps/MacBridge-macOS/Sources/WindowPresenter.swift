@@ -8,11 +8,13 @@ import SwiftUI
 final class WindowPresenter {
     private let controller: AgentController
     private let controls: ControlSettingsStore
+    private let developer: DeveloperSettingsStore
     private var windows: [String: NSWindow] = [:]
 
-    init(controller: AgentController, controls: ControlSettingsStore) {
+    init(controller: AgentController, controls: ControlSettingsStore, developer: DeveloperSettingsStore) {
         self.controller = controller
         self.controls = controls
+        self.developer = developer
     }
 
     func showGrantRequest(_ request: GrantRequestEvent) {
@@ -54,7 +56,9 @@ final class WindowPresenter {
     }
 
     func showSettings() {
-        show("settings", title: "MacBridge Settings") { SettingsView(controller: self.controller, controls: self.controls) }
+        show("settings", title: "MacBridge Settings") {
+            SettingsView(controller: self.controller, controls: self.controls, developer: self.developer)
+        }
     }
 
     func showDevices() {

@@ -92,8 +92,9 @@ struct ControlsHandlerTests {
     }
 
     @Test func stateFollowsGrants() async throws {
-        let h = handler()
-        let audioOnly = try await h.subscribe(try message(.stateSubscribe, StateSubscription(topics: ["audio", "apps", "shortcuts", "media"])),
+        let hub = StateHub(clock: ManualClock(now: 0))
+        await hub.add(handler())
+        let audioOnly = try await hub.subscribe(try message(.stateSubscribe, StateSubscription(topics: ["audio", "apps", "shortcuts", "media"])),
                                               context: context([.mediaControl]))
         let snapshot = try #require(audioOnly.first as? StateSnapshot)
         #expect(snapshot.values["audio.volume"] == .number(50))
@@ -101,7 +102,7 @@ struct ControlsHandlerTests {
         #expect(snapshot.values["apps.launchable"] == nil, "no apps grant")
         #expect(snapshot.values["shortcuts.list"] == nil, "no shortcuts grant")
 
-        let full = try await h.subscribe(try message(.stateSubscribe, StateSubscription(topics: ["apps", "shortcuts"])), context: context(all))
+        let full = try await hub.subscribe(try message(.stateSubscribe, StateSubscription(topics: ["apps", "shortcuts"])), context: context(all))
         let values = try #require(full.first as? StateSnapshot).values
         #expect(values["apps.launchable"] == .rows([
             ["id": .string("com.apple.Notes"), "label": .string("Notes"), "running": .bool(false)],
@@ -112,7 +113,9 @@ struct ControlsHandlerTests {
 
     @Test func stateUpdatesAfterACommand() async throws {
         let h = handler()
-        let stream = try await h.subscribe(try message(.stateSubscribe, StateSubscription(topics: ["audio"])), context: context(all))
+        let hub = StateHub(clock: ManualClock(now: 0))
+        await hub.add(h)
+        let stream = try await hub.subscribe(try message(.stateSubscribe, StateSubscription(topics: ["audio"])), context: context(all))
         _ = try await h.handle(try message(.audioSetVolume, SetVolume(value: 77)), context: context(all))
         var iterator = stream.events.makeAsyncIterator()
         let next = try #require(await iterator.next() as? StateSnapshot)

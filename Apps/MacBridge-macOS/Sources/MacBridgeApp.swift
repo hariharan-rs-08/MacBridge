@@ -25,11 +25,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     let controller = AgentController(dependencies: .production(agentVersion: AppDelegate.version))
     let controlSettings = ControlSettingsStore()
-    lazy var windows = WindowPresenter(controller: controller, controls: controlSettings)
+    let developerSettings = DeveloperSettingsStore()
+    lazy var windows = WindowPresenter(controller: controller, controls: controlSettings, developer: developerSettings)
     private var watcher: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        FeatureHandlers.register(with: controller, controls: controlSettings)
+        FeatureHandlers.register(with: controller, controls: controlSettings, developer: developerSettings)
         if let index = CommandLine.arguments.firstIndex(of: "--self-check"), index + 1 < CommandLine.arguments.count {
             Task { await SelfCheck.run(writingTo: CommandLine.arguments[index + 1]) }
             return

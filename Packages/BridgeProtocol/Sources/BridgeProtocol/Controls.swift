@@ -147,3 +147,21 @@ public struct CommandOutcome: BridgeBody {
         self.error = error
     }
 }
+
+// MARK: - Phase 5: developer dashboard (FR-08)
+
+extension PermissionID {
+    public static let developerStatusRead: PermissionID = "developer.status.read"
+    /// Boot and shut down simulators (Medium).
+    public static let developerControl: PermissionID = "developer.control"
+}
+
+extension OperationID {
+    public static let simulatorBoot: OperationID = "developer.simulators.boot"
+    public static let simulatorShutdown: OperationID = "developer.simulators.shutdown"
+}
+
+public struct SimulatorAction: BridgeBody {
+    public var udid: String
+    public init(udid: String) { self.udid = udid }
+}

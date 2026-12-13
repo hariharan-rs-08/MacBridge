@@ -182,6 +182,7 @@ Capabilities are grouped into permission categories:
 | `system.metrics.read` | Low | Granted by default at pairing |
 | `processes.read` | Low | |
 | `developer.status.read` | Low | |
+| `developer.control` | Medium | Boot and shut down simulators |
 | `applications.launch` | Medium | |
 | `media.control` | Medium | Volume, media keys, per-app media |
 | `shortcuts.execute` | High | Only Shortcuts the Mac user listed; a Shortcut can run scripts |

@@ -17,7 +17,7 @@ public actor GrantRequests: OperationHandler {
     /// Permissions a device may ask for (requirements 2.4).
     public static let requestable: Set<PermissionID> = [
         .metricsRead, .processesRead, .applicationsLaunch, .mediaControl, .shortcutsExecute, .processesSignal,
-        "developer.status.read",
+        .developerStatusRead, .developerControl,
     ]
 
     private let clock: any BridgeClock
