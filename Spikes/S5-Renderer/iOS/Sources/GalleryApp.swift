@@ -39,6 +39,18 @@ struct GalleryView: View {
                         }
                     }
                     section("Widgets from the catalog (renderer level 1)", id: "widgets") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Toggle("Mac offers Mute", isOn: $macOffersMute)
+                                .onChange(of: macOffersMute) { _, offered in
+                                    if offered { source.available.insert("audio.setMute") } else { source.available.remove("audio.setMute") }
+                                }
+                            Text(macOffersMute
+                                 ? "The Mac offers audio.setMute, so the Mute switch in Media works."
+                                 : "The Mac doesn't offer audio.setMute: the Mute switch in Media is disabled.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .padding()
+                        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: 16))
                         if let error = report.catalogError {
                             Label(error, systemImage: "xmark.octagon").foregroundStyle(.red)
                         }
@@ -73,13 +85,16 @@ struct GalleryView: View {
             }
             }
             .navigationTitle("S5 Renderer")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Toggle("Mac offers Mute", isOn: $macOffersMute)
-                        .toggleStyle(.button)
-                        .onChange(of: macOffersMute) { _, offered in
-                            if offered { source.available.insert("audio.setMute") } else { source.available.remove("audio.setMute") }
-                        }
+            // The newest action, always visible: no need to scroll to the log.
+            .safeAreaInset(edge: .bottom) {
+                if let last = source.actionLog.first {
+                    Label(last, systemImage: "paperplane")
+                        .font(.footnote.monospaced())
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(.regularMaterial)
+                        .accessibilityLabel("Last action: \(last)")
                 }
             }
         }
