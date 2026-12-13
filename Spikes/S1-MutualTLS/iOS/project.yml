@@ -21,6 +21,10 @@ targets:
         CFBundleDisplayName: S1 mTLS
         UILaunchScreen: {}
         NSLocalNetworkUsageDescription: The spike connects to the MacBridge test server on your Mac.
+        NSCameraUsageDescription: The spike scans the QR code that the test server shows in the Mac terminal.
+        CFBundleURLTypes:
+          - CFBundleURLName: macbridge-spike
+            CFBundleURLSchemes: [macbridge-spike]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(MACBRIDGE_BUNDLE_PREFIX).spike.s1

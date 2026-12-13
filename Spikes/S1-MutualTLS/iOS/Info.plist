@@ -18,8 +18,21 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>1.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>macbridge-spike</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>macbridge-spike</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSCameraUsageDescription</key>
+	<string>The spike scans the QR code that the test server shows in the Mac terminal.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>The spike connects to the MacBridge test server on your Mac.</string>
 	<key>UILaunchScreen</key>

@@ -3,7 +3,10 @@ import MutualTLSKit
 import Security
 
 // mtls selftest                      all loopback cases, exit 0 if every case behaves as expected
-// mtls server [--port N] [--allow PIN]...   long-running server for the iPhone app
+// mtls server [--port N] [--allow PIN]... [--host ADDR]... [--qr large|compact|none] [--open-qr]
+//                                           long-running server for the iPhone app; prints a QR code
+//                                           and saves it as a PNG (--open-qr shows it in Preview)
+// mtls qrtest                               checks the terminal QR decodes back to the same link
 // mtls client --host H --port N --pin PIN   one round trip with a fresh client identity
 
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -94,13 +97,50 @@ do {
         print("signature: \(signature != nil ? "ok" : "failed \(String(describing: error?.takeRetainedValue()))") in \(Date().timeIntervalSince(start)) s")
         exit(0)
 
+    case "qrtest":
+        let link = PairingLink(macName: "Test Mac", hosts: ["192.168.1.20", "10.0.0.5"], port: 47900,
+                               pin: "BwEBhPrZOFB0flB9osMSRvyV7EtAm20IzWzi5LAGtIQ")
+        guard let matrix = TerminalQR.matrix(for: link.url.absoluteString) else { print("QR generation failed"); exit(1) }
+        print(TerminalQR.render(matrix, style: .large))
+        let decoded = TerminalQR.decode(matrix)
+        let parsed = decoded.flatMap(PairingLink.parse)
+        print("Modules: \(matrix.count)x\(matrix.count) (with quiet zone)")
+        print("Decoded: \(decoded ?? "nothing")")
+        print("Round trip: \(parsed == link ? "PASS" : "FAIL")")
+        for bad in ["https://evil.example/s1?p=1", "macbridge-spike://s1?v=1&h=1.2.3.4&p=0&fp=x", "macbridge-spike://s1?v=1&h=&p=47900&fp=\(link.pin)"] {
+            print("Rejects malformed link: \(PairingLink.parse(bad) == nil ? "PASS" : "FAIL") (\(bad.prefix(40))…)")
+        }
+        exit(parsed == link ? 0 : 1)
+
     case "server":
         let port = UInt16(value("--port") ?? "47900") ?? 47900
         let allowed = values("--allow")
         let identity = try IdentityFactory.create(label: "macbridge.spike.server", commonName: "Spike Mac", storage: .software)
         let server = try SpikeServer(port: port, identity: identity, allowed: allowed.isEmpty ? nil : Set(allowed))
         try await server.start()
-        print("Listening on port \(port). Mac pin (enter on the iPhone):\n\(identity.spki)")
+        let hosts = values("--host").isEmpty ? LocalAddresses.privateIPv4() : values("--host")
+        let macName = Host.current().localizedName ?? "Mac"
+        let link = PairingLink(macName: macName, hosts: hosts, port: port, pin: identity.spki)
+        let qrStyle = value("--qr") ?? "large"
+        if !hosts.isEmpty, let matrix = TerminalQR.matrix(for: link.url.absoluteString) {
+            if let style = TerminalQR.Style(rawValue: qrStyle) {
+                print("\nScan with the S1 app (Scan Mac QR and connect):\n")
+                print(TerminalQR.render(matrix, style: style))
+            }
+            let png = FileManager.default.temporaryDirectory.appendingPathComponent("macbridge-s1-qr.png")
+            if TerminalQR.savePNG(matrix, to: png) {
+                print("QR image: \(png.path)\(arguments.contains("--open-qr") ? "" : "  (if the terminal code won't scan: --open-qr)")")
+                if arguments.contains("--open-qr") {
+                    let open = Process()
+                    open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+                    open.arguments = [png.path]
+                    try? open.run()
+                }
+            }
+        }
+        print("Listening on port \(port) at \(hosts.isEmpty ? "(no private IPv4 address found)" : hosts.joined(separator: ", ")).")
+        print("Mac pin: \(identity.spki)")
+        print("Link:    \(link.url.absoluteString)")
         print(allowed.isEmpty ? "Accepting any client certificate (pairing mode)." : "Accepting only: \(allowed)")
         var seen = 0
         while true {
@@ -123,7 +163,7 @@ do {
         exit(r.succeeded ? 0 : 1)
 
     default:
-        print("usage: mtls selftest | server [--port N] [--allow PIN]... | client --host H [--port N] --pin PIN")
+        print("usage: mtls selftest | qrtest | server [--port N] [--allow PIN]... [--host ADDR]... [--qr large|compact|none] [--open-qr] | client --host H [--port N] --pin PIN")
         exit(2)
     }
 } catch {
