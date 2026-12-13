@@ -1,0 +1,43 @@
+{
+  "_comment": "Machine-readable form of docs/03-High-Level-Design.md section 3.4. Checked by scripts/check-dependencies.py. Change the doc and this file together.",
+  "baselineImports": ["Swift", "Foundation", "Darwin", "Dispatch", "os", "Observation", "Synchronization", "_Concurrency"],
+  "testImports": ["Testing", "XCTest"],
+  "forbiddenInShared": ["SwiftUI", "AppKit", "UIKit", "IOKit"],
+  "featurePackages": ["AgentMonitoring", "AgentCapabilities", "AgentAutomation", "AgentCatalog"],
+  "thirdParty": {
+    "https://github.com/apple/swift-certificates.git": {
+      "allowedIn": ["BridgeSecurity"],
+      "modules": ["X509", "SwiftASN1", "Crypto", "_CryptoExtras"]
+    }
+  },
+  "packages": {
+    "BridgeProtocol":    { "kind": "shared",    "packages": [], "imports": [] },
+    "BridgeCore":        { "kind": "shared",    "packages": ["BridgeProtocol"], "imports": [] },
+    "BridgeSecurity":    { "kind": "shared",    "packages": [], "imports": ["CryptoKit", "Security"] },
+    "BridgeTransport":   { "kind": "shared",    "packages": ["BridgeProtocol", "BridgeSecurity"], "imports": ["Network", "Security", "CryptoKit"] },
+    "BridgeDiscovery":   { "kind": "shared",    "packages": [], "imports": ["Network"] },
+    "BridgeTestSupport": { "kind": "test",      "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport", "BridgeDiscovery"], "imports": ["Network", "Security", "CryptoKit"] },
+    "AgentRuntime":      { "kind": "agent",     "packages": ["BridgeProtocol", "BridgeCore"], "imports": [] },
+    "AgentStore":        { "kind": "agent",     "packages": [], "imports": ["CryptoKit", "Security"] },
+    "AgentServer":       { "kind": "agent",     "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport", "BridgeDiscovery", "AgentRuntime", "AgentStore"], "imports": ["Network", "Security", "CryptoKit", "AppKit", "CoreGraphics", "IOKit"] },
+    "AgentMonitoring":   { "kind": "agent",     "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime"], "imports": ["IOKit"] },
+    "AgentCapabilities": { "kind": "agent",     "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime"], "imports": ["AppKit", "CoreAudio", "CoreGraphics", "ApplicationServices"] },
+    "AgentAutomation":   { "kind": "agent",     "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime"], "imports": ["Network", "CryptoKit"] },
+    "AgentUSB":          { "kind": "agent",     "packages": ["BridgeSecurity"], "imports": ["Network", "CryptoKit"] },
+    "AgentCatalog":      { "kind": "agent",     "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime", "AgentStore"], "imports": [] },
+    "CompanionRenderer": { "kind": "companion", "packages": ["BridgeProtocol", "BridgeCore"], "imports": ["SwiftUI", "Charts"] },
+    "CompanionStore":    { "kind": "companion", "packages": ["BridgeProtocol", "BridgeCore"], "imports": [] }
+  },
+  "apps": {
+    "Apps/MacBridge-macOS": {
+      "kind": "agent",
+      "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport", "BridgeDiscovery", "AgentRuntime", "AgentStore", "AgentServer", "AgentMonitoring", "AgentCapabilities", "AgentAutomation", "AgentUSB", "AgentCatalog"],
+      "imports": ["SwiftUI", "AppKit", "ServiceManagement"]
+    },
+    "Apps/MacBridge-iOS": {
+      "kind": "companion",
+      "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport", "BridgeDiscovery", "CompanionRenderer", "CompanionStore"],
+      "imports": ["SwiftUI", "UIKit", "AVFoundation", "LocalAuthentication"]
+    }
+  }
+}

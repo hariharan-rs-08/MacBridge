@@ -1,0 +1,5 @@
+// Copy to Config/Signing.local.xcconfig (ignored by git) and fill in.
+// The signing team is still an open decision (docs/10-Risks-and-Decision-Log.md, 10.3).
+
+DEVELOPMENT_TEAM = ABCDE12345
+MACBRIDGE_BUNDLE_PREFIX = com.yourcompany.macbridge

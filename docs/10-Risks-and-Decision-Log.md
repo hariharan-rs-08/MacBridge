@@ -1,0 +1,99 @@
+# 10. Risks and Decision Log
+
+## 10.1 Risk register
+
+Likelihood and impact: H high, M medium, L low.
+
+| # | Risk | L | I | Mitigation | Owner phase |
+|---|---|:-:|:-:|---|---|
+| R-01 | USB access restricted or changes | M | M | usbmuxd path proven by PhoneBox; Developer ID only; Wi-Fi-first release; checks in 7.8 | 7 |
+| R-02 | macOS metric APIs vary by model and OS | H | M | Provider abstraction, availability metadata, public APIs first | 2 |
+| R-03 | iOS background restrictions | H | M | Foreground sessions; clean `Suspended` state; Mac alerts and optional iCloud alerts (FR-11, ADR-021) | 1 |
+| R-04 | Protocol evolution breaks old clients | M | M | Version negotiation, fixtures, long companion support window (4.16) | 1 |
+| R-05 | Excessive sampling cost | M | M | Shared samplers, profiles, event-lane conflation | 2 |
+| R-06 | Over-powered remote commands | M | H | Allowlist, per-device grants, no shell, confirmations | 3 |
+| R-07 | Local Network permission denied or confusing | H | M | Onboarding screen, clear error, manual host entry | 1 |
+| R-08 | Xcode integration instability | M | L | Only `xcresulttool`/`simctl`; optional adapters | 5 |
+| R-09 | Agent lifecycle complexity | L | M | One process, `SMAppService.mainApp` (ADR-015) | 1 |
+| R-10 | Credential rotation and revocation | M | H | Per-device certs, SPKI pin, rotation with overlap (6.10) | 1 |
+| R-11 | **No public API for system-wide Now Playing** | H | M | MVP limited to volume + media keys; per-app Apple Events; MediaRemote out of scope (ADR-017). PhoneBox needs a `/usr/bin/perl` host to reach MediaRemote since macOS 15.4, which shows how fragile that path is | 3 |
+| R-12 | Temperature, fan and GPU data only via undocumented SMC/IOAccelerator keys | H | L | Experimental adapters, off by default; thermal state from `ProcessInfo` (ADR-018) | 2 |
+| R-13 | Media keys and shortcuts need Accessibility; users may refuse | M | M | Ask only when the feature is enabled; show `osPermissionRequired` | 3 |
+| R-14 | Apple Events Automation prompts per target app | M | L | Ask per app on first use; explain in settings | 3 |
+| R-15 | Automation used to escalate privileges | M | H | Owner principal, current grants + unattended grants, limits (6.8) | 6 |
+| R-16 | Webhook listener exposed on the LAN | M | H | Off by default, localhost by default, HMAC signatures, replay cache (6.9) | 6 |
+| R-17 | Conflicts between several companions | M | L | Arrival-order application, state events to all sessions | 3 |
+| R-18 | Clock skew distorts freshness | M | L | Agent-clock offset from heartbeats (4.11) | 2 |
+| R-19 | 32-bit network counters wrap | H | L | `if_data64` via sysctl; wrap tests | 2 |
+| R-20 | iPhone-generated identity can't be used for TLS client auth from the Secure Enclave | M | M | Phase 0 spike; fall back to a Keychain (non-SE) key, still this-device-only | 0 |
+| R-21 | Retired: App Store review of the loopback listener. No App Store distribution | – | – | – | – |
+| R-22 | macOS update breaks an adapter | M | M | Adapter isolation, availability reporting, test on betas each summer | 8 |
+| R-23 | No App Store on either platform limits reach | M | L | Accepted trade-off (ADR-015) | 0 |
+| R-24 | iOS builds expire and must be re-signed and reinstalled | H | H | Build-expiry warning in the app; renewal routine; few builds thanks to ADR-020 | 8 |
+| R-25 | iOS install channel limits (device registration caps, employee-only in-house distribution, TestFlight expiry) | M | M | Choose the channel in Phase 0 (10.3) | 0 |
+| R-26 | Renderer primitives can't express a needed feature | M | M | Fallbacks, renderer levels, plan primitives per phase; an iOS build when unavoidable | 1 |
+| R-27 | Old companion builds stay in use for a long time | H | M | Support window and compatibility tests (4.16); "Update the iPhone app" hints | 1 |
+| R-28 | Router fingerprint unreadable or unstable on some networks | M | L | Fallback fingerprint and one more prompt; Phase 0 spike (ADR-019) | 0 |
+| R-29 | Data-protection Keychain not usable by the Developer ID Mac app | M | M | Phase 0 spike; hardware-UUID binding as the second check (6.10) | 0 |
+| R-30 | Locked-screen detection relies on an undocumented notification | M | L | Tier 3 under ADR-018; assume locked when unknown (4.17) | 1 |
+| R-31 | Hostile repository config makes `git` run code | M | H | Hardened invocation (6.7) and hostile-repository test | 5 |
+| R-32 | Several macOS users on one Mac | L | M | Only the active user's agent serves devices (4.17) | 1 |
+| R-33 | CloudKit unavailable for the chosen signing method | M | L | Phase 6a works without it (ADR-021) | 6 |
+
+## 10.2 Decision log
+
+| ID | Decision | Status |
+|---|---|---|
+| ADR-001 | Native Swift across Apple platforms | Accepted |
+| ADR-002 | SwiftUI for companion UI | Accepted |
+| ADR-003 | Modular Swift Package architecture | Accepted |
+| ADR-004 | Wi-Fi as initial transport | Accepted |
+| ADR-005 | USB behind transport abstraction | Accepted; method in ADR-016 |
+| ADR-006 | Bonjour for local discovery | Accepted |
+| ADR-007 | TLS-protected authenticated sessions | Accepted; refined to mutual TLS 1.3 by ADR-013 |
+| ADR-008 | Capability-based authorization | Accepted |
+| ADR-009 | No arbitrary remote shell | Accepted |
+| ADR-010 | Local-first core product | Accepted |
+| ADR-011 | One universal iOS/iPadOS app | Accepted |
+| ADR-012 | User-level Mac agent; no privileged daemon | Accepted; refined by ADR-015 |
+| [ADR-013](adr/ADR-013-Pairing-and-Device-Identity.md) | QR pairing, Mac approval, per-device mutual TLS identities | Accepted |
+| [ADR-014](adr/ADR-014-Wire-Protocol.md) | Length-prefixed JSON frames, typed envelope | Accepted |
+| [ADR-015](adr/ADR-015-Mac-App-Structure-and-Distribution.md) | Menu-bar app hosting the agent; Developer ID; no App Store on either platform; macOS 15 / iOS 18 | Accepted |
+| [ADR-016](adr/ADR-016-USB-Transport-via-usbmuxd.md) | USB through usbmuxd, inverted direction, TLS end to end | Accepted, Developer ID only |
+| [ADR-017](adr/ADR-017-Media-Control.md) | Volume + media keys + per-app Apple Events; no MediaRemote | Accepted |
+| [ADR-018](adr/ADR-018-Undocumented-Interfaces.md) | API tiers; undocumented interfaces optional and isolated | Accepted |
+| [ADR-019](adr/ADR-019-Trusted-Networks.md) | Listen only on trusted networks, recognised by a router fingerprint | Accepted (spike in Phase 0) |
+| [ADR-020](adr/ADR-020-Agent-Driven-Companion.md) | Thin companion: native renderer for agent-defined widgets and dashboards | Accepted |
+| [ADR-021](adr/ADR-021-Optional-iCloud-Alerts.md) | Optional alerts through the user's iCloud | Proposed |
+
+## 10.3 Open decisions
+
+- Signing team for Developer ID and device builds (blocks the Developer ID part of the key-storage spike, R-29).
+- Whether Sparkle is the Mac update mechanism.
+- Whether a user-managed VPN (Tailscale) becomes a supported, documented setup.
+- iOS signing and install channel (Ad Hoc, in-house, internal TestFlight, or Xcode builds), and who renews builds (R-24, R-25).
+- Whether the Mac app should also install companion builds over USB.
+- Whether iCloud alerts (ADR-021) ship.
+- Exact set of metrics per Mac model and OS version (output of Phase 0 spike).
+- Whether optional remote access over the internet is ever in scope.
+
+Resolved since revision 1: pairing design (ADR-013), wire framing and
+serialization (ADR-014), agent placement (ADR-015), USB method (ADR-016),
+media control (ADR-017), trusted networks (ADR-019), agent-driven
+companion (ADR-020), App Store distribution (not used), minimum OS versions
+(ADR-015: macOS 15, iOS 18).
+
+## 10.4 ADR template
+
+Each ADR in [`adr/`](adr/) records:
+
+- Context and problem.
+- Constraints.
+- Options considered.
+- Decision.
+- Consequences and trade-offs.
+- Security and privacy implications.
+- Date and status.
+
+Do not silently change an accepted decision. Update the ADR and the
+related architecture documents when a decision changes.
