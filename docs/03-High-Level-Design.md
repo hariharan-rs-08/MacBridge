@@ -139,6 +139,7 @@ MacBridge/
 │   ├── CompanionRenderer/       # companion only
 │   ├── CompanionStore/          # companion only
 │   ├── CompanionSession/        # companion only
+│   ├── CompanionHost/           # companion only: the app's controller (testable without UI)
 │   └── IntegrationTests/        # tests only: the one place agent and companion code meet
 └── docs/
 ```
@@ -168,6 +169,7 @@ visible in every import.
 | CompanionRenderer | Primitive views, binding resolver, layout of agent-defined dashboards | | ✓ | SwiftUI, Charts, BridgeProtocol, BridgeCore |
 | CompanionStore | Catalog and dashboard cache per Mac, local preferences | | ✓ | BridgeProtocol, BridgeCore |
 | CompanionSession | Pairing client and the live session driver (runs `ConnectionMachine` over `BridgeTLS`) | | ✓ | BridgeProtocol, BridgeCore, BridgeSecurity, BridgeTransport, Network, Security |
+| CompanionHost | The companion app's controller: pairing from a scanned or pasted link, screens I1–I8 from the connection state, discovery, credentials | | ✓ | BridgeProtocol, BridgeCore, BridgeSecurity, BridgeDiscovery, CompanionSession, Network |
 | IntegrationTests | End-to-end tests only: agent and companion in one process over TLS on loopback | tests | tests | Shared packages, AgentServer, CompanionSession |
 
 Foundation, Darwin, Dispatch, `os`, Observation and Synchronization are

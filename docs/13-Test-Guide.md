@@ -39,3 +39,12 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 | 1.12 | Pause Sharing in the menu | The iPhone shows the Mac as paused; Resume Sharing brings it back |
 | 1.13 | Copy Pairing Link, paste it on the iPhone | Pairs the same way as scanning |
 | 1.14 | `MacBridge.app/Contents/MacOS/MacBridge --self-check /tmp/mb.json` | The file shows `sharing: on`, `keyStorage: secureEnclave` (Apple silicon), `storeProblem: none` |
+| 1.15 | First launch of the iPhone app | "Connect to your Mac" (I1); Scan Code opens the camera (camera prompt) with a Paste button |
+| 1.16 | Scan, then compare codes | "Check the code" with the same 6 digits as the Mac and a 2-minute countdown (I3) |
+| 1.17 | Scan an expired code, a code from another app, a code rejected on the Mac | The I4 messages: expired / not a MacBridge code / the Mac didn't allow this device |
+| 1.18 | Put the Mac to sleep while connected | "Studio Mac is asleep … it reconnects when the Mac wakes"; it reconnects after waking |
+| 1.19 | Turn Wi-Fi off and on on the iPhone | "Reconnecting…", then "Connected · Wi-Fi" without restarting the app |
+| 1.20 | Settings > Forget This Mac | Back to I1; the Mac's device list no longer shows the iPhone |
+| 1.21 | iPad, both orientations | Same screens, readable width, no clipped text |
+
+Screens can be previewed without a Mac: launch the app with `-demo welcome|awaiting|problem|connected|reconnecting|asleep|unreachable|update|identity|removed`.
