@@ -35,6 +35,7 @@ let package = Package(
             name: "AgentServerTests",
             dependencies: [
                 "AgentServer",
+                .product(name: "AgentRuntime", package: "AgentRuntime"),
                 .product(name: "BridgeTestSupport", package: "BridgeTestSupport"),
             ],
             resources: [.copy("Fixtures")]

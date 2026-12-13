@@ -11,16 +11,18 @@ public struct ConnectionClosed: Error, Sendable {}
 /// events) to `onInbound`, and reports when the connection ends.
 actor FramedRPC {
     let framed: NWFramedConnection
+    let registry: OperationRegistry
     private var pending: [UUID: CheckedContinuation<IncomingMessage, Error>] = [:]
     private var reader: Task<Void, Never>?
     private var ended = false
     private let onInbound: @Sendable (IncomingMessage) async -> Void
     private let onEnded: @Sendable () async -> Void
 
-    init(framed: NWFramedConnection,
+    init(framed: NWFramedConnection, registry: OperationRegistry = .v1,
          onInbound: @escaping @Sendable (IncomingMessage) async -> Void = { _ in },
          onEnded: @escaping @Sendable () async -> Void = {}) {
         self.framed = framed
+        self.registry = registry
         self.onInbound = onInbound
         self.onEnded = onEnded
     }
@@ -29,7 +31,7 @@ actor FramedRPC {
         reader = Task {
             do {
                 for try await frame in framed.frames {
-                    guard let message = try? OperationRegistry.v1.decode(frame) else { break }   // malformed: drop the connection
+                    guard let message = try? registry.decode(frame) else { break }   // malformed: drop the connection
                     await route(message)
                 }
             } catch {}
@@ -55,9 +57,10 @@ actor FramedRPC {
     }
 
     /// Sends a request and waits for its response (or `timeout`).
-    func request<B: BridgeBody>(_ op: OperationID, _ body: B, deadlineMs: Int? = nil, timeout: TimeInterval) async throws -> IncomingMessage {
+    func request<B: BridgeBody>(_ op: OperationID, _ body: B, idem: UUID? = nil, deadlineMs: Int? = nil,
+                                timeout: TimeInterval) async throws -> IncomingMessage {
         guard !ended else { throw ConnectionClosed() }
-        let envelope = Envelope.request(op, body, deadlineMs: deadlineMs)
+        let envelope = Envelope.request(op, body, idem: idem, deadlineMs: deadlineMs)
         let id = envelope.id
         let timer = Task {
             try? await Task.sleep(for: .seconds(timeout))

@@ -1,3 +1,4 @@
+import AgentRuntime
 import BridgeCore
 import BridgeDiscovery
 import BridgeProtocol
@@ -42,20 +43,27 @@ public final class AgentServer: @unchecked Sendable {
     public let configuration: AgentConfiguration
     public let instanceID = UUID()          // new on every start (docs 4.7 retry rule)
     public let pin: SPKIPin
-    public let registry: any DeviceRegistry
+    public let devices: any DeviceRegistry
     public let pairing: PairingCoordinator
     let identity: SecIdentity
     let clock: any BridgeClock
     let sessions = SessionTable()
     let gate: ConnectionGate
+    /// Feature handlers are registered here by the Mac app (docs 3.4).
+    public let router: OperationRouter
+    public let registry: OperationRegistry
     private let queue = DispatchQueue(label: "macbridge.agent")
     private var listener: NWListener?
 
     public init(configuration: AgentConfiguration, identity: SecIdentity, registry: any DeviceRegistry,
-                pairing: PairingCoordinator, clock: any BridgeClock = SystemClock()) {
+                pairing: PairingCoordinator, clock: any BridgeClock = SystemClock(),
+                operations: OperationRegistry = .v1, audit: any AuditSink = InMemoryAuditSink(),
+                environment: any SessionEnvironment = StaticSessionEnvironment()) {
         self.configuration = configuration
         self.identity = identity
-        self.registry = registry
+        self.devices = registry
+        self.registry = operations
+        self.router = OperationRouter(registry: operations, clock: clock, audit: audit, environment: environment)
         self.pairing = pairing
         self.clock = clock
         self.gate = ConnectionGate(limits: configuration.limits, clock: clock)
@@ -123,7 +131,7 @@ public final class AgentServer: @unchecked Sendable {
     /// Revokes a device: its open sessions close with `goodbye(revoked)` and
     /// it can't open new ones (FR-03).
     public func revoke(_ deviceID: UUID) async {
-        await registry.revoke(deviceID)
+        await devices.revoke(deviceID)
         for session in await sessions.all() where await session.deviceID == deviceID {
             await session.close(goodbye: .revoked)
         }
@@ -145,12 +153,13 @@ public final class AgentServer: @unchecked Sendable {
         return count
     }
 
-    /// What this agent offers in protocol v1 (grows with each phase).
-    func capabilities(for device: DeviceRecord) -> [CapabilityDescriptor] {
+    /// What this agent offers this device: the built-in operations plus
+    /// every registered handler's.
+    func capabilities(for device: DeviceRecord) async -> [CapabilityDescriptor] {
         [
             CapabilityDescriptor(id: .capabilitiesList, permission: nil, availability: .available),
             CapabilityDescriptor(id: .deviceForget, permission: nil, availability: .available),
-        ]
+        ] + (await router.capabilities(grants: Set(device.grants)))
     }
 }
 

@@ -113,3 +113,9 @@ extension Envelope where Body == Goodbye {
         Envelope(kind: .goodbye, body: Goodbye(reason: reason, message: message))
     }
 }
+
+/// A request body for an operation that needs the companion's native
+/// confirmation sheet (docs 4.7 step 8, 6.7). Only that sheet sets `confirmed`.
+public protocol ConfirmableBody: BridgeBody {
+    var confirmed: Bool? { get }
+}

@@ -37,7 +37,7 @@ struct TestAgent {
 
     static func start(identity: TestIdentity = TestIdentities.load(.agent), registry: InMemoryDeviceRegistry = InMemoryDeviceRegistry(),
                       agentID: UUID = UUID(), port: UInt16 = 0, heartbeatInterval: TimeInterval = 0.2,
-                      advertiseAs name: String? = nil) async throws -> TestAgent {
+                      advertiseAs name: String? = nil, operations: OperationRegistry = .v1) async throws -> TestAgent {
         let desk = ApprovalDesk()
         let coordinator = PairingCoordinator(agentID: agentID, agentPin: identity.pin, registry: registry) { desk.handle($0) }
         desk.coordinator = coordinator
@@ -47,7 +47,8 @@ struct TestAgent {
         configuration.heartbeatInterval = heartbeatInterval
         configuration.heartbeatTimeout = 1
         configuration.preAuthTimeout = 2
-        let server = AgentServer(configuration: configuration, identity: identity.identity, registry: registry, pairing: coordinator)
+        let server = AgentServer(configuration: configuration, identity: identity.identity, registry: registry, pairing: coordinator,
+                                 operations: operations)
         let bound = try await server.start()
         return TestAgent(server: server, port: bound, desk: desk, registry: registry, agentID: agentID)
     }
@@ -77,8 +78,9 @@ enum Companion {
     }
 
     static func session(_ mac: PairedMac, identity: TestIdentity = TestIdentities.load(.device),
-                        hello: Hello = Companion.hello()) -> CompanionSession {
-        CompanionSession(mac: mac, identity: identity.identity, hello: hello, policy: fastPolicy, settings: fastSettings)
+                        hello: Hello = Companion.hello(), operations: OperationRegistry = .v1) -> CompanionSession {
+        CompanionSession(mac: mac, identity: identity.identity, hello: hello, policy: fastPolicy, settings: fastSettings,
+                         registry: operations)
     }
 
     /// Pairs the device identity with `agent` (auto-approved).

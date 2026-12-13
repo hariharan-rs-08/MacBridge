@@ -38,6 +38,7 @@ public actor CompanionSession {
     private let hello: Hello
     private let clock: any BridgeClock
     private let settings: Settings
+    private let registry: OperationRegistry
     private let queue = DispatchQueue(label: "macbridge.session")
 
     private var machine: ConnectionMachine
@@ -56,7 +57,8 @@ public actor CompanionSession {
     private var heartbeatTask: Task<Void, Never>?
 
     public init(mac: PairedMac, identity: SecIdentity, hello: Hello, clock: any BridgeClock = SystemClock(),
-                policy: BackoffPolicy = .standard, settings: Settings = Settings()) {
+                policy: BackoffPolicy = .standard, settings: Settings = Settings(), registry: OperationRegistry = .v1) {
+        self.registry = registry
         self.mac = mac
         self.identity = IdentityBox(identity)
         self.hello = hello
@@ -90,11 +92,12 @@ public actor CompanionSession {
     }
 
     /// One request on the authenticated session.
-    public func request<B: BridgeBody, R: BridgeBody>(_ op: OperationID, _ body: B, as type: R.Type) async throws(RequestError) -> R {
+    public func request<B: BridgeBody, R: BridgeBody>(_ op: OperationID, _ body: B, as type: R.Type,
+                                                      idem: UUID? = nil) async throws(RequestError) -> R {
         guard case .connected = machine.state, let rpc else { throw .notConnected }
         let message: IncomingMessage
         do {
-            message = try await rpc.request(op, body, timeout: settings.requestTimeout)
+            message = try await rpc.request(op, body, idem: idem, timeout: settings.requestTimeout)
         } catch is RequestTimedOut {
             throw .timedOut
         } catch {
@@ -108,10 +111,17 @@ public actor CompanionSession {
     /// "Forget this Mac" (UX I8/M5): tells the Mac to remove this device when
     /// connected, then disconnects. The app deletes the credentials.
     public func forget() async {
-        if case .connected = machine.state, let rpc {
+        let rpc = self.rpc
+        let connected = if case .connected = machine.state { true } else { false }
+        // The Mac closes the connection right after answering; ignore that
+        // close so it doesn't look like a lost connection.
+        generation += 1
+        heartbeatTask?.cancel()
+        heartbeatTask = nil
+        if connected, let rpc {
             _ = try? await rpc.request(.deviceForget, Empty(), timeout: settings.requestTimeout)
         }
-        handle(.userDisconnected)
+        if case .connected = machine.state { handle(.userDisconnected) }
         closeConnection(goodbye: nil)
     }
 
@@ -204,6 +214,7 @@ public actor CompanionSession {
         }
         let rpc = FramedRPC(
             framed: NWFramedConnection(connection: connection, queue: queue),
+            registry: registry,
             onInbound: { message in await self.inbound(message, generation) },
             onEnded: { await self.ended(generation) }
         )

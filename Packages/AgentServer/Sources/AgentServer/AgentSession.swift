@@ -1,3 +1,4 @@
+import AgentRuntime
 import BridgeCore
 import BridgeProtocol
 import BridgeSecurity
@@ -73,7 +74,7 @@ actor AgentSession {
         lastReceived = server.clock.now
         let message: IncomingMessage
         do {
-            message = try OperationRegistry.v1.decode(frame)
+            message = try server.registry.decode(frame)
         } catch {
             await refuse(error)
             return
@@ -114,16 +115,35 @@ actor AgentSession {
         case .pairResult: pairResult(header)
         case .sessionHello: await hello(header, message.body(as: Hello.self))
         case .capabilitiesList:
-            guard let device else { return }
-            await respond(header, CapabilityList(capabilities: server.capabilities(for: device)))
+            guard let device = await currentDevice() else { return }
+            await respond(header, CapabilityList(capabilities: await server.capabilities(for: device)))
         case .deviceForget:
             guard let device else { return }
-            await server.registry.remove(device.id)
+            await server.devices.remove(device.id)
             await respond(header, Empty())
             await close(goodbye: nil)
         default:
-            await sendError(op: op, re: header.id, WireError(code: .unknownOperation, message: "Unknown operation \(op)."))
+            // 4.7 step 4: the device is looked up again, so revocation and
+            // grant changes apply to the very next request.
+            guard let device = await currentDevice() else { return }
+            let outcome = await server.router.route(message, deviceID: device.id, grants: Set(device.grants),
+                                                    instanceID: server.instanceID)
+            switch outcome {
+            case let .body(body): await respondAny(header, body)
+            case let .error(error): await sendError(op: op, re: header.id, error)
+            }
         }
+    }
+
+    /// The device's current record, or nil (and the session closed) if it
+    /// was revoked or removed meanwhile.
+    private func currentDevice() async -> DeviceRecord? {
+        guard let id = device?.id, let record = await server.devices.device(id: id), !record.revoked else {
+            await close(goodbye: .revoked)
+            return nil
+        }
+        device = record
+        return record
     }
 
     // MARK: - Pairing
@@ -187,7 +207,7 @@ actor AgentSession {
             await refuseHello(header, .versionUnsupported, "No common protocol version.")
             return
         }
-        guard let record = await server.registry.device(withPin: pin) else {
+        guard let record = await server.devices.device(withPin: pin) else {
             await refuseHello(header, .deviceUnknown, "This device isn't paired with this Mac.")
             return
         }
@@ -201,10 +221,11 @@ actor AgentSession {
         }
         device = record
         await releasePreAuthSlot()
+        let capabilities = await server.capabilities(for: record)
         let welcome = Welcome(
             protocolVersion: version, agentID: server.configuration.agentID, instanceID: server.instanceID,
             agentName: server.configuration.agentName, agentVersion: server.configuration.agentVersion,
-            grants: record.grants, capabilities: server.capabilities(for: record)
+            grants: record.grants, capabilities: capabilities
         )
         await respond(header, welcome)
         try? await framed.raiseLimit()
@@ -247,6 +268,10 @@ actor AgentSession {
 
     private func respond<B: BridgeBody>(_ request: EnvelopeHeader, _ body: B) async {
         try? await send(Envelope.response(to: request, body))
+    }
+
+    private func respondAny(_ request: EnvelopeHeader, _ body: any BridgeBody) async {
+        await respond(request, body)
     }
 
     private func sendError(op: OperationID, re: UUID, _ error: WireError) async {

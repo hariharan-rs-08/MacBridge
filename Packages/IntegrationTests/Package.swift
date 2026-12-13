@@ -13,6 +13,7 @@ let package = Package(
         .package(path: "../BridgeTransport"),
         .package(path: "../BridgeDiscovery"),
         .package(path: "../BridgeTestSupport"),
+        .package(path: "../AgentRuntime"),
         .package(path: "../AgentServer"),
         .package(path: "../CompanionSession"),
     ],
@@ -26,6 +27,7 @@ let package = Package(
                 .product(name: "BridgeTransport", package: "BridgeTransport"),
                 .product(name: "BridgeDiscovery", package: "BridgeDiscovery"),
                 .product(name: "BridgeTestSupport", package: "BridgeTestSupport"),
+                .product(name: "AgentRuntime", package: "AgentRuntime"),
                 .product(name: "AgentServer", package: "AgentServer"),
                 .product(name: "CompanionSession", package: "CompanionSession"),
             ]

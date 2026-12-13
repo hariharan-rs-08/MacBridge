@@ -199,9 +199,9 @@ public protocol BridgeClock: Sendable {      // injected; tests use ManualClock 
 Agent-only protocols, in `AgentRuntime`:
 
 ```swift
-public protocol OperationHandler: Sendable {
-    var operations: [OperationID] { get }
-    func handle(_ request: IncomingRequest, context: RequestContext) async throws -> ResponseBody
+public protocol OperationHandler: AvailabilityReporting {
+    var policies: [OperationPolicy] { get }   // op, read/command, permission, locked policy, confirmation, rate limit
+    func handle(_ request: IncomingMessage, context: RequestContext) async throws(WireError) -> any BridgeBody
 }
 
 public protocol AuditSink: Sendable {
@@ -299,6 +299,14 @@ Rules:
 10. Store the result under `idem` (in memory, 10 minutes, 1,000 entries per device).
 11. The router's audit layer records a redacted entry for every state-changing operation.
 12. Return a typed response.
+
+As built: `OperationRouter` in `AgentServer` runs steps 5–12 for every
+operation a feature handler registers; `session.hello`, pairing,
+`capabilities.list` and `device.forget` are handled by the session itself.
+The device record is read again for every request, so a revocation or a
+grant change applies to the next request without reconnecting. The
+deadline races the handler without waiting for it: a handler that ignores
+cancellation can't hold the answer back (found by the router tests).
 
 **Retry after reconnect.** The `Welcome` message carries the agent's
 `instanceID`. For requests that never got a response:
