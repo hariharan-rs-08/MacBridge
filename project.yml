@@ -59,7 +59,8 @@ targets:
     settings:
       base:
         PRODUCT_NAME: MacBridge
-        PRODUCT_BUNDLE_IDENTIFIER: $(MACBRIDGE_BUNDLE_PREFIX).mac
+        PRODUCT_BUNDLE_IDENTIFIER: $(MACBRIDGE_BUNDLE_ID_MAC)
+        CODE_SIGN_IDENTITY[sdk=macosx*]: Apple Development
         ENABLE_HARDENED_RUNTIME: YES
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
@@ -92,8 +93,12 @@ targets:
     settings:
       base:
         PRODUCT_NAME: MacBridge
-        PRODUCT_BUNDLE_IDENTIFIER: $(MACBRIDGE_BUNDLE_PREFIX).ios
+        PRODUCT_BUNDLE_IDENTIFIER: $(MACBRIDGE_BUNDLE_ID_IOS)
         TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTED_PLATFORMS: iphoneos iphonesimulator
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
     dependencies:

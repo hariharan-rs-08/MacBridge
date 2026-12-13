@@ -3,6 +3,8 @@
 // copy Signing.local.xcconfig.example to start.
 
 MACBRIDGE_BUNDLE_PREFIX = com.example.macbridge
+MACBRIDGE_BUNDLE_ID_MAC = $(MACBRIDGE_BUNDLE_PREFIX).mac
+MACBRIDGE_BUNDLE_ID_IOS = $(MACBRIDGE_BUNDLE_PREFIX).ios
 DEVELOPMENT_TEAM =
 
 #include? "Signing.local.xcconfig"
