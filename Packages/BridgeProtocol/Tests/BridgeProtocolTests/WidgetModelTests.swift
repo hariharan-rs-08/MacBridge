@@ -244,13 +244,13 @@ struct LevelOneAdditionTests {
 @Suite("Forward compatibility (thin companion)")
 struct ForwardCompatibilityTests {
     @Test func responsesForUnknownOperationsKeepTheConnection() throws {
-        let frame = Data(#"{"v":1,"id":"90000001-0000-4000-8000-000000000001","kind":"response","op":"media.key","re":"66666666-6666-4666-8666-666666666666","sentAt":"2026-12-13T10:00:00.000Z","body":{"ok":true}}"#.utf8)
+        let frame = Data(#"{"v":1,"id":"90000001-0000-4000-8000-000000000001","kind":"response","op":"future.action","re":"66666666-6666-4666-8666-666666666666","sentAt":"2026-12-13T10:00:00.000Z","body":{"ok":true}}"#.utf8)
         let message = try OperationRegistry.v1.decode(frame)
-        #expect(message.header.op == "media.key" && message.body == nil)
+        #expect(message.header.op == "future.action" && message.body == nil)
     }
 
     @Test func eventsForUnknownOperationsAreSkipped() throws {
-        let frame = Data(#"{"v":1,"id":"90000001-0000-4000-8000-000000000002","kind":"event","op":"state.subscribe","stream":"66666666-6666-4666-8666-666666666666","seq":1,"sentAt":"2026-12-13T10:00:00.000Z","body":{"x":1}}"#.utf8)
+        let frame = Data(#"{"v":1,"id":"90000001-0000-4000-8000-000000000002","kind":"event","op":"future.stream","stream":"66666666-6666-4666-8666-666666666666","seq":1,"sentAt":"2026-12-13T10:00:00.000Z","body":{"x":1}}"#.utf8)
         #expect(try OperationRegistry.v1.decode(frame).body == nil)
     }
 

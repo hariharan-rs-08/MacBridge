@@ -7,10 +7,23 @@ import SwiftUI
 @MainActor
 final class WindowPresenter {
     private let controller: AgentController
+    private let controls: ControlSettingsStore
     private var windows: [String: NSWindow] = [:]
 
-    init(controller: AgentController) {
+    init(controller: AgentController, controls: ControlSettingsStore) {
         self.controller = controller
+        self.controls = controls
+    }
+
+    func showGrantRequest(_ request: GrantRequestEvent) {
+        let key = "grant-\(request.id)"
+        show(key, title: "Permission Request") {
+            GrantRequestView(request: request, controller: self.controller) { [weak self] in self?.close(key) }
+        }
+    }
+
+    func showAuditLog() {
+        show("audit", title: "Audit Log") { AuditLogView(controller: self.controller) }
     }
 
     func showWelcome() {
@@ -41,7 +54,7 @@ final class WindowPresenter {
     }
 
     func showSettings() {
-        show("settings", title: "MacBridge Settings") { SettingsView(controller: self.controller) }
+        show("settings", title: "MacBridge Settings") { SettingsView(controller: self.controller, controls: self.controls) }
     }
 
     func showDevices() {

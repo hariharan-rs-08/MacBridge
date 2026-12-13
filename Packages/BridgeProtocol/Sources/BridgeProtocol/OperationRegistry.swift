@@ -84,6 +84,19 @@ public struct OperationRegistry: Sendable {
         OperationSpec(.metricsSnapshot, request: MetricsSubscription.self, response: MetricsSnapshot.self, idempotent: true),
         OperationSpec(.metricsSubscribe, request: MetricsSubscription.self, response: MetricsSnapshot.self,
                       event: MetricsSnapshot.self, idempotent: true),
+        // Phase 3: controls (docs 4.3)
+        OperationSpec(.stateSubscribe, request: StateSubscription.self, response: StateSnapshot.self,
+                      event: StateSnapshot.self, idempotent: true),
+        OperationSpec(.appsLaunch, request: LaunchApp.self, response: Empty.self, idempotent: false),
+        OperationSpec(.processesQuit, request: QuitApp.self, response: Empty.self, idempotent: false),
+        OperationSpec(.audioSetVolume, request: SetVolume.self, response: Empty.self, idempotent: true),
+        OperationSpec(.audioSetMute, request: SetMute.self, response: Empty.self, idempotent: true),
+        OperationSpec(.audioSetOutput, request: SetOutput.self, response: Empty.self, idempotent: true),
+        OperationSpec(.mediaKey, request: MediaKeyPress.self, response: Empty.self, idempotent: false),
+        OperationSpec(.mediaAppCommand, request: MediaAppCommand.self, response: Empty.self, idempotent: false),
+        OperationSpec(.shortcutsRun, request: RunShortcut.self, response: Empty.self, idempotent: false),
+        OperationSpec(.grantsRequest, request: GrantRequest.self, response: Empty.self, idempotent: true),
+        OperationSpec(.commandOutcome, request: CommandOutcomeQuery.self, response: CommandOutcome.self, idempotent: true),
     ])
 
     /// Deepest JSON nesting accepted in a frame, checked on the raw bytes

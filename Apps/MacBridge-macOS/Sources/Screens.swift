@@ -1,4 +1,5 @@
 import AgentHost
+import AgentRuntime
 import AgentServer
 import BridgeProtocol
 import ServiceManagement
@@ -201,12 +202,73 @@ struct DevicesView: View {
 /// Plain-language permission groups (requirements 2.4, UX M5).
 enum PermissionGroups {
     static let all: [(PermissionID, String)] = [
-        ("system.metrics.read", "See activity"),
-        ("apps.launch", "Launch apps"),
-        ("media.control", "Media control"),
-        ("shortcuts.run", "Run Shortcuts"),
-        ("apps.quit", "Quit apps"),
+        (.metricsRead, "See activity"),
+        (.applicationsLaunch, "Launch apps"),
+        (.mediaControl, "Media control"),
+        (.shortcutsExecute, "Run Shortcuts"),
+        (.processesSignal, "Quit apps (asks on the device)"),
     ]
+
+    static func title(_ permission: PermissionID) -> String {
+        all.first { $0.0 == permission }?.1 ?? permission.rawValue
+    }
+}
+
+/// A device asks for a permission (docs 6.6).
+struct GrantRequestView: View {
+    let request: GrantRequestEvent
+    let controller: AgentController
+    let close: () -> Void
+
+    var body: some View {
+        let device = controller.devices.first { $0.id == request.deviceID }?.record.name ?? "A device"
+        VStack(spacing: 16) {
+            Text("“\(device)” asks for “\(PermissionGroups.title(request.permission))”").font(.title3.bold())
+                .multilineTextAlignment(.center)
+            Text("You can change this later in Devices.").foregroundStyle(.secondary)
+            HStack {
+                Button("Deny") {
+                    Task { await controller.answer(request, allow: false) }
+                    close()
+                }
+                Spacer()
+                Button("Allow") {
+                    Task { await controller.answer(request, allow: true) }
+                    close()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(width: 380)
+    }
+}
+
+/// FR-14: the audit log, newest first.
+struct AuditLogView: View {
+    let controller: AgentController
+    @State private var entries: [AuditEntry] = []
+
+    var body: some View {
+        Table(entries) {
+            TableColumn("Time") { Text($0.time.formatted(date: .abbreviated, time: .standard)) }.width(160)
+            TableColumn("Who") { Text($0.principal.hasPrefix("device:") ? deviceName($0.principal) : "This Mac") }.width(120)
+            TableColumn("What") { Text($0.op.rawValue) }
+            TableColumn("Result") { Text($0.outcome) }.width(150)
+            TableColumn("Detail") { Text($0.detail ?? "") }
+        }
+        .frame(width: 760, height: 420)
+        .task { entries = controller.auditEntries() }
+    }
+
+    private func deviceName(_ principal: String) -> String {
+        let id = UUID(uuidString: String(principal.dropFirst("device:".count)))
+        return controller.devices.first { $0.id == id }?.record.name ?? "Removed device"
+    }
+}
+
+extension AuditEntry: @retroactive Identifiable {
+    public var id: String { "\(time.timeIntervalSince1970)-\(op.rawValue)-\(principal)-\(outcome)" }
 }
 
 struct DeviceRowView: View {

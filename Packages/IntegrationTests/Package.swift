@@ -22,6 +22,7 @@ let package = Package(
         .package(path: "../CompanionRenderer"),
         .package(path: "../AgentMonitoring"),
         .package(path: "../AgentCatalog"),
+        .package(path: "../AgentCapabilities"),
     ],
     targets: [
         .testTarget(
@@ -42,6 +43,7 @@ let package = Package(
                 .product(name: "CompanionRenderer", package: "CompanionRenderer"),
                 .product(name: "AgentMonitoring", package: "AgentMonitoring"),
                 .product(name: "AgentCatalog", package: "AgentCatalog"),
+                .product(name: "AgentCapabilities", package: "AgentCapabilities"),
             ],
             resources: [.copy("Compatibility")]
         ),

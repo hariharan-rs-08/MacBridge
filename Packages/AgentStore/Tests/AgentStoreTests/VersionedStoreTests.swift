@@ -161,3 +161,31 @@ struct KeychainStoreKeyTests {
         #expect(first.withUnsafeBytes { Data($0) } == second.withUnsafeBytes { Data($0) })
     }
 }
+
+struct LogLine: Codable, Sendable, Equatable {
+    var at: Date
+    var text: String
+}
+
+@Suite("JSONLinesLog (FR-14)")
+struct JSONLinesLogTests {
+    @Test func appendsReadsNewestFirstAndRotates() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("log-\(UUID().uuidString)")
+        let log = JSONLinesLog<LogLine>(folder: dir, name: "audit", maxBytes: 400) { $0.at }
+        for index in 0..<20 { log.append(LogLine(at: Date(timeIntervalSince1970: 1_800_000_000 + Double(index)), text: "entry \(index)")) }
+        let entries = log.entries(now: Date(timeIntervalSince1970: 1_800_000_100))
+        #expect(entries.first?.text == "entry 19")
+        #expect(FileManager.default.fileExists(atPath: log.previous.path), "rotated")
+        #expect(entries.count < 20, "the oldest rotated away")
+        let mode = try FileManager.default.attributesOfItem(atPath: log.current.path)[.posixPermissions] as? Int
+        #expect(mode == 0o600)
+    }
+
+    @Test func oldEntriesAreNotShown() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("log-\(UUID().uuidString)")
+        let log = JSONLinesLog<LogLine>(folder: dir, name: "audit") { $0.at }
+        log.append(LogLine(at: Date(timeIntervalSince1970: 0), text: "ancient"))
+        log.append(LogLine(at: Date(), text: "today"))
+        #expect(log.entries().map(\.text) == ["today"])
+    }
+}

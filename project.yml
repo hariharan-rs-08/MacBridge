@@ -101,6 +101,7 @@ targets:
         NSLocalNetworkUsageDescription: MacBridge connects to the Macs you have paired on your local network.
         NSBonjourServices: [_macbridge._tcp]
         NSCameraUsageDescription: MacBridge uses the camera to scan the pairing code shown on your Mac.
+        NSFaceIDUsageDescription: MacBridge asks for Face ID before actions like quitting an app on your Mac.
     settings:
       base:
         PRODUCT_NAME: MacBridge

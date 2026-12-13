@@ -24,11 +24,12 @@ struct MacBridgeApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     let controller = AgentController(dependencies: .production(agentVersion: AppDelegate.version))
-    lazy var windows = WindowPresenter(controller: controller)
+    let controlSettings = ControlSettingsStore()
+    lazy var windows = WindowPresenter(controller: controller, controls: controlSettings)
     private var watcher: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        FeatureHandlers.register(with: controller)
+        FeatureHandlers.register(with: controller, controls: controlSettings)
         if let index = CommandLine.arguments.firstIndex(of: "--self-check"), index + 1 < CommandLine.arguments.count {
             Task { await SelfCheck.run(writingTo: CommandLine.arguments[index + 1]) }
             return
@@ -54,10 +55,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         while !Task.isCancelled {
             let pending = controller.pendingApprovals
             if let first = pending.first { windows.showApproval(first) }
+            if let request = controller.pendingGrantRequests.first { windows.showGrantRequest(request) }
             if controller.storeProblem != nil || controller.identityRenewed { windows.showDevices() }
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 withObservationTracking {
                     _ = controller.pendingApprovals
+                    _ = controller.pendingGrantRequests
                     _ = controller.storeProblem
                     _ = controller.identityRenewed
                 } onChange: {

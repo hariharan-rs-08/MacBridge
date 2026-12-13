@@ -124,3 +124,54 @@ struct InvalidFixtureTests {
         #expect(!e.answerable)
     }
 }
+
+/// Writes request/response fixtures for operations that have none yet
+/// (MACBRIDGE_WRITE_FIXTURES=1). Existing fixtures are never overwritten.
+@Suite("Fixture writer")
+struct FixtureWriter {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["MACBRIDGE_WRITE_FIXTURES"] == "1"))
+    func writeMissing() throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/v1")
+        let time = Date(timeIntervalSince1970: 1_800_000_000)
+        var counter = 0
+        func id() -> UUID {
+            counter += 1
+            return UUID(uuidString: String(format: "0F%06X-0000-4000-8000-000000000000", counter))!
+        }
+        func write<Q: BridgeBody, R: BridgeBody>(_ op: OperationID, _ request: Q, _ response: R, event: R? = nil) throws {
+            let requestURL = folder.appendingPathComponent("\(op).request.json")
+            guard !FileManager.default.fileExists(atPath: requestURL.path) else { return }
+            var envelope = Envelope.request(op, request)
+            envelope.id = id()
+            envelope.sentAt = time
+            try BridgeJSON.encode(envelope).write(to: requestURL)
+            let header = try BridgeJSON.decoder().decode(EnvelopeHeader.self, from: BridgeJSON.encode(envelope))
+            var answer = Envelope.response(to: header, response)
+            answer.id = id()
+            answer.sentAt = time
+            try BridgeJSON.encode(answer).write(to: folder.appendingPathComponent("\(op).response.json"))
+            if let event {
+                var message = Envelope.event(op, stream: envelope.id, seq: 1, event)
+                message.id = id()
+                message.sentAt = time
+                try BridgeJSON.encode(message).write(to: folder.appendingPathComponent("\(op).event.json"))
+            }
+        }
+        let state = StateSnapshot(values: [
+            "audio.volume": .number(56), "audio.muted": .bool(false), "audio.output": .text("BuiltInSpeakerDevice"),
+            "audio.outputs": .rows([["id": .string("BuiltInSpeakerDevice"), "label": .string("MacBook Speakers")]]),
+        ])
+        try write(.stateSubscribe, StateSubscription(topics: ["audio"]), state, event: state)
+        try write(.appsLaunch, LaunchApp(bundleID: "com.apple.Safari"), Empty())
+        try write(.processesQuit, QuitApp(bundleID: "com.apple.Safari", force: false, confirmed: true), Empty())
+        try write(.audioSetVolume, SetVolume(value: 42), Empty())
+        try write(.audioSetMute, SetMute(muted: true), Empty())
+        try write(.audioSetOutput, SetOutput(id: "BuiltInSpeakerDevice"), Empty())
+        try write(.mediaKey, MediaKeyPress(key: "playPause"), Empty())
+        try write(.mediaAppCommand, MediaAppCommand(app: "com.apple.Music", command: "next"), Empty())
+        try write(.shortcutsRun, RunShortcut(name: "Start focus"), Empty())
+        try write(.grantsRequest, GrantRequest(permission: .mediaControl), Empty())
+        try write(.commandOutcome, CommandOutcomeQuery(idem: UUID(uuidString: "0E000000-0000-4000-8000-000000000001")!),
+                  CommandOutcome(status: "succeeded"))
+    }
+}

@@ -26,6 +26,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>MacBridge uses the camera to scan the pairing code shown on your Mac.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>MacBridge asks for Face ID before actions like quitting an app on your Mac.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>MacBridge connects to the Macs you have paired on your local network.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

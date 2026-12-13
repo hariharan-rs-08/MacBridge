@@ -107,6 +107,30 @@ Exit criteria:
 
 ## Phase 3: control deck and application actions
 
+**Status (13 Dec 2026): complete** in code and automated tests, except
+user buttons and macros, which move to Phase 6 (a macro is an automation
+with a manual trigger, FR-07/FR-10):
+
+- S7 read-only spike (`Spikes/S7-Media/RESULT.md`): Bluetooth outputs have
+  only per-channel volume.
+- `AgentCapabilities`: `ControlsHandler` (apps.launch, processes.quit,
+  audio.setVolume/setMute/setOutput, media.key, media.app.command,
+  shortcuts.run, state.subscribe filtered by grants), `MacSystemControls`
+  (CoreAudio with the channel rule and change listeners, NSWorkspace,
+  media keys, fixed Music/Spotify scripts, `/usr/bin/shortcuts` with fixed
+  arguments, timeout and output cap), `ControlWidgets`.
+- Mac: signed allowlists (`controls.json`), Settings for apps, Shortcuts
+  and "allowed while locked" per permission; grant requests (3 per
+  device, 10 minutes); persistent audit log with a viewer; grant changes
+  restart the device's sessions so the new capabilities apply at once.
+- Companion: state and lists from `state.subscribe`; confirmation sheet
+  with Face ID or the passcode for `processes.quit` (I9); refusals shown.
+- Router: `command.outcome`; tests prove a resent key never runs twice.
+- End to end: media controls drive the Mac and show its state; quitting
+  needs the confirmation; unlisted apps refused; grant request approved
+  live; 3 companions see the same state; outcome survives a reconnect;
+  no shell-like operation exists and every command needs a permission.
+
 Build:
 
 - Capability registry and per-device grant management on the Mac.

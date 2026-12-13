@@ -1,0 +1,298 @@
+import AppKit
+import ApplicationServices
+import CoreAudio
+import Foundation
+
+/// The real Mac (ADR-017, spike S7). Public APIs only.
+public final class MacSystemControls: SystemControls, @unchecked Sendable {
+    public let changes: AsyncStream<Void>
+    private let continuation: AsyncStream<Void>.Continuation
+    private let lock = NSLock()
+    private var listenedDevice: AudioObjectID = 0
+    private var observers: [NSObjectProtocol] = []
+    private let audioQueue = DispatchQueue(label: "macbridge.audio")
+
+    public init() {
+        (changes, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: nil) { [continuation] _ in continuation.yield() })
+        }
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        for selector in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDevices] {
+            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+            AudioObjectAddPropertyListenerBlock(system, &address, audioQueue) { [weak self] _, _ in
+                self?.listenToDefaultDevice()
+                self?.continuation.yield()
+            }
+        }
+        listenToDefaultDevice()
+    }
+
+    deinit {
+        for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
+        continuation.finish()
+    }
+
+    // MARK: - Audio
+
+    public func audioState() -> AudioState {
+        let device = Self.defaultOutput()
+        let outputs = Self.outputDevices()
+        return AudioState(volume: device.flatMap(Self.volume), muted: device.flatMap(Self.mute),
+                          outputID: device.flatMap(Self.uid), outputs: outputs)
+    }
+
+    public func setVolume(_ percent: Double) throws(ControlError) {
+        guard let device = Self.defaultOutput() else { throw .unsupported("No audio output.") }
+        let scalar = Float32(min(max(percent / 100, 0), 1))
+        // S7 finding 1: the main element if it can be set, else each channel.
+        let elements: [AudioObjectPropertyElement] = Self.settable(device, kAudioDevicePropertyVolumeScalar, element: kAudioObjectPropertyElementMain)
+            ? [kAudioObjectPropertyElementMain]
+            : [1, 2].filter { Self.settable(device, kAudioDevicePropertyVolumeScalar, element: $0) }
+        guard !elements.isEmpty else { throw .unsupported("This output has no software volume.") }
+        for element in elements {
+            guard Self.set(device, kAudioDevicePropertyVolumeScalar, element: element, scalar) else { throw .failed("The volume couldn't be set.") }
+        }
+    }
+
+    public func setMute(_ muted: Bool) throws(ControlError) {
+        guard let device = Self.defaultOutput(), Self.settable(device, kAudioDevicePropertyMute, element: kAudioObjectPropertyElementMain) else {
+            throw .unsupported("This output can't be muted.")
+        }
+        guard Self.set(device, kAudioDevicePropertyMute, element: kAudioObjectPropertyElementMain, UInt32(muted ? 1 : 0)) else {
+            throw .failed("Mute couldn't be changed.")
+        }
+    }
+
+    public func setOutput(_ id: String) throws(ControlError) {
+        guard let device = Self.allDevices().first(where: { Self.uid($0) == id }) else { throw .notFound("That output isn't available.") }
+        var value = device
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        let status = AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, UInt32(MemoryLayout<AudioObjectID>.size), &value)
+        guard status == noErr else { throw .failed("The output couldn't be changed.") }
+    }
+
+    /// Volume and mute changes on the current output publish state too.
+    private func listenToDefaultDevice() {
+        guard let device = Self.defaultOutput() else { return }
+        let changed = lock.withLock { () -> Bool in
+            defer { listenedDevice = device }
+            return listenedDevice != device
+        }
+        guard changed else { return }
+        for (selector, element) in [(kAudioDevicePropertyVolumeScalar, kAudioObjectPropertyElementMain), (kAudioDevicePropertyVolumeScalar, AudioObjectPropertyElement(1)),
+                                    (kAudioDevicePropertyMute, kAudioObjectPropertyElementMain)] {
+            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeOutput, mElement: element)
+            guard AudioObjectHasProperty(device, &address) else { continue }
+            AudioObjectAddPropertyListenerBlock(device, &address, audioQueue) { [weak self] _, _ in self?.continuation.yield() }
+        }
+    }
+
+    static func defaultOutput() -> AudioObjectID? {
+        let device: AudioObjectID? = get(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice,
+                                         scope: kAudioObjectPropertyScopeGlobal, element: kAudioObjectPropertyElementMain)
+        return device == 0 ? nil : device
+    }
+
+    static func volume(_ device: AudioObjectID) -> Double? {
+        let out = kAudioDevicePropertyScopeOutput
+        if let main: Float32 = get(device, kAudioDevicePropertyVolumeScalar, scope: out, element: kAudioObjectPropertyElementMain) {
+            return Double(main) * 100
+        }
+        let channels = [AudioObjectPropertyElement(1), 2].compactMap { (element: AudioObjectPropertyElement) -> Float32? in
+            get(device, kAudioDevicePropertyVolumeScalar, scope: out, element: element)
+        }
+        guard !channels.isEmpty else { return nil }
+        return Double(channels.reduce(0, +) / Float32(channels.count)) * 100
+    }
+
+    static func mute(_ device: AudioObjectID) -> Bool? {
+        let value: UInt32? = get(device, kAudioDevicePropertyMute, scope: kAudioDevicePropertyScopeOutput, element: kAudioObjectPropertyElementMain)
+        return value.map { $0 != 0 }
+    }
+
+    static func uid(_ device: AudioObjectID) -> String? {
+        string(device, kAudioDevicePropertyDeviceUID)
+    }
+
+    static func allDevices() -> [AudioObjectID] {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
+        var devices = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &devices) == noErr else { return [] }
+        return devices
+    }
+
+    static func outputDevices() -> [AudioOutput] {
+        allDevices().compactMap { device in
+            var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioDevicePropertyScopeOutput,
+                                                     mElement: kAudioObjectPropertyElementMain)
+            var size: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr, size > 0,
+                  let id = uid(device), let name = string(device, kAudioObjectPropertyName) else { return nil }
+            return AudioOutput(id: id, name: name)
+        }
+    }
+
+    private static func get<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+                               scope: AudioObjectPropertyScope, element: AudioObjectPropertyElement) -> T? {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: element)
+        guard AudioObjectHasProperty(object, &address) else { return nil }
+        var size = UInt32(MemoryLayout<T>.size)
+        let pointer = UnsafeMutableRawPointer.allocate(byteCount: MemoryLayout<T>.size, alignment: MemoryLayout<T>.alignment)
+        defer { pointer.deallocate() }
+        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, pointer) == noErr else { return nil }
+        return pointer.load(as: T.self)
+    }
+
+    private static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value?.takeRetainedValue() as String?
+    }
+
+    private static func settable(_ device: AudioObjectID, _ selector: AudioObjectPropertySelector, element: AudioObjectPropertyElement) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeOutput, mElement: element)
+        guard AudioObjectHasProperty(device, &address) else { return false }
+        var isSettable: DarwinBoolean = false
+        return AudioObjectIsPropertySettable(device, &address, &isSettable) == noErr && isSettable.boolValue
+    }
+
+    private static func set<T>(_ device: AudioObjectID, _ selector: AudioObjectPropertySelector, element: AudioObjectPropertyElement, _ value: T) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeOutput, mElement: element)
+        var copy = value
+        return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<T>.size), &copy) == noErr
+    }
+
+    // MARK: - Media keys (Accessibility)
+
+    public var accessibilityTrusted: Bool { AXIsProcessTrusted() }
+
+    public func press(_ key: MediaKey) throws(ControlError) {
+        guard AXIsProcessTrusted() else { throw .osPermissionRequired("Accessibility") }
+        // NX_KEYTYPE_PLAY 16, NX_KEYTYPE_NEXT 17, NX_KEYTYPE_PREVIOUS 18 (ev_keymap.h).
+        let code: Int = switch key {
+        case .playPause: 16
+        case .next: 17
+        case .previous: 18
+        }
+        for down in [true, false] {
+            let state = down ? 0xA : 0xB
+            guard let event = NSEvent.otherEvent(with: .systemDefined, location: .zero,
+                                                 modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state << 8)),
+                                                 timestamp: 0, windowNumber: 0, context: nil, subtype: 8,
+                                                 data1: (code << 16) | (state << 8), data2: -1) else {
+                throw .failed("The media key couldn't be sent.")
+            }
+            event.cgEvent?.post(tap: .cghidEventTap)
+        }
+    }
+
+    // MARK: - Applications
+
+    public func appName(bundleID: String) -> String? {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+    }
+
+    public func launch(bundleID: String) async throws(ControlError) {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { throw .notFound("That app isn't installed.") }
+        do {
+            _ = try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        } catch {
+            throw .failed("The app couldn't be opened.")
+        }
+    }
+
+    public func runningApps() -> [RunningApp] {
+        NSWorkspace.shared.runningApplications.compactMap { app in
+            guard app.activationPolicy == .regular, let id = app.bundleIdentifier else { return nil }
+            return RunningApp(bundleID: id, name: app.localizedName ?? id)
+        }
+    }
+
+    public func quit(bundleID: String, force: Bool) throws(ControlError) {
+        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        guard !apps.isEmpty else { throw .notFound("That app isn't running.") }
+        for app in apps { _ = force ? app.forceTerminate() : app.terminate() }
+    }
+
+    // MARK: - Per-app media (Automation)
+
+    public func isInstalled(bundleID: String) -> Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) != nil
+    }
+
+    public func mediaAppCommand(bundleID: String, command: MediaKey) async throws(ControlError) {
+        // Fixed scripts only (docs 6.7): the bundle ID is checked against
+        // ControlsHandler.mediaApps before this is called.
+        let verb = switch command {
+        case .playPause: "playpause"
+        case .next: "next track"
+        case .previous: "previous track"
+        }
+        let source = "tell application id \"\(bundleID)\" to \(verb)"
+        let result: (ok: Bool, code: Int) = await MainActor.run {
+            var error: NSDictionary?
+            NSAppleScript(source: source)?.executeAndReturnError(&error)
+            return (error == nil, (error?[NSAppleScript.errorNumber] as? Int) ?? 0)
+        }
+        if result.ok { return }
+        if result.code == -1743 { throw .osPermissionRequired("Automation") }
+        throw .failed("The app didn't respond (\(result.code)).")
+    }
+
+    // MARK: - Shortcuts
+
+    public func shortcutNames() async -> [String] {
+        let output = (try? await Self.runTool(["list"], timeout: 15)) ?? ""
+        return output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    public func runShortcut(_ name: String) async throws(ControlError) {
+        do {
+            _ = try await Self.runTool(["run", name], timeout: 120)
+        } catch {
+            throw .failed("The Shortcut didn't finish.")
+        }
+    }
+
+    struct ToolFailed: Error {}
+
+    /// `/usr/bin/shortcuts` with a fixed argument list: no shell, a timeout,
+    /// at most 256 KiB of output (docs 6.7).
+    static func runTool(_ arguments: [String], timeout: TimeInterval) async throws -> String {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
+            process.arguments = arguments
+            process.environment = ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory()]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            let once = NSLock()
+            nonisolated(unsafe) var finished = false
+            @Sendable func finish(_ result: Result<String, Error>) {
+                let first = once.withLock { () -> Bool in defer { finished = true }; return !finished }
+                if first { continuation.resume(with: result) }
+            }
+            process.terminationHandler = { process in
+                let data = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
+                let text = String(decoding: data.prefix(262_144), as: UTF8.self)
+                finish(process.terminationStatus == 0 ? .success(text) : .failure(ToolFailed()))
+            }
+            do { try process.run() } catch { finish(.failure(error)) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
+                if process.isRunning { process.terminate() }
+                finish(.failure(ToolFailed()))
+            }
+        }
+    }
+}

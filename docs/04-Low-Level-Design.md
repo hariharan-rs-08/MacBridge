@@ -127,6 +127,14 @@ Wire rules:
 | `dashboards.delete` | request | any session | yes | `{id, revision}` → `Ack` |
 | `diagnostics.collect` | request | any session | yes | → redacted agent diagnostics file |
 
+As built in Phase 3: `state.subscribe` takes `{topics}` ("audio",
+"media", "apps", "shortcuts"; each needs its permission) and streams
+`StateSnapshot {values: {path: StateItem}}`; actions take typed bodies
+(`LaunchApp`, `QuitApp` with `confirmed`, `SetVolume` 0–100, `SetMute`,
+`SetOutput`, `MediaKeyPress`, `MediaAppCommand`, `RunShortcut`), all
+answering `Empty`; `grants.request` takes `{permission}`;
+`command.outcome` answers `{status: succeeded|failed|unknown, error?}`.
+
 Operations added by later phases. Each phase starts by adding its rows
 to the table above, with body types and fixtures:
 

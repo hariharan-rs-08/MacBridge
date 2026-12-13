@@ -1,6 +1,7 @@
 import BridgeCore
 import CompanionHost
 import CompanionRenderer
+import LocalAuthentication
 import SwiftUI
 
 /// I5–I8 for the paired Mac.
@@ -47,11 +48,21 @@ struct MacView: View {
                     .padding()
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
                 }
+                if let error = controller.widgets.lastActionError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                }
                 Dashboard(widgets: controller.widgets, connected: isConnected)
             }
             .padding()
         }
         .navigationTitle(name)
+        .sheet(item: Binding(get: { controller.widgets.confirmationRequest },
+                             set: { if $0 == nil { controller.widgets.cancelConfirmation() } })) { request in
+            ConfirmActionSheet(request: request, macName: name, widgets: controller.widgets)
+                .presentationDetents([.medium])
+        }
     }
 
     private var isConnected: Bool { if case .connected = screen { true } else { false } }
@@ -238,6 +249,46 @@ struct SettingsView: View {
             return url
         } catch {
             return nil
+        }
+    }
+}
+
+/// UX I9: a high-impact action needs the device owner (docs 6.7).
+struct ConfirmActionSheet: View {
+    let request: LiveWidgets.ConfirmationRequest
+    let macName: String
+    let widgets: LiveWidgets
+    @State private var failed = false
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle).foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(request.title).font(.title3.bold()).multilineTextAlignment(.center)
+            Text("This happens on \(macName). Unsaved work in the app may be lost.")
+                .multilineTextAlignment(.center).foregroundStyle(.secondary)
+            if failed { Text("Not confirmed.").foregroundStyle(.red) }
+            Button {
+                Task { await confirm() }
+            } label: {
+                Text("Confirm").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
+            Button("Cancel", role: .cancel) { widgets.cancelConfirmation() }
+        }
+        .padding(24)
+    }
+
+    /// Face ID, Touch ID or the passcode (LocalAuthentication).
+    private func confirm() async {
+        let context = LAContext()
+        do {
+            if try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: request.title) {
+                widgets.confirm()
+            }
+        } catch {
+            // No passcode set at all: the sheet itself is the confirmation.
+            if (error as? LAError)?.code == .passcodeNotSet { widgets.confirm() } else { failed = true }
         }
     }
 }

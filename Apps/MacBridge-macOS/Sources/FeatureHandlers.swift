@@ -1,3 +1,4 @@
+import AgentCapabilities
 import AgentCatalog
 import AgentHost
 import AgentMonitoring
@@ -6,9 +7,12 @@ import AgentMonitoring
 /// Each phase adds its handlers here.
 enum FeatureHandlers {
     @MainActor
-    static func register(with controller: AgentController) {
+    static func register(with controller: AgentController, controls settings: ControlSettingsStore) {
         controller.register(MetricsHub())
-        if let catalog = try? CatalogHandler(widgets: MonitoringWidgets.all) {
+        let controls = ControlsHandler(controls: MacSystemControls(), settings: { await MainActor.run { settings.settings } })
+        settings.onChange = { Task { await controls.settingsChanged() } }
+        controller.register(controls)
+        if let catalog = try? CatalogHandler(widgets: MonitoringWidgets.all + ControlWidgets.all) {
             controller.register(catalog)
         }
     }

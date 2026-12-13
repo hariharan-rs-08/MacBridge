@@ -70,4 +70,20 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 | 2.3 | Self-check (1.14) | `footprintMB` under 50 with no device connected |
 | 2.4 | Activity Monitor > MacBridge with one iPhone connected for 10 minutes | Average CPU under 2% |
 
+
+## Phase 3 checks
+
+| # | Check | Expected |
+|---|---|---|
+| 3.1 | Mac Devices: turn on "Media control" for the iPhone | The iPhone reconnects briefly; the Media card's controls become active |
+| 3.2 | Volume slider, Mute, Output picker on the iPhone | The Mac follows; changing volume with the Mac's keys moves the slider within a second or two (also with Bluetooth headphones) |
+| 3.3 | Media keys (play/pause, next) the first time | macOS asks to give MacBridge Accessibility; after allowing, the keys work. Before allowing, the buttons are disabled |
+| 3.4 | Music card: next track | macOS asks whether MacBridge may control Music (Automation); after allowing, Music skips |
+| 3.5 | Mac Settings > Controls: add an app, then open it from the iPhone | The app opens on the Mac; an app not in the list says "isn't in the list" |
+| 3.6 | Running apps > Quit on the iPhone | A sheet asks to confirm with Face ID; after confirming the app quits; Finder and MacBridge have no working Quit |
+| 3.7 | Allow a Shortcut in Settings, run it from the iPhone | It runs; others aren't listed |
+| 3.8 | Lock the Mac, try to open an app from the iPhone | "The Mac is locked"; volume still works |
+| 3.9 | Ask for a permission from the iPhone (a disabled control) | The Mac shows "… asks for …" with Allow/Deny |
+| 3.10 | Mac menu > Audit Log… | Pairing, grants, removals and commands are listed with time and outcome |
+
 Screens can be previewed without a Mac: launch the app with `-demo welcome|awaiting|problem|connected|reconnecting|asleep|unreachable|update|identity|removed`.

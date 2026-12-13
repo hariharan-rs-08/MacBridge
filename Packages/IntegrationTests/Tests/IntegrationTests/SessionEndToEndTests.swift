@@ -32,7 +32,7 @@ struct SessionEndToEndTests {
         #expect(await eventually { await session.state == .connected(.wifi) })
         #expect(await session.welcome?.agentID == agent.agentID)
         let capabilities = try await session.request(.capabilitiesList, Empty(), as: CapabilityList.self)
-        #expect(capabilities.capabilities.map(\.id) == [.capabilitiesList, .deviceForget])
+        #expect(capabilities.capabilities.map(\.id) == [.capabilitiesList, .deviceForget, .commandOutcome])
 
         // Heartbeats keep it alive well past the 1 s timeout.
         try await Task.sleep(for: .seconds(1.5))

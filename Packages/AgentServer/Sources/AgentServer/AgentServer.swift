@@ -164,6 +164,14 @@ public final class AgentServer: @unchecked Sendable {
         return ids
     }
 
+    /// A device's grants changed: its sessions restart so the companion gets
+    /// the new capability list and resubscribes with the new grants.
+    public func refreshSessions(for deviceID: UUID) async {
+        for session in await sessions.all() where await session.deviceID == deviceID {
+            await session.close(goodbye: .restarting)
+        }
+    }
+
     public func authenticatedSessionCount() async -> Int {
         var count = 0
         for session in await sessions.all() where await session.deviceID != nil { count += 1 }
@@ -176,6 +184,7 @@ public final class AgentServer: @unchecked Sendable {
         [
             CapabilityDescriptor(id: .capabilitiesList, permission: nil, availability: .available),
             CapabilityDescriptor(id: .deviceForget, permission: nil, availability: .available),
+            CapabilityDescriptor(id: .commandOutcome, permission: nil, availability: .available),
         ] + (await router.capabilities(grants: Set(device.grants)))
     }
 }

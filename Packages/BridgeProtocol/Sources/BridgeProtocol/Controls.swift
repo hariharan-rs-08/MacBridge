@@ -1,0 +1,149 @@
+import Foundation
+
+// Phase 3: control deck and application actions (docs 4.3, FR-06, FR-07).
+
+extension PermissionID {
+    public static let processesRead: PermissionID = "processes.read"
+    public static let applicationsLaunch: PermissionID = "applications.launch"
+    public static let mediaControl: PermissionID = "media.control"
+    public static let shortcutsExecute: PermissionID = "shortcuts.execute"
+    public static let processesSignal: PermissionID = "processes.signal"
+}
+
+extension OperationID {
+    public static let stateSubscribe: OperationID = "state.subscribe"
+    public static let appsLaunch: OperationID = "apps.launch"
+    public static let processesQuit: OperationID = "processes.quit"
+    public static let audioSetVolume: OperationID = "audio.setVolume"
+    public static let audioSetMute: OperationID = "audio.setMute"
+    public static let audioSetOutput: OperationID = "audio.setOutput"
+    public static let mediaKey: OperationID = "media.key"
+    public static let mediaAppCommand: OperationID = "media.app.command"
+    public static let shortcutsRun: OperationID = "shortcuts.run"
+    public static let grantsRequest: OperationID = "grants.request"
+    public static let commandOutcome: OperationID = "command.outcome"
+}
+
+// MARK: - State
+
+/// One piece of agent state a widget can bind to (`{"state": "audio.volume"}`).
+public enum StateItem: Codable, Sendable, Equatable {
+    case number(Double)
+    case bool(Bool)
+    case text(String)
+    case rows([[String: ParamValue]])
+
+    private enum Keys: String, CodingKey { case number, bool, text, rows }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        if let v = try c.decodeIfPresent(Double.self, forKey: .number) { self = .number(v) }
+        else if let v = try c.decodeIfPresent(Bool.self, forKey: .bool) { self = .bool(v) }
+        else if let v = try c.decodeIfPresent(String.self, forKey: .text) { self = .text(v) }
+        else if let v = try c.decodeIfPresent([[String: ParamValue]].self, forKey: .rows) { self = .rows(v) }
+        else { throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "unknown state item")) }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Keys.self)
+        switch self {
+        case let .number(v): try c.encode(v, forKey: .number)
+        case let .bool(v): try c.encode(v, forKey: .bool)
+        case let .text(v): try c.encode(v, forKey: .text)
+        case let .rows(v): try c.encode(v, forKey: .rows)
+        }
+    }
+}
+
+/// `state.subscribe`: the topics to follow ("audio", "apps", "shortcuts", "media").
+public struct StateSubscription: BridgeBody {
+    public var topics: [String]
+    public init(topics: [String]) { self.topics = topics }
+}
+
+/// The current state of the subscribed topics, keyed by path ("audio.volume").
+/// Every event carries the full current state (newest only, docs 4.8).
+public struct StateSnapshot: BridgeBody {
+    public var values: [String: StateItem]
+    public init(values: [String: StateItem]) { self.values = values }
+}
+
+// MARK: - Actions (typed bodies; companions send ActionParams with these fields)
+
+public struct LaunchApp: BridgeBody {
+    public var bundleID: String
+    public init(bundleID: String) { self.bundleID = bundleID }
+}
+
+/// Needs confirmation on the companion (docs 6.7).
+public struct QuitApp: ConfirmableBody {
+    public var bundleID: String
+    public var force: Bool?
+    public var confirmed: Bool?
+    public init(bundleID: String, force: Bool? = nil, confirmed: Bool? = nil) {
+        self.bundleID = bundleID
+        self.force = force
+        self.confirmed = confirmed
+    }
+}
+
+/// 0–100, absolute (idempotent).
+public struct SetVolume: BridgeBody {
+    public var value: Double
+    public init(value: Double) { self.value = value }
+}
+
+public struct SetMute: BridgeBody {
+    public var muted: Bool
+    public init(muted: Bool) { self.muted = muted }
+}
+
+public struct SetOutput: BridgeBody {
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
+public struct MediaKeyPress: BridgeBody {
+    /// "playPause", "next", "previous".
+    public var key: String
+    public init(key: String) { self.key = key }
+}
+
+public struct MediaAppCommand: BridgeBody {
+    /// Bundle ID of Music or Spotify.
+    public var app: String
+    /// "playPause", "next", "previous".
+    public var command: String
+    public init(app: String, command: String) {
+        self.app = app
+        self.command = command
+    }
+}
+
+/// Runs a Shortcut the Mac user listed; no free text goes in (docs 6.7).
+public struct RunShortcut: BridgeBody {
+    public var name: String
+    public init(name: String) { self.name = name }
+}
+
+/// Asks the Mac user for a permission (docs 6.6).
+public struct GrantRequest: BridgeBody {
+    public var permission: PermissionID
+    public init(permission: PermissionID) { self.permission = permission }
+}
+
+/// `command.outcome`: what happened to a command sent with this key (docs 4.7).
+public struct CommandOutcomeQuery: BridgeBody {
+    public var idem: UUID
+    public init(idem: UUID) { self.idem = idem }
+}
+
+public struct CommandOutcome: BridgeBody {
+    /// "succeeded", "failed" or "unknown" (not seen by this agent instance).
+    public var status: String
+    public var error: WireError?
+    public init(status: String, error: WireError? = nil) {
+        self.status = status
+        self.error = error
+    }
+}

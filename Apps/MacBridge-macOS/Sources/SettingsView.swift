@@ -1,13 +1,27 @@
+import AgentCapabilities
 import AgentHost
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// UX M7: trusted networks (ADR-019).
 struct SettingsView: View {
     let controller: AgentController
+    let controls: ControlSettingsStore
     @State private var editing: String?
     @State private var newLabel = ""
+    @State private var availableShortcuts: [String] = []
 
     var body: some View {
+        TabView {
+            networks.tabItem { Label("Networks", systemImage: "wifi") }
+            ControlsSettingsView(controller: controller, controls: controls)
+                .tabItem { Label("Controls", systemImage: "slider.horizontal.3") }
+        }
+        .frame(width: 560, height: 460)
+    }
+
+    private var networks: some View {
         Form {
             Section {
                 if let networks = controller.trust?.networks, !networks.isEmpty {
@@ -56,12 +70,71 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 400)
     }
 
     private func detail(_ network: TrustedNetwork) -> String {
         let kind = network.interfaceType == "wifi" ? "Wi-Fi" : network.interfaceType == "ethernet" ? "Ethernet" : "Network"
         let certainty = network.certain ? "" : " · less certain (router not readable)"
         return "\(kind) · added \(network.addedAt.formatted(date: .abbreviated, time: .omitted))\(certainty)"
+    }
+}
+
+/// What devices may do (docs 6.7, requirements 2.4).
+struct ControlsSettingsView: View {
+    let controller: AgentController
+    let controls: ControlSettingsStore
+    @State private var shortcuts: [String] = []
+
+    var body: some View {
+        Form {
+            Section("Apps devices may open") {
+                ForEach(controls.settings.launchableApps, id: \.self) { bundleID in
+                    HStack {
+                        Text(appName(bundleID))
+                        Spacer()
+                        Button("Remove") { controls.setLaunchableApps(controls.settings.launchableApps.filter { $0 != bundleID }) }
+                    }
+                }
+                Button("Add App…") { addApp() }
+            }
+            Section {
+                if shortcuts.isEmpty {
+                    Text("No Shortcuts found on this Mac.").foregroundStyle(.secondary)
+                }
+                ForEach(shortcuts, id: \.self) { name in
+                    Toggle(name, isOn: Binding(get: { controls.settings.shortcuts.contains(name) },
+                                               set: { controls.setShortcut(name, allowed: $0) }))
+                }
+            } header: {
+                Text("Shortcuts devices may run")
+            } footer: {
+                Text("A Shortcut can do anything you can do. Only allow ones you'd run yourself.")
+            }
+            Section {
+                ForEach(PermissionGroups.all, id: \.0) { permission, title in
+                    Toggle(title, isOn: Binding(get: { controller.allowedWhileLocked(permission) },
+                                                set: { on in Task { await controller.setAllowedWhileLocked(permission, on) } }))
+                }
+            } header: {
+                Text("Allowed while this Mac is locked")
+            }
+        }
+        .formStyle(.grouped)
+        .task { shortcuts = await MacSystemControls().shortcutNames() }
+    }
+
+    private func appName(_ bundleID: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return bundleID }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+    }
+
+    private func addApp() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowsMultipleSelection = true
+        guard panel.runModal() == .OK else { return }
+        let ids = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
+        controls.setLaunchableApps(Array(Set(controls.settings.launchableApps + ids)).sorted())
     }
 }

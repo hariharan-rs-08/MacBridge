@@ -86,6 +86,9 @@ items that were waiting for a decision; each can be changed after testing.
 | Mac updates | Sparkle 2, pinned, Mac app only, appcast on GitHub Releases; on once Developer ID signing exists |
 | VPN, internet access, iCloud alerts (6b), installing the companion over USB | Not in scope |
 | S1/S3/S4 device runs, S5 accessibility | Built on the written fallbacks; the device checks are in the [test guide](13-Test-Guide.md) |
+| Apps devices may open, at first | Safari, Music, Notes, Mail and Calendar when installed; the Mac user edits the list in Settings |
+| Grant changes on a connected device | Its sessions restart (`goodbye(restarting)`) so the new capability list applies at once |
+| User buttons and macros (FR-07) | Built with automations in Phase 6 |
 
 ## 10.3 Open decisions
 

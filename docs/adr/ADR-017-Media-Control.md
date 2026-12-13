@@ -30,6 +30,16 @@ OS restriction, and could stop working in any update.
 - **Not provided:** system-wide Now Playing metadata for other apps (browsers, video players). The widget shows controls without metadata for them.
 - MediaRemote and any platform-binary hosting trick are not used (ADR-018, Tier 4).
 
+## As built (Phase 3)
+
+`MacSystemControls` in `AgentCapabilities`: CoreAudio volume on the main
+element, or on channels 1–2 when the output has none (S7: Bluetooth);
+mute; output choice; listeners on the default output and its volume/mute.
+Media keys as system-defined key events (Accessibility). Music and
+Spotify through fixed scripts (`tell application id … to playpause`,
+`next track`, `previous track`); error -1743 reports the Automation
+permission. See `Spikes/S7-Media/RESULT.md`.
+
 ## Consequences
 
 - The MVP media controls need Accessibility permission. Without it, `media.key` reports `osPermissionRequired` and the companion explains how to grant it.

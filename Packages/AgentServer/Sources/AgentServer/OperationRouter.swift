@@ -57,6 +57,29 @@ public actor OperationRouter {
         lockedOverrides[op] = allowed
     }
 
+    /// The Mac user's "allowed while locked" switch for a permission (2.4):
+    /// applies to every registered operation that needs it.
+    public func setAllowedWhileLocked(_ allowed: Bool, forPermission permission: PermissionID) {
+        for (op, policy) in policies where policy.permission == permission { lockedOverrides[op] = allowed }
+    }
+
+    /// Whether operations needing `permission` run while the Mac is locked now.
+    public func allowedWhileLocked(permission: PermissionID) -> Bool? {
+        let ops = policies.filter { $0.value.permission == permission }
+        guard !ops.isEmpty else { return nil }
+        return ops.allSatisfy { lockedOverrides[$0.key] ?? $0.value.allowedWhileLocked }
+    }
+
+    /// `command.outcome` (docs 4.7): the stored result of a command sent with
+    /// this key by this device to this agent instance.
+    public func outcome(deviceID: UUID, idem: UUID) -> CommandOutcome {
+        switch storedOutcome(deviceID, idem) {
+        case .body?: CommandOutcome(status: "succeeded")
+        case let .error(error)?: CommandOutcome(status: "failed", error: error)
+        case .stream?, nil: CommandOutcome(status: "unknown")
+        }
+    }
+
     public var registeredOperations: [OperationID] { policies.keys.sorted { $0.rawValue < $1.rawValue } }
 
     /// The capability list for a device (docs 4.1): every registered

@@ -91,7 +91,7 @@ public final class AgentController {
                 storeKey: KeychainStoreKey(),
                 clock: SystemClock(),
                 environment: MacSessionEnvironment(),
-                audit: InMemoryAuditSink(),
+                audit: FileAuditSink(folder: AgentPaths.applicationSupport),
                 agentName: Host.current().localizedName ?? "Mac",
                 agentVersion: agentVersion,
                 port: 47800,
@@ -139,6 +139,13 @@ public final class AgentController {
     private var handlers: [any OperationHandler] = []
     private var environmentTask: Task<Void, Never>?
     private var networkTask: Task<Void, Never>?
+    /// `grants.request` (docs 6.6); registered with every server.
+    private var grantRequests: GrantRequests?
+    /// Permission requests from devices waiting for the Mac user.
+    public private(set) var pendingGrantRequests: [GrantRequestEvent] = []
+    /// The Mac user's "allowed while locked" switches (requirements 2.4).
+    public private(set) var lockedSettings: [String: Bool] = [:]
+    private var settingsStore: VersionedStore<[String: Bool]>?
     private var trustStore: VersionedStore<NetworkTrust>?
     /// Held while a device is connected so App Nap doesn't slow the agent (4.17).
     private var activity: NSObjectProtocol?
@@ -375,6 +382,16 @@ public final class AgentController {
                                  pairing: coordinator, clock: dependencies.clock, audit: dependencies.audit,
                                  environment: dependencies.environment)
         for handler in handlers { await server.router.register(handler) }
+        if grantRequests == nil {
+            grantRequests = GrantRequests(clock: dependencies.clock) { [weak self] event in
+                Task { @MainActor in self?.pendingGrantRequests.append(event) }
+            }
+        }
+        await server.router.register(grantRequests!)
+        loadLockedSettings()
+        for (permission, allowed) in lockedSettings {
+            await server.router.setAllowedWhileLocked(allowed, forPermission: PermissionID(rawValue: permission))
+        }
         let port = try await server.start()
         self.server = server
         sharing = .on(port: port)
@@ -443,14 +460,63 @@ public final class AgentController {
     }
 
     public func approve(_ id: UUID) async {
+        let approval = pendingApprovals.first { $0.id == id }
         pendingApprovals.removeAll { $0.id == id }
         _ = await pairingCoordinator?.approve(id)
+        await audit("pairing.approve", outcome: "ok", detail: approval.map { "\($0.platform) \($0.model)" })
         await refreshDevices()
     }
 
     public func reject(_ id: UUID) async {
         pendingApprovals.removeAll { $0.id == id }
         _ = await pairingCoordinator?.reject(id)
+        await audit("pairing.approve", outcome: "rejected")
+    }
+
+    /// Records a Mac-side action in the audit log (FR-14).
+    private func audit(_ op: String, outcome: String, detail: String? = nil) async {
+        await dependencies.audit.record(AuditEntry(time: Date(), principal: "local", op: OperationID(rawValue: op),
+                                                   outcome: outcome, detail: detail))
+    }
+
+    /// The audit log, newest first (Mac app viewer).
+    public func auditEntries() -> [AuditEntry] {
+        (dependencies.audit as? FileAuditSink)?.entries() ?? []
+    }
+
+    // MARK: - Grant requests (docs 6.6)
+
+    public func answer(_ request: GrantRequestEvent, allow: Bool) async {
+        pendingGrantRequests.removeAll { $0.id == request.id }
+        guard let event = await grantRequests?.take(request.id) else { return }   // expired
+        if allow { await setGrant(event.permission, true, for: event.deviceID) }
+        await audit("grants.request", outcome: allow ? "allowed" : "denied", detail: event.permission.rawValue)
+    }
+
+    // MARK: - Allowed while locked (requirements 2.4)
+
+    public static let lockedDefaults: [PermissionID: Bool] = [
+        .metricsRead: true, .processesRead: true, .mediaControl: true, "developer.status.read": true,
+        .applicationsLaunch: false, .shortcutsExecute: false, .processesSignal: false,
+    ]
+
+    public func allowedWhileLocked(_ permission: PermissionID) -> Bool {
+        lockedSettings[permission.rawValue] ?? Self.lockedDefaults[permission] ?? false
+    }
+
+    public func setAllowedWhileLocked(_ permission: PermissionID, _ allowed: Bool) async {
+        loadLockedSettings()
+        lockedSettings[permission.rawValue] = allowed
+        try? settingsStore?.save(lockedSettings, revision: Int(Date().timeIntervalSince1970))
+        await server?.router.setAllowedWhileLocked(allowed, forPermission: permission)
+        await audit("settings.allowedWhileLocked", outcome: allowed ? "on" : "off", detail: permission.rawValue)
+    }
+
+    private func loadLockedSettings() {
+        guard settingsStore == nil else { return }
+        let store = VersionedStore<[String: Bool]>(name: "locked", folder: dependencies.folder, schemaVersion: 1, signer: dependencies.storeKey)
+        settingsStore = store
+        lockedSettings = (try? store.load()?.value) ?? [:]
     }
 
     // MARK: - Devices (UX M5)
@@ -470,8 +536,10 @@ public final class AgentController {
 
     /// "Remove…": disconnects the device at once and forgets it.
     public func remove(_ id: UUID) async {
+        let record = await registry?.device(id: id)
         if let server { await server.revoke(id) } else { await registry?.revoke(id) }
         await registry?.remove(id)
+        await audit("device.remove", outcome: "ok", detail: record.map { "\($0.platform) \($0.model)" })
         await refreshDevices()
     }
 
@@ -480,6 +548,8 @@ public final class AgentController {
         var grants = record.grants.filter { $0 != permission }
         if granted { grants.append(permission) }
         await registry.setGrants(grants.sorted { $0.rawValue < $1.rawValue }, for: id)
+        await audit("grants.change", outcome: granted ? "granted" : "removed", detail: permission.rawValue)
+        await server?.refreshSessions(for: id)
         await refreshDevices()
     }
 

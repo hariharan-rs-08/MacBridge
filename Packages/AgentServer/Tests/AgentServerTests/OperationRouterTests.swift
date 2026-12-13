@@ -185,3 +185,55 @@ struct OperationRouterTests {
         #expect(byID[.testLocked]?.allowedWhileLocked == false)
     }
 }
+
+@Suite("Grant requests and outcomes")
+struct GrantRequestTests {
+    @Test func requestsAreLimitedAndExpire() async throws {
+        let clock = ManualClock(now: 0)
+        let seen = ApprovalLog2()
+        let requests = GrantRequests(clock: clock) { seen.add($0) }
+        let device = UUID()
+        let context = RequestContext(principal: .device(device), deviceID: device, grants: ["system.metrics.read"], requestID: UUID(), instanceID: UUID(), deadline: nil)
+        func ask(_ permission: PermissionID) async throws {
+            _ = try await requests.handle(try OperationRegistry.v1.decode(BridgeJSON.encode(Envelope.request(.grantsRequest, GrantRequest(permission: permission)))), context: context)
+        }
+        try await ask(.mediaControl)
+        try await ask(.mediaControl)                      // the same request again: no second prompt
+        try await ask(.applicationsLaunch)
+        try await ask(.shortcutsExecute)
+        await #expect(throws: WireError.self) { try await ask(.processesSignal) }   // a 4th pending one
+        try await ask("system.metrics.read")              // already granted: nothing to ask
+        #expect(seen.count == 3)
+        await #expect(throws: WireError.self) { try await ask("root.everything") }
+        clock.advance(by: 601)
+        #expect(await requests.waiting.isEmpty, "expired after 10 minutes")
+    }
+
+    @Test func outcomeOfACommand() async throws {
+        let f = await RouterFixture()
+        let key = UUID()
+        _ = await f.route(try f.request(.testCommand, Ping(n: 3), idem: key))
+        #expect(await f.router.outcome(deviceID: f.device, idem: key).status == "succeeded")
+        #expect(await f.router.outcome(deviceID: f.device, idem: UUID()).status == "unknown")
+        let failed = UUID()
+        _ = await f.route(try f.request(.testCommand, Ping(n: -1), idem: failed))
+        #expect(await f.router.outcome(deviceID: f.device, idem: failed).status == "failed")
+    }
+
+    @Test func lockedSwitchPerPermission() async throws {
+        let f = await RouterFixture()
+        #expect(await f.router.allowedWhileLocked(permission: "test.write") == true)
+        await f.router.setAllowedWhileLocked(false, forPermission: "test.write")
+        #expect(await f.router.allowedWhileLocked(permission: "test.write") == false)
+        f.environment.send(.screenLocked)
+        let outcome = await f.route(try f.request(.testCommand, Ping(n: 1)))
+        if case let .error(error) = outcome { #expect(error.code == .macLocked) } else { Issue.record("should be locked") }
+    }
+}
+
+final class ApprovalLog2: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [GrantRequestEvent] = []
+    func add(_ item: GrantRequestEvent) { lock.withLock { items.append(item) } }
+    var count: Int { lock.withLock { items.count } }
+}

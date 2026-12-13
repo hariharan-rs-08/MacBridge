@@ -16,13 +16,32 @@ public final class LiveWidgets: WidgetDataSource {
     private var pending: Set<String> = []
     /// The newest change waiting while the same operation is in flight
     /// (S5 finding 6: fast repeats send only the latest).
-    private var queued: [String: (action: ActionRef, value: ParamValue?, row: Row?)] = [:]
+    private var queued: [String: (action: ActionRef, value: ParamValue?, row: Row?, confirmed: Bool)] = [:]
     /// Agent time of the newest snapshot, and the offset to the agent clock.
     public private(set) var lastSnapshotAt: Date?
     private var clockOffset: TimeInterval = 0
     private var session: CompanionSession?
     private var cachedVersion: Int?
     private var metricsTask: Task<Void, Never>?
+    private var stateTask: Task<Void, Never>?
+    private var subscribedTopics: Set<String> = []
+    /// Agent state widgets bind to (`state.subscribe`), by path.
+    private var states: [String: StateItem] = [:]
+    /// Operations that need the native confirmation sheet (docs 6.7).
+    private var needsConfirmation: Set<String> = []
+    /// An action waiting for the user's confirmation (UX I9).
+    public private(set) var confirmationRequest: ConfirmationRequest?
+    /// The last action the Mac refused, shown briefly.
+    public private(set) var lastActionError: String?
+
+    public struct ConfirmationRequest: Identifiable, Sendable {
+        public let id = UUID()
+        public let action: ActionRef
+        public let value: ParamValue?
+        public let row: Row?
+        /// What the sheet says ("Quit Safari?").
+        public let title: String
+    }
     public static let historyLength = 120
 
     public init() {}
@@ -36,6 +55,7 @@ public final class LiveWidgets: WidgetDataSource {
         let first = self.session !== session
         self.session = session
         availableOperations = Set(capabilities.filter { $0.availability == .available }.map(\.id.rawValue))
+        needsConfirmation = Set(capabilities.filter(\.requiresConfirmation).map(\.id.rawValue))
         clockOffset = await session.agentClockOffset ?? 0
         do {
             let answer = try await session.request(.uiCatalog,
@@ -52,12 +72,17 @@ public final class LiveWidgets: WidgetDataSource {
         }
         let groups = Set(boundMetrics.compactMap(MetricGroup.init(metricID:)))
         if first || metricsTask == nil || groups != subscribedGroups { subscribeMetrics(session) }
+        let topics = boundTopics
+        if first || stateTask == nil || topics != subscribedTopics { subscribeState(session, topics) }
     }
 
     /// Forget everything (another Mac, or forgotten).
     public func reset() {
         metricsTask?.cancel()
         metricsTask = nil
+        stateTask?.cancel()
+        stateTask = nil
+        states = [:]
         session = nil
         report = nil
         samples = [:]
@@ -74,6 +99,56 @@ public final class LiveWidgets: WidgetDataSource {
     public func isStale(now: Date = Date()) -> Bool {
         (secondsSinceUpdate(now: now) ?? 0) > 6
     }
+
+    // MARK: - State
+
+    /// State topics the widgets use: the first part of each bound path
+    /// ("audio.volume" -> "audio").
+    var boundTopics: Set<String> {
+        var paths = Set<String>()
+        func add(_ binding: DataBinding) {
+            switch binding {
+            case let .state(path), let .collection(path): paths.insert(path)
+            default: break
+            }
+        }
+        func visit(_ node: UINode) {
+            switch node {
+            case let .value(n): add(n.bind)
+            case let .slider(n): add(n.bind)
+            case let .toggle(n): add(n.bind)
+            case let .progress(n): add(n.bind)
+            case let .badge(n): if let bind = n.bind { add(bind) }
+            case let .list(n): add(n.bind)
+            case let .picker(n): add(n.bind); add(n.options)
+            default: break
+            }
+            node.children.forEach(visit)
+        }
+        for widget in widgets {
+            switch widget.status {
+            case let .ready(node), let .fallback(node): visit(node)
+            default: break
+            }
+        }
+        return Set(paths.compactMap { $0.split(separator: ".").first.map(String.init) })
+    }
+
+    private func subscribeState(_ session: CompanionSession, _ topics: Set<String>) {
+        stateTask?.cancel()
+        subscribedTopics = topics
+        guard !topics.isEmpty else { return }
+        stateTask = Task { [weak self] in
+            let stream = await session.subscribe(.stateSubscribe, StateSubscription(topics: topics.sorted()))
+            for await message in stream {
+                guard let snapshot = message.body(as: StateSnapshot.self) else { continue }
+                self?.states = snapshot.values
+            }
+        }
+    }
+
+    /// Test hook: applies a state snapshot as if it came from the Mac.
+    func applyState(_ snapshot: StateSnapshot) { states = snapshot.values }
 
     // MARK: - Metrics
 
@@ -144,7 +219,20 @@ public final class LiveWidgets: WidgetDataSource {
     public func sample(for metric: String) -> MetricSample? { samples[metric] }
 
     public func state(for path: String) -> StateValue? {
-        levels[path].map(StateValue.text)
+        if let item = states[path] {
+            return switch item {
+            case let .number(value): .number(value)
+            case let .bool(value): .bool(value)
+            case let .text(value): .text(value)
+            case let .rows(rows): .rows(rows.map(Row.init))
+            }
+        }
+        return levels[path].map(StateValue.text)
+    }
+
+    public func collection(for id: String) -> [Row] {
+        if case let .rows(rows)? = states[id] { return rows.map(Row.init) }
+        return []
     }
 
     public func isAvailable(_ operation: String) -> Bool { availableOperations.contains(operation) }
@@ -152,15 +240,49 @@ public final class LiveWidgets: WidgetDataSource {
     public func isPending(_ operation: String) -> Bool { pending.contains(operation) }
 
     public func perform(_ action: ActionRef, controlValue: ParamValue?, row: Row?) {
-        guard let session, isAvailable(action.op) else { return }
+        guard session != nil, isAvailable(action.op) else { return }
+        if needsConfirmation.contains(action.op) {
+            confirmationRequest = ConfirmationRequest(action: action, value: controlValue, row: row,
+                                                      title: Self.confirmationTitle(action, row))
+            return
+        }
+        send(action, controlValue: controlValue, row: row, confirmed: false)
+    }
+
+    /// The user confirmed in the native sheet (with Face ID or the passcode).
+    public func confirm() {
+        guard let request = confirmationRequest else { return }
+        confirmationRequest = nil
+        send(request.action, controlValue: request.value, row: request.row, confirmed: true)
+    }
+
+    public func cancelConfirmation() { confirmationRequest = nil }
+
+    static func confirmationTitle(_ action: ActionRef, _ row: Row?) -> String {
+        let name: String? = if case let .string(label)? = row?["label"] { label } else { nil }
+        switch action.op {
+        case "processes.quit": return "Quit \(name ?? "this app") on the Mac?"
+        default: return "Do this on the Mac?"
+        }
+    }
+
+    private func send(_ action: ActionRef, controlValue: ParamValue?, row: Row?, confirmed: Bool) {
+        guard let session else { return }
         guard !pending.contains(action.op) else {
-            queued[action.op] = (action, controlValue, row)
+            queued[action.op] = (action, controlValue, row, confirmed)
             return
         }
         pending.insert(action.op)
-        let params = ActionParams(action.resolvedParams(controlValue: controlValue, row: row))
+        var values = action.resolvedParams(controlValue: controlValue, row: row)
+        if confirmed { values["confirmed"] = .bool(true) }
+        let params = ActionParams(values)
         Task {
-            try? await session.call(OperationID(rawValue: action.op), params, idem: UUID())
+            do throws(CompanionSession.RequestError) {
+                try await session.call(OperationID(rawValue: action.op), params, idem: UUID())
+                self.lastActionError = nil
+            } catch {
+                if case let .refused(wire) = error { self.lastActionError = wire.message } else { self.lastActionError = "The Mac didn't answer." }
+            }
             self.finished(action.op)
         }
     }
@@ -168,7 +290,7 @@ public final class LiveWidgets: WidgetDataSource {
     private func finished(_ op: String) {
         pending.remove(op)
         if let next = queued.removeValue(forKey: op) {
-            perform(next.action, controlValue: next.value, row: next.row)
+            send(next.action, controlValue: next.value, row: next.row, confirmed: next.confirmed)
         }
     }
 }

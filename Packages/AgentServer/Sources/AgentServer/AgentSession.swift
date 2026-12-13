@@ -131,6 +131,9 @@ actor AgentSession {
         case .capabilitiesList:
             guard let device = await currentDevice() else { return }
             await respond(header, CapabilityList(capabilities: await server.capabilities(for: device)))
+        case .commandOutcome:
+            guard let device = await currentDevice(), let query = message.body(as: CommandOutcomeQuery.self) else { return }
+            await respond(header, await server.router.outcome(deviceID: device.id, idem: query.idem))
         case .deviceForget:
             guard let device else { return }
             await server.devices.remove(device.id)
