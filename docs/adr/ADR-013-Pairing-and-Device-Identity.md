@@ -89,6 +89,16 @@ come from another Mac.
 - Needs `swift-certificates` (Apple, open source) on both platforms for certificate creation.
 - Secure Enclave use depends on the Phase 0 spike (risk R-20).
 
+## Phase 0 evidence
+
+Spike S1 ([`Spikes/S1-MutualTLS/RESULT.md`](../../Spikes/S1-MutualTLS/RESULT.md)):
+
+- Mac loopback (2026-12-12) and a real iPhone over Wi-Fi (2026-12-13): mutual TLS 1.3 with self-signed P-256 certificates and SPKI pins in both directions works with Network.framework. The Mac identifies the device from the TLS session.
+- Pending: whether the device key can live in the Secure Enclave (R-20), and handshake timings.
+- Implementation notes for `BridgeSecurity`:
+  - Pair the certificate with its key explicitly (`SecIdentityCreateWithCertificate` on macOS; on iOS, match certificate bytes). A label query can return an unrelated identity.
+  - Treat a connection as authenticated only after the first response, because a TLS 1.3 client reports `ready` before the server has checked its certificate.
+
 ## Security and privacy
 
 - The QR code is short-lived and single use; it contains no long-lived secret.

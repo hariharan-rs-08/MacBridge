@@ -14,7 +14,7 @@ Deliverables:
 - Accept ADR-015: minimum OS versions, distribution outside the App Store, in-process agent. **Done 2026-12-12:** macOS 15 / iOS 18.
 - Choose the iOS signing and install channel, and who renews builds (10.3).
 - Accept ADR-013 (pairing) and ADR-014 (wire protocol); both are drafted.
-- Spike: mutual TLS with Network.framework on both sides, using a P-256 identity generated on the iPhone (Keychain; Secure Enclave if TLS client auth supports it).
+- Spike: mutual TLS with Network.framework on both sides, using a P-256 identity generated on the iPhone (Keychain; Secure Enclave if TLS client auth supports it). **In progress:** Mac loopback and an iPhone round trip passed; Secure Enclave and refusal checks pending (`Spikes/S1-MutualTLS/RESULT.md`).
 - Spike: metric APIs (Mach, sysctl, IOKit) on Apple silicon and one Intel Mac.
 - Spike: media keys with Accessibility, and Apple Events to Music and Spotify (ADR-017).
 - Spike: data-protection Keychain, "this device only", in the Developer ID Mac app (R-29).

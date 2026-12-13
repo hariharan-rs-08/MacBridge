@@ -19,13 +19,30 @@ jobs:
     env:
       XCODE_PATH: /Applications/Xcode.app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Select and show Xcode
         run: |
           sudo xcode-select -s "$XCODE_PATH"
           xcodebuild -version
           xcrun swift --version
+
+      # Package tests build swift-certificates in every package that uses it
+      # (about 7 minutes uncached). The key includes the toolchain, so a new
+      # Xcode on the runner never reuses stale build products.
+      - name: Toolchain key
+        id: toolchain
+        run: echo "key=$(xcrun swift --version 2>&1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache SwiftPM builds
+        uses: actions/cache@v6
+        with:
+          path: |
+            Packages/*/.build
+            ~/Library/Caches/org.swift.swiftpm
+          key: spm-${{ runner.os }}-${{ steps.toolchain.outputs.key }}-${{ hashFiles('Packages/*/Package.swift', 'Packages/*/Package.resolved') }}
+          restore-keys: |
+            spm-${{ runner.os }}-${{ steps.toolchain.outputs.key }}-
 
       - name: Dependency rules (docs 3.4)
         run: python3 scripts/check-dependencies.py

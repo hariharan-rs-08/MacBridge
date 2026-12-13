@@ -25,7 +25,7 @@ Likelihood and impact: H high, M medium, L low.
 | R-17 | Conflicts between several companions | M | L | Arrival-order application, state events to all sessions | 3 |
 | R-18 | Clock skew distorts freshness | M | L | Agent-clock offset from heartbeats (4.11) | 2 |
 | R-19 | 32-bit network counters wrap | H | L | `if_data64` via sysctl; wrap tests | 2 |
-| R-20 | iPhone-generated identity can't be used for TLS client auth from the Secure Enclave | M | M | Phase 0 spike; fall back to a Keychain (non-SE) key, still this-device-only | 0 |
+| R-20 | iPhone-generated identity can't be used for TLS client auth from the Secure Enclave | M | M | Phase 0 spike S1: mutual TLS with an iPhone-generated identity proven on a device (2026-12-13); Secure Enclave result pending. Fallback: Keychain (non-SE) key, still this-device-only | 0 |
 | R-21 | Retired: App Store review of the loopback listener. No App Store distribution | – | – | – | – |
 | R-22 | macOS update breaks an adapter | M | M | Adapter isolation, availability reporting, test on betas each summer | 8 |
 | R-23 | No App Store on either platform limits reach | M | L | Accepted trade-off (ADR-015) | 0 |
