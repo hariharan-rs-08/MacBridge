@@ -155,7 +155,7 @@ Mac:
 - USB pipes reach the listener over loopback and are not affected by network trust.
 - Bonjour advertising only while the agent is enabled and only on trusted interfaces.
 - `pair.claim` is accepted only while a pairing code is on screen.
-- Pre-auth: 4 KiB frame limit, 10-second handshake deadline, 5 pairing claims per minute per source address.
+- Pre-auth: 4 KiB frame limit, 10-second handshake deadline, 5 pairing claims per minute per source address (`auth.rate_limited`), at most 4 unauthenticated connections per source address and 16 in total. Connections over a limit, or from an address outside FR-02, are closed before TLS starts. Loopback is accepted because USB pipes arrive that way; it still needs mutual TLS. Implemented by `ConnectionGate` and `AddressPolicy.acceptsInbound`; tested end to end.
 - After auth: 1 MiB frame limit, per-device request rate limits.
 - No localhost HTTP admin surface (settings are native).
 

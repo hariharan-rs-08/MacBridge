@@ -10,7 +10,10 @@ import Network
 /// the session.
 actor AgentSession {
     nonisolated let id = UUID()
+    /// The peer's address, for the per-address limits (docs 6.11).
+    nonisolated let address: String
     private let server: AgentServer
+    private var holdsPreAuthSlot = true
     private let connection: NWConnection
     private let framed: NWFramedConnection
     private(set) var device: DeviceRecord?
@@ -21,8 +24,9 @@ actor AgentSession {
 
     private static let preAuthOperations: Set<OperationID> = [.pairClaim, .pairResult, .sessionHello]
 
-    init(server: AgentServer, connection: NWConnection, queue: DispatchQueue) {
+    init(server: AgentServer, connection: NWConnection, address: String, queue: DispatchQueue) {
         self.server = server
+        self.address = address
         self.connection = connection
         self.framed = NWFramedConnection(connection: connection, queue: queue)
         self.lastReceived = server.clock.now
@@ -43,6 +47,14 @@ actor AgentSession {
             }
         } catch {}
         await close(goodbye: nil)
+        await releasePreAuthSlot()
+    }
+
+    /// Frees this connection's place among the unauthenticated ones (once).
+    private func releasePreAuthSlot() async {
+        guard holdsPreAuthSlot else { return }
+        holdsPreAuthSlot = false
+        await server.gate.release(address)
     }
 
     func close(goodbye reason: GoodbyeReason?) async {
@@ -121,6 +133,10 @@ actor AgentSession {
             await close(goodbye: .protocolViolation)
             return
         }
+        guard await server.gate.allowClaim(from: address) else {
+            await sendError(op: .pairClaim, re: header.id, WireError(code: .rateLimited, message: "Too many pairing attempts. Wait a minute and try again."))
+            return
+        }
         do {
             let approval = try await server.pairing.claim(claim, devicePin: pin)
             let timeout = Int(await server.pairing.approvalTimeout)
@@ -184,6 +200,7 @@ actor AgentSession {
             return
         }
         device = record
+        await releasePreAuthSlot()
         let welcome = Welcome(
             protocolVersion: version, agentID: server.configuration.agentID, instanceID: server.instanceID,
             agentName: server.configuration.agentName, agentVersion: server.configuration.agentVersion,

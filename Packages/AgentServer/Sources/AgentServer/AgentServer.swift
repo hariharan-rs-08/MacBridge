@@ -23,6 +23,7 @@ public struct AgentConfiguration: Sendable {
     /// Unauthenticated sessions must finish `session.hello` (or be waiting on
     /// `pair.result`) within this time (docs 6.11).
     public var preAuthTimeout: TimeInterval = 10
+    public var limits = ConnectionLimits()
 
     public init(agentID: UUID, agentName: String, agentVersion: String) {
         self.agentID = agentID
@@ -43,6 +44,7 @@ public final class AgentServer: @unchecked Sendable {
     let identity: SecIdentity
     let clock: any BridgeClock
     let sessions = SessionTable()
+    let gate: ConnectionGate
     private let queue = DispatchQueue(label: "macbridge.agent")
     private var listener: NWListener?
 
@@ -53,6 +55,7 @@ public final class AgentServer: @unchecked Sendable {
         self.registry = registry
         self.pairing = pairing
         self.clock = clock
+        self.gate = ConnectionGate(limits: configuration.limits, clock: clock)
         var certificate: SecCertificate?
         SecIdentityCopyCertificate(identity, &certificate)
         guard let certificate, let pin = SPKIPin(certificate: certificate) else {
@@ -70,8 +73,18 @@ public final class AgentServer: @unchecked Sendable {
         self.listener = listener
         listener.newConnectionHandler = { [weak self] connection in
             guard let self else { connection.cancel(); return }
-            let session = AgentSession(server: self, connection: connection, queue: self.queue)
+            // Refused before TLS: addresses outside FR-02, and too many
+            // unauthenticated connections (docs 6.11).
+            guard let address = Self.address(of: connection), AddressPolicy.acceptsInbound(address) else {
+                connection.cancel()
+                return
+            }
             Task {
+                guard await self.gate.admit(address) else {
+                    connection.cancel()
+                    return
+                }
+                let session = AgentSession(server: self, connection: connection, address: address, queue: self.queue)
                 await self.sessions.add(session)
                 await session.run()
                 await self.sessions.remove(session.id)
@@ -105,6 +118,16 @@ public final class AgentServer: @unchecked Sendable {
         await registry.revoke(deviceID)
         for session in await sessions.all() where await session.deviceID == deviceID {
             await session.close(goodbye: .revoked)
+        }
+    }
+
+    static func address(of connection: NWConnection) -> String? {
+        guard case let .hostPort(host, _) = connection.endpoint else { return nil }
+        switch host {
+        case let .ipv4(address): return "\(address)"
+        case let .ipv6(address): return "\(address)"
+        case let .name(name, _): return name
+        @unknown default: return nil
         }
     }
 

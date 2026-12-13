@@ -38,6 +38,19 @@ public enum AddressPolicy {
 
     public static func isAllowed(_ text: String) -> Bool { classify(text) != nil }
 
+    /// Whether the agent accepts a connection from this source address (6.11):
+    /// the FR-02 ranges, plus loopback, which is how USB pipes arrive (ADR-016).
+    /// IPv4-mapped IPv6 addresses (`::ffff:192.168.1.5`) are judged as IPv4.
+    public static func acceptsInbound(_ text: String) -> Bool {
+        var address = text
+        if address.lowercased().hasPrefix("::ffff:"), ipv4(String(address.dropFirst(7))) != nil {
+            address = String(address.dropFirst(7))
+        }
+        if let v4 = ipv4(address), v4[0] == 127 { return true }
+        if address == "::1" { return true }
+        return isAllowed(address)
+    }
+
     private static func ipv4(_ text: String) -> [UInt8]? {
         // Leading zeros ("192.168.001.1", "010.0.0.1") are refused: some parsers
         // read them as octal, so two programs could disagree about the address.
