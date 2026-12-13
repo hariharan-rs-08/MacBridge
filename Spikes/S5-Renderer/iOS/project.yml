@@ -33,3 +33,18 @@ targets:
         product: RendererModel
       - package: S5Renderer
         product: RendererUI
+    scheme:
+      testTargets: [S5SpikeUITests]
+
+  S5SpikeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MACBRIDGE_BUNDLE_PREFIX).spike.s5.uitests
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - target: S5Spike
