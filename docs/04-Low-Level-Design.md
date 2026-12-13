@@ -319,7 +319,10 @@ Sampling scheduler (one per metric group)
 
 - Each value has id, reading, capture time, availability and source.
 - CPU and network are deltas between two samples; the first sample after start reports `unsupported` → `available` on the second.
-- Network counters use `sysctl` `NET_RT_IFLIST2` (`if_data64`). `getifaddrs` gives 32-bit counters that wrap after 4 GiB.
+- Network counters use the interface MIB (`sysctl` `CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_IFDATA, <index>, IFDATA_GENERAL`), which returns full 64-bit `if_data64` byte counts. Spike S6 found that `NET_RT_IFLIST2` returns them truncated to 32 bits for an ordinary app on macOS 26, and `getifaddrs` gives 32-bit counters too; both wrap after 4 GiB.
+- CPU busy % = (user + nice + system) ÷ all ticks between two samples, per core and in total; tick counters are 32-bit, so differences use wrapping subtraction.
+- Memory follows Activity Monitor: Memory Used = App Memory (anonymous − purgeable pages) + Wired + Compressed (pages held by the compressor), from `host_statistics64`; pressure is `kern.memorystatus_vm_pressure_level` as macOS reports it.
+- Disk capacity "available for important usage" costs about 20 ms per read, so it is only sampled on the slow schedule (4.9).
 - Public APIs only by default; experimental sensors are separate adapters (ADR-018).
 
 **Backpressure.** Each session has two outbound lanes:
