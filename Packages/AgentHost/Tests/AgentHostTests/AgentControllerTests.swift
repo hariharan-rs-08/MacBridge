@@ -109,3 +109,52 @@ struct AgentControllerTests {
         #expect(image.width == image.height && image.width >= 21 * 4)
     }
 }
+
+@Suite("Session environment (4.17)", .serialized)
+@MainActor
+struct SessionEnvironmentTests {
+    @Test func sleepAndWake() async {
+        let environment = StaticSessionEnvironment()
+        var deps = testDependencies()
+        deps.environment = environment
+        let controller = AgentController(dependencies: deps)
+        await controller.start()
+        await controller.environmentChanged(.willSleep)
+        #expect(controller.sharing == .asleep)
+        await controller.environmentChanged(.didWake)
+        if case .on = controller.sharing {} else { Issue.record("not back on after wake: \(controller.sharing)") }
+        await controller.shutDown()
+    }
+
+    @Test func anotherUserAtTheScreen() async {
+        let environment = StaticSessionEnvironment(activeConsoleUser: false)
+        var deps = testDependencies()
+        deps.environment = environment
+        let controller = AgentController(dependencies: deps)
+        await controller.start()
+        #expect(controller.sharing == .otherUser, "doesn't serve while another account is at the screen")
+        environment.send(.userSwitchedIn)
+        await controller.environmentChanged(.userSwitchedIn)
+        if case .on = controller.sharing {} else { Issue.record("not on after switching back") }
+        await controller.environmentChanged(.userSwitchedOut)
+        #expect(controller.sharing == .otherUser)
+        await controller.shutDown()
+    }
+
+    @Test func eventsArriveThroughTheStream() async {
+        let environment = StaticSessionEnvironment()
+        var deps = testDependencies()
+        deps.environment = environment
+        let controller = AgentController(dependencies: deps)
+        await controller.start()
+        environment.send(.willSleep)
+        for _ in 0..<200 where controller.sharing != .asleep { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(controller.sharing == .asleep)
+        await controller.shutDown()
+    }
+
+    @Test func lockedFlagReadsTheSessionKey() {
+        #expect(MacSessionEnvironment.lockedFlag(in: ["CGSSessionScreenIsLocked": true]))
+        #expect(!MacSessionEnvironment.lockedFlag(in: ["kCGSSessionOnConsoleKey": true]))
+    }
+}

@@ -18,6 +18,10 @@ public final class AgentController {
         case starting
         case on(port: UInt16)
         case paused
+        /// The Mac is going to sleep (4.17); sharing resumes on wake.
+        case asleep
+        /// Another macOS account is at the screen (4.17).
+        case otherUser
         case failed(String)
     }
 
@@ -78,7 +82,7 @@ public final class AgentController {
                 identityLabel: "com.macbridge.agent",
                 storeKey: KeychainStoreKey(),
                 clock: SystemClock(),
-                environment: StaticSessionEnvironment(),
+                environment: MacSessionEnvironment(),
                 audit: InMemoryAuditSink(),
                 agentName: Host.current().localizedName ?? "Mac",
                 agentVersion: agentVersion,
@@ -103,6 +107,7 @@ public final class AgentController {
     public private(set) var agentID: UUID?
     public private(set) var agentPin: SPKIPin?
     public private(set) var keyStorage: KeyStorage?
+    public var holdsActivity: Bool { activity != nil }
     public var agentName: String { dependencies.agentName }
 
     public let dependencies: Dependencies
@@ -114,6 +119,9 @@ public final class AgentController {
     private var pairingTimer: Task<Void, Never>?
     /// Handlers the app registers; re-registered on every (re)start.
     private var handlers: [any OperationHandler] = []
+    private var environmentTask: Task<Void, Never>?
+    /// Held while a device is connected so App Nap doesn't slow the agent (4.17).
+    private var activity: NSObjectProtocol?
     private let log = Logger(subsystem: "com.macbridge.agent", category: "controller")
 
     public init(dependencies: Dependencies) {
@@ -129,6 +137,12 @@ public final class AgentController {
     /// Loads (or creates) identity and stores, then starts sharing.
     public func start() async {
         guard sharing == .off || sharing == .paused || isFailed else { return }
+        watchEnvironment()
+        // Only the account at the screen serves devices (4.17).
+        guard await dependencies.environment.isActiveConsoleUser else {
+            sharing = .otherUser
+            return
+        }
         sharing = .starting
         do {
             try prepareIdentity()
@@ -153,8 +167,46 @@ public final class AgentController {
 
     /// Quit: devices are told the Mac is going away for a moment.
     public func shutDown() async {
+        environmentTask?.cancel()
+        environmentTask = nil
         await stopServer(.restarting)
         sharing = .off
+    }
+
+    // MARK: - Session environment (4.17)
+
+    private func watchEnvironment() {
+        guard environmentTask == nil else { return }
+        let events = dependencies.environment.events
+        environmentTask = Task { [weak self] in
+            for await event in events {
+                guard let self else { return }
+                await self.environmentChanged(event)
+            }
+        }
+    }
+
+    public func environmentChanged(_ event: EnvironmentEvent) async {
+        switch event {
+        case .willSleep:
+            guard case .on = sharing else { return }
+            await stopServer(.sleeping)
+            sharing = .asleep
+        case .didWake:
+            guard sharing == .asleep else { return }
+            sharing = .off
+            await start()
+        case .userSwitchedOut:
+            guard case .on = sharing else { return }
+            await stopServer(.userSwitched)
+            sharing = .otherUser
+        case .userSwitchedIn:
+            guard sharing == .otherUser else { return }
+            sharing = .off
+            await start()
+        case .screenLocked, .screenUnlocked:
+            break   // the router asks for the lock state on each request
+        }
     }
 
     private var isFailed: Bool { if case .failed = sharing { true } else { false } }
@@ -293,6 +345,13 @@ public final class AgentController {
         guard let registry else { devices = []; return }
         let connected = await server?.connectedDeviceIDs() ?? []
         devices = await registry.all().filter { !$0.revoked }.map { DeviceRow(record: $0, connected: connected.contains($0.id)) }
+        if connected.isEmpty, let token = activity {
+            ProcessInfo.processInfo.endActivity(token)
+            activity = nil
+        } else if !connected.isEmpty, activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep,
+                                                             reason: "Serving connected devices")
+        }
     }
 
     /// "Remove…": disconnects the device at once and forgets it.

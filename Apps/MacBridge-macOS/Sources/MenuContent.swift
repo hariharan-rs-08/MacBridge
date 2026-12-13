@@ -22,7 +22,7 @@ struct MenuContent: View {
             Button("Pause Sharing") { Task { await controller.pause() } }
         case .paused, .failed, .off:
             Button("Resume Sharing") { Task { await controller.start() } }
-        case .starting:
+        case .starting, .asleep, .otherUser:
             EmptyView()
         }
         Divider()
@@ -42,6 +42,8 @@ struct MenuContent: View {
         case .starting: "Starting…"
         case .paused: "○ Sharing paused"
         case .off: "○ Sharing off"
+        case .asleep: "○ Paused while the Mac sleeps"
+        case .otherUser: "○ Paused while another user is using this Mac"
         case let .failed(reason): "⚠︎ \(reason)"
         }
     }

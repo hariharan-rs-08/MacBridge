@@ -46,5 +46,8 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 | 1.19 | Turn Wi-Fi off and on on the iPhone | "Reconnecting…", then "Connected · Wi-Fi" without restarting the app |
 | 1.20 | Settings > Forget This Mac | Back to I1; the Mac's device list no longer shows the iPhone |
 | 1.21 | iPad, both orientations | Same screens, readable width, no clipped text |
+| 1.22 | Lock the Mac (Ctrl-Cmd-Q) while the iPhone is connected | Reading activity keeps working; actions marked "not while locked" say "Unlock your Mac" (from Phase 3) |
+| 1.23 | Mac: Apple menu > Sleep, then wake it | iPhone shows "asleep", then reconnects by itself within a few seconds of waking |
+| 1.24 | Switch to another macOS account and back | iPhone shows "being used by another account"; reconnects after switching back. The menu says "Paused while another user is using this Mac" |
 
 Screens can be previewed without a Mac: launch the app with `-demo welcome|awaiting|problem|connected|reconnecting|asleep|unreachable|update|identity|removed`.

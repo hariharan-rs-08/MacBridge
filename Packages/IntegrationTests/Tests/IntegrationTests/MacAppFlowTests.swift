@@ -48,10 +48,12 @@ struct MacAppFlowTests {
         await session.start()
         #expect(await eventually { await session.state.isConnected })
         #expect(await eventually { await MainActor.run { mac.devices.first?.connected == true } })
+        #expect(mac.holdsActivity, "App Nap is held off while a device is connected (4.17)")
 
         await mac.remove(paired.deviceID)
         #expect(await eventually { await session.state == .unpaired })
         #expect(mac.devices.isEmpty)
+        #expect(await eventually { await MainActor.run { !mac.holdsActivity } })
         await mac.shutDown()
     }
 
@@ -75,6 +77,33 @@ struct MacAppFlowTests {
         #expect(await eventually { await session.state.isConnected })
         await mac.pause()
         #expect(await eventually { await session.state == .macUnavailable(.paused) })
+        await mac.resume()
+        guard case let .on(newPort) = mac.sharing else { Issue.record("not resumed"); return }
+        #expect(newPort == port || newPort > 0)
+        await session.disconnect()
+        await mac.shutDown()
+    }
+
+    @Test func sleepSaysGoodbyeAndWakeServesAgain() async throws {
+        let mac = controller()
+        await mac.start()
+        let window = try #require(await mac.beginPairing())
+        var payload = try PairingPayload.parse(window.link)
+        payload.hosts = ["127.0.0.1"]
+        let pairing = Task.detached {
+            try await PairingClient.pair(payload: payload, identity: TestIdentities.load(.device).identity, device: Companion.device) { _ in }
+        }
+        #expect(await eventually { await MainActor.run { !mac.pendingApprovals.isEmpty } })
+        await mac.approve(mac.pendingApprovals[0].id)
+        let paired = try await pairing.value
+        let session = Companion.session(paired)
+        await session.start()
+        #expect(await eventually { await session.state.isConnected })
+        await mac.environmentChanged(.willSleep)
+        #expect(await eventually { await session.state == .macUnavailable(.sleeping) })
+        #expect(mac.sharing == .asleep)
+        await mac.environmentChanged(.didWake)
+        if case .on = mac.sharing {} else { Issue.record("not serving after wake") }
         await session.disconnect()
         await mac.shutDown()
     }

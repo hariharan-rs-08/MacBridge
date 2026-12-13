@@ -508,6 +508,15 @@ Companion builds change rarely and may stay installed for a long time
 | Restart, before login | The agent is a login item, so nothing runs until a user logs in. Remote wake is out of scope; a Bonjour Sleep Proxy may wake some Macs, but the product doesn't rely on it | `Failed` after 2 minutes; slow probe |
 | Sharing paused from the menu | `goodbye(paused)`, listeners closed | `MacUnavailable`: "Sharing paused" |
 
+As built: `MacSessionEnvironment` (AgentHost) reads these signals;
+`AgentController` stops sharing with `goodbye(sleeping)` or
+`goodbye(userSwitched)` and starts again on wake or when the user comes
+back, doesn't start at all while another account is at the screen, and
+holds the App Nap activity while any device is connected. The lock state
+comes from the distributed notifications once one has arrived, otherwise
+from the `CGSSessionScreenIsLocked` key, otherwise "locked". The S4
+device runs are in the [test guide](13-Test-Guide.md) (1.22–1.24).
+
 `allowedWhileLocked` defaults: on for `system.metrics.read`,
 `processes.read`, `developer.status.read` and `media.control`; off for
 `applications.launch`, `shortcuts.execute`, `processes.signal` and
