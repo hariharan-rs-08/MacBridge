@@ -91,6 +91,16 @@ public actor CompanionSession {
         return result
     }
 
+    /// "Forget this Mac" (UX I8/M5): tells the Mac to remove this device when
+    /// connected, then disconnects. The app deletes the credentials.
+    public func forget() async {
+        if case .connected = machine.state, let rpc {
+            _ = try? await rpc.request(.deviceForget, Empty(), timeout: settings.requestTimeout)
+        }
+        handle(.userDisconnected)
+        closeConnection(goodbye: nil)
+    }
+
     // MARK: - The machine
 
     private func handle(_ event: ConnectionEvent) {

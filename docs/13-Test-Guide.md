@@ -27,3 +27,6 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 |---|---|---|
 | 1.1 | Pair the iPhone, quit and reopen the Mac app | The iPhone stays paired and reconnects without pairing again |
 | 1.2 | Edit `~/Library/Application Support/MacBridge/devices.json` by hand, restart the Mac app | The Mac app says the device list can't be trusted and offers to pair again; the edited file is in `Quarantine/` |
+| 1.3 | Pair the iPhone, force-quit the companion, reopen it | It reconnects to the same Mac without pairing again |
+| 1.4 | On the iPhone, Settings > Diagnostics shows the key storage | "Secure Enclave" on any iPhone with one; "Software" means the self-test failed: please report it with the diagnostics export |
+| 1.5 | "Forget this Mac" on the iPhone while connected | The device disappears from the Mac's device list |

@@ -133,7 +133,7 @@ after 10 minutes, and a device can have at most 3 pending.
 
 Companion:
 
-- Device private key, device certificate and agent pins in the Keychain, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`.
+- Device private key, device certificate and agent pins in the Keychain, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`. Each paired Mac is one generic-password item (`KeychainPairedMacStore`). The device key is a Secure Enclave key when a loopback mutual-TLS self-test shows TLS client authentication can sign with it, otherwise a software key (`DeviceIdentityProvider`, `TLSSelfTest`).
 - Dashboard configuration in the app container.
 - No secrets in `UserDefaults`, logs, crash reports or exported dashboard files.
 - On `conn.identity_changed` the companion shows a full-screen warning and offers only pairing again. It never replaces a pin automatically.

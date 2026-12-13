@@ -224,3 +224,18 @@ final class Box<T: Sendable>: @unchecked Sendable {
     func set(_ value: T) { lock.withLock { self.value = value } }
     func get() -> T? { lock.withLock { value } }
 }
+
+@Suite("Forget this Mac end to end", .serialized)
+struct ForgetEndToEndTests {
+    @Test func forgetRemovesTheDeviceOnTheMac() async throws {
+        let agent = try await TestAgent.start()
+        let mac = try await Companion.pair(with: agent)
+        let session = Companion.session(mac)
+        await session.start()
+        #expect(await eventually { await session.state.isConnected })
+        await session.forget()
+        #expect(await session.state == .idle)
+        #expect(await eventually { await agent.registry.device(id: mac.deviceID) == nil })
+        await agent.server.stop()
+    }
+}
