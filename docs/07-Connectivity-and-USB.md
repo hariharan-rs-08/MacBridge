@@ -104,7 +104,8 @@ public protocol BridgeTransport: Sendable {
 public protocol FramedConnection: Sendable {
     func send(_ frame: Data) async throws
     var frames: AsyncThrowingStream<Data, Error> { get }
-    func close(reason: CloseReason) async
+    func raiseLimit() async throws      // after session.hello: inbound frames up to 1 MiB
+    func close()                        // the reason travels earlier, in a goodbye message
 }
 ```
 
