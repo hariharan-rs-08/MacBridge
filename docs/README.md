@@ -18,6 +18,7 @@ decisions. These documents are the detailed baseline.
 | 11 | [Reference: PhoneBox](11-Reference-PhoneBox.md)       | What we adopt, adapt and avoid from a comparable project        |
 | 12 | [Phase 0 review](12-Phase-0-Review.md)                | Exit criteria, spike results, design changes, carried items     |
 | 13 | [Test guide](13-Test-Guide.md)                        | What to check on real devices at the end, and how to report bugs |
+| 14 | [Phase 1 review](14-Phase-1-Review.md)                | Exit criteria, what was built, findings, carried items          |
 | –  | [UX flows (Phase 0 draft)](ux/phase-0-flows.md)       | Screens and wording for pairing, status and permissions         |
 
 ## Architecture decision records

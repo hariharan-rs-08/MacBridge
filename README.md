@@ -90,5 +90,9 @@ product decision before implementation.
 **Phase 0 is complete** (13 Dec 2026), with four items carried into
 Phase 1: see the [Phase 0 review](docs/12-Phase-0-Review.md). The UX
 flows are drafted for review in [docs/ux/phase-0-flows.md](docs/ux/phase-0-flows.md).
-Shared packages built so far: `BridgeProtocol`, `BridgeTransport`
-(framing), `BridgeCore` and `BridgeSecurity`.
+**Phase 1 is complete** (13 Dec 2026) in code and automated tests: the
+Mac menu-bar app and the iPhone/iPad app pair, connect over mutual TLS on
+trusted networks, and show live CPU, memory, network, disk and battery
+widgets defined by the Mac. See the [Phase 1 review](docs/14-Phase-1-Review.md).
+Real-device checks are collected in the [test guide](docs/13-Test-Guide.md)
+for the end-of-project test pass.

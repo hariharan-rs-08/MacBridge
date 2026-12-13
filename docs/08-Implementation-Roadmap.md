@@ -36,16 +36,8 @@ Exit criteria:
 
 ## Phase 1: foundation and secure vertical slice
 
-**Progress (13 Dec 2026), step 1, session code:** done and tested end to end.
-`BridgeTLS` (mutual TLS 1.3, SPKI pinning), `AgentServer` (pairing
-coordinator, device registry, sessions with the pre-auth rules, hello,
-heartbeats, goodbye, revoke, session limit) and the new `CompanionSession`
-package (pairing client, session driver around `ConnectionMachine`).
-`IntegrationTests` runs 13 scenarios over real TLS on loopback. Still to do
-in Phase 1: the persistent signed device store (4.15), per-source pairing
-rate limits (6.11), the apps' screens (after the UX review), the first
-widget (after the primitive freeze), trusted networks and the session
-environment.
+**Status (13 Dec 2026): complete** in code and automated tests; device
+checks are in the test guide. See the [Phase 1 review](14-Phase-1-Review.md).
 
 Build:
 
@@ -77,6 +69,10 @@ Exit criteria:
 - A companion build one protocol version behind still connects (fixture test).
 
 ## Phase 2: system monitoring
+
+**Started early:** the S6 readers for every group, the shared samplers
+(`MetricsHub`) and the five monitoring widgets came with Phase 1's first
+live metric.
 
 Build:
 
