@@ -103,7 +103,11 @@ public final class AgentController {
         }
     }
 
-    public private(set) var sharing: Sharing = .off
+    public private(set) var sharing: Sharing = .off {
+        didSet {
+            if sharing != oldValue { log.info("sharing: \(String(describing: self.sharing), privacy: .public)") }
+        }
+    }
     public private(set) var devices: [DeviceRow] = []
     public private(set) var pairing: PairingWindow?
     public private(set) var pendingApprovals: [PendingApproval] = []

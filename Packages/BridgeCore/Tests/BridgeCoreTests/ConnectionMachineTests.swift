@@ -206,3 +206,29 @@ struct BackoffPolicyTests {
         }
     }
 }
+
+@Suite("Redactor (diagnostics)")
+struct RedactorTests {
+    @Test func pairingLinksGo() {
+        #expect(Redactor.redact("scan macbridge://pair?v=1&c=ABCDEF&h=192.168.1.5 now") == "scan [pairing link] now")
+    }
+
+    @Test func addressesKeepTheirLastPart() {
+        #expect(Redactor.redact("from 192.168.1.42:47800") == "from x.x.x.42:47800")
+        #expect(Redactor.redact("fe80::10e0:74fc:5103:1fd2%en0 up") == "x::1fd2%en0 up")
+        #expect(Redactor.redact("router 02:00:00:00:00:01") == "router x::01")
+        #expect(Redactor.redact("at 10:00:01.123") == "at 10:00:01.123", "times stay")
+    }
+
+    @Test func pinsAndFingerprintsAreShortened() {
+        let pin = "lckcGyJhK-V0pDWHfGRqaQijwrx2Cpc8w7TatTZXIEM"
+        #expect(Redactor.redact("pin \(pin).") == "pin lckcGy….")
+        let hex = "a52e1db894f0b6a91c095978bb65d4a13d25897f1ab8d563be9d2960d20b6f59"
+        #expect(Redactor.redact(hex) == "a52e1db8…")
+    }
+
+    @Test func ordinaryTextStays() {
+        let text = "Connected · Wi-Fi, 3 devices, version 0.1.0, port 47800"
+        #expect(Redactor.redact(text) == text)
+    }
+}

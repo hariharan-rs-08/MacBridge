@@ -271,3 +271,21 @@ struct TrustedNetworkTests {
         if let network { #expect(!network.interfaceName.isEmpty && !network.subnet.isEmpty) }
     }
 }
+
+@Suite("Diagnostics", .serialized)
+@MainActor
+struct DiagnosticsTests {
+    @Test func reportHasStateAndNoSecrets() async throws {
+        let controller = AgentController(dependencies: testDependencies())
+        await controller.start()
+        await controller.trustCurrentNetwork()
+        let window = try #require(await controller.beginPairing())
+        let report = await AgentDiagnostics.report(controller, appVersion: "0.1.0")
+        #expect(report.contains("MacBridge for Mac 0.1.0"))
+        #expect(report.contains("Sharing: on"))
+        #expect(!report.contains(window.link), "no pairing link")
+        #expect(!report.contains(controller.agentPin!.rawValue), "pin shortened")
+        #expect(report.contains("Log (last hour):"))
+        await controller.shutDown()
+    }
+}

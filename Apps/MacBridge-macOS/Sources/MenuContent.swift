@@ -1,6 +1,7 @@
 import AgentHost
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// UX M2: the menu-bar menu.
 struct MenuContent: View {
@@ -32,12 +33,25 @@ struct MenuContent: View {
         Divider()
         Button("Settings…") { windows.showSettings() }
             .keyboardShortcut(",")
+        Button("Export Diagnostics…") { Task { await exportDiagnostics() } }
         Button("About MacBridge") {
             NSApp.activate()
             NSApp.orderFrontStandardAboutPanel(nil)
         }
         Button("Quit MacBridge") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
+    }
+
+    /// Saves the redacted diagnostics file where the user chooses (test guide: bug reports).
+    @MainActor
+    private func exportDiagnostics() async {
+        let report = await AgentDiagnostics.report(controller, appVersion: AppDelegate.version)
+        NSApp.activate()
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "MacBridge-Mac-diagnostics.txt"
+        panel.allowedContentTypes = [.plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        try? report.write(to: url, atomically: true, encoding: .utf8)
     }
 
     private var isOn: Bool { if case .on = controller.sharing { true } else { false } }

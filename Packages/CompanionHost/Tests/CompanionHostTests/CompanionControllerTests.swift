@@ -73,3 +73,15 @@ struct CompanionControllerTests {
     #expect(UpdateAdvice.advise(companion: 3...4, agentMin: 1, agentMax: 2) == .updateMac)
     #expect(UpdateAdvice.advise(companion: 1...2, agentMin: nil, agentMax: nil) == .unknown)
 }
+
+@MainActor
+@Test func companionDiagnostics() async {
+    let controller = CompanionController(dependencies: companionDependencies())
+    await controller.launch()
+    controller.showForDemo(.mac(.connected(.wifi)))
+    controller.widgets.loadDemo()
+    let report = await CompanionDiagnostics.report(controller, systemVersion: "iOS 18.0", model: "iPhone18,2")
+    #expect(report.contains("MacBridge for iPhone and iPad 0.1.0"))
+    #expect(report.contains("cpu.overview: ready"))
+    #expect(!report.contains(controller.mac!.agentPin.rawValue))
+}

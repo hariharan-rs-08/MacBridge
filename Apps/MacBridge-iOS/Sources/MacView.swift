@@ -190,6 +190,7 @@ struct SettingsView: View {
     let controller: CompanionController
     @Environment(\.dismiss) private var dismiss
     @State private var confirmForget = false
+    @State private var diagnostics: URL?
 
     var body: some View {
         NavigationStack {
@@ -205,6 +206,15 @@ struct SettingsView: View {
                     LabeledContent("App version", value: AppEnvironment.version)
                     LabeledContent("Key storage", value: controller.keyStorage == .secureEnclave ? "Secure Enclave" : "Software")
                 }
+                Section {
+                    if let diagnostics {
+                        ShareLink("Share Diagnostics", item: diagnostics)
+                    } else {
+                        Button("Prepare Diagnostics") { Task { diagnostics = await prepareDiagnostics() } }
+                    }
+                } footer: {
+                    Text("For bug reports. Contains no keys, codes or full network addresses.")
+                }
             }
             .navigationTitle("Settings")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -216,6 +226,18 @@ struct SettingsView: View {
             } message: {
                 Text("This device is removed from the Mac too. You can pair again later.")
             }
+        }
+    }
+
+    private func prepareDiagnostics() async -> URL? {
+        let report = await CompanionDiagnostics.report(controller, systemVersion: "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)",
+                                                       model: AppEnvironment.modelIdentifier())
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("MacBridge-iPhone-diagnostics.txt")
+        do {
+            try report.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            return nil
         }
     }
 }

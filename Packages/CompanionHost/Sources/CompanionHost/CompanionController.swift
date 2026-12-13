@@ -262,6 +262,7 @@ public final class CompanionController {
 
     private func sessionChanged(_ state: ConnectionState) async {
         history.append("\(Date().formatted(.iso8601)) \(state)")
+        log.info("connection: \(String(describing: state), privacy: .public)")
         if history.count > 200 { history.removeFirst(history.count - 200) }
         if case .connected = state, let session {
             welcome = await session.welcome

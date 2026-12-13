@@ -7,9 +7,10 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 ## How to report a bug
 
 1. Note what you did, what you expected and what happened.
-2. Export diagnostics from both apps (Mac: menu > Diagnostics; iPhone:
-   Settings > Diagnostics), once diagnostics export exists (Phase 1).
-   Exports contain no keys, codes or full addresses.
+2. Export diagnostics from both apps: Mac menu > Export Diagnostics…;
+   iPhone Settings (gear) > Prepare Diagnostics > Share Diagnostics.
+   Exports contain no keys, pairing links, device names or full
+   addresses (IPs keep only their last part).
 3. Open an issue in the repository with both files attached.
 
 ## What the automated tests already cover
