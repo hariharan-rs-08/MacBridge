@@ -1,7 +1,7 @@
 # S5: Renderer level 1 (agent-defined widgets)
 
 - **Question:** Can the companion draw widgets from data-only definitions sent by the agent, with native look, accessibility and safe handling of bad or newer definitions? Which primitives belong in renderer level 1, which is costly to change once frozen? (ADR-020, docs 4.14, R-26)
-- **Status:** Model and renderer **built and checked in the simulator** (iPhone 18 Pro, iPad Pro 12.9", iOS 26 SDK, 2026-12-13). On-device run, VoiceOver and Dynamic Type checks, and the primitive review **pending**.
+- **Status:** Built and checked in the iPhone and iPad simulators, and **on a real iPhone** (2026-12-13): widgets render, controls send the expected actions. VoiceOver, largest Dynamic Type, the iPad run and the primitive review **pending**.
 
 ## What was built
 
@@ -31,7 +31,9 @@ Wire shape (as built): each node is a JSON object tagged by `type`, with its fie
 | Malformed widget (gauge without `bind`) | rejected with `missing "bind" at .widgets[7].root`; other widgets unaffected |
 | Operation the Mac doesn't offer (switch off "Mac offers Mute") | control disabled, warning listed |
 | Actions | logged with `$value` resolved, e.g. `audio.setVolume {value: 42}` |
-| VoiceOver, largest Dynamic Type, real devices | **pending** |
+| Real iPhone: media button and Mute switch send `media.key {key: "playPause"}` and `audio.setMute {muted: true/false}`; latest action shown in the bottom banner | **pass** |
+| UI test (Mute flips and is logged; withdrawing `audio.setMute` disables it) on iPhone and iPad simulators | **pass** |
+| VoiceOver, largest Dynamic Type, real iPad | **pending** |
 
 ## Findings for Phase 1
 
@@ -40,6 +42,8 @@ Wire shape (as built): each node is a JSON object tagged by `type`, with its fie
 3. **Unknown enum values fall back** (`format`, `kind`, `style`, `axis`, `level`) so a newer agent's additions don't reject a widget.
 4. **Formatting details on the companion:** the system byte formatter writes "Zero kB" unless `spellsOutZero: false`; SwiftUI `Slider(step:)` draws a tick per step (100 ticks for a 0–100 volume), so rounding is done in code; grids of cards need top alignment.
 5. **Capability check is a warning, not an error:** the widget still renders and the control is disabled, which matches ADR-020.
+6. **Fast repeated taps send every change.** On the iPhone, two Mute changes landed in the same second (off, then on). For the real session, toggles and sliders should send only the latest value when changes come faster than the agent answers, and show the agent's confirmed state (the `idem` key and `state.subscribe` already allow this).
+7. **Test-app clarity on a phone:** a control whose effect is off-screen looks broken. The spike now pins the latest action to the bottom of the screen; the product's widgets show their own result (pending/confirmed) next to the control.
 
 ## Primitive review (to freeze level 1)
 
