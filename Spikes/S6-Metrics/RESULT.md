@@ -1,7 +1,7 @@
 # S6: Metric sources and their accuracy
 
 - **Question:** Which macOS sources give correct CPU, memory, network, disk and power figures, defined the way Activity Monitor defines them, and what does sampling cost? (FR-05, docs 4.8–4.9, R-02, R-19)
-- **Status:** **Passed** on Apple silicon (2026-12-13). Intel Mac not tested (none available). Your side-by-side check against Activity Monitor is **pending**.
+- **Status:** **Passed** on Apple silicon (2026-12-13), including a side-by-side check against Activity Monitor (about 98% agreement). Intel Mac not tested (none available).
 
 ## Tool
 
@@ -43,6 +43,7 @@ Reference tools are used only to check; the agent never runs them.
 | Disk available vs `df` | **pass** |
 | Battery vs `pmset` | **pass**: 95% / 95% |
 | Sampling cost, Balanced profile, 60 s | **pass**: **0.145% of one core**, 9.4 MB resident (target < 0.5%, doc 1.8) |
+| `metricsprobe watch` next to Activity Monitor (CPU System/User/Idle; Memory Used, App, Wired, Compressed, Pressure), checked by the user | **pass**: about 98% agreement. The remaining gap is expected: the two tools sample at different moments and over different intervals (Activity Monitor refreshes every few seconds), and round differently |
 
 Cost of one read (CPU time): CPU 0.20 ms, memory 0.07 ms, network 0.38 ms, disk I/O 0.79 ms, battery 0.18 ms, **disk capacity 17–28 ms**.
 
@@ -62,4 +63,4 @@ Cost of one read (CPU time): CPU 0.20 ms, memory 0.07 ms, network 0.38 ms, disk 
 
 ## Decision
 
-Sources and definitions above are adopted for `AgentMonitoring` (Phase 2), with the interface MIB for network counters. Pending: your Activity Monitor comparison, and an Intel Mac if one becomes available.
+Sources and definitions above are adopted for `AgentMonitoring` (Phase 2), with the interface MIB for network counters. For Phase 2's exit criteria, accuracy is tested automatically against `vm_stat`/`netstat`/`df`/`pmset` and a known CPU load; the widget shows values as the agent reports them, with their capture time. Pending: an Intel Mac if one becomes available.
