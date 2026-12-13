@@ -70,9 +70,24 @@ Exit criteria:
 
 ## Phase 2: system monitoring
 
-**Started early:** the S6 readers for every group, the shared samplers
-(`MetricsHub`) and the five monitoring widgets came with Phase 1's first
-live metric.
+**Status (13 Dec 2026): complete** in code and automated tests:
+
+- Adapters (`AgentMonitoring`, from S6): CPU total/user/system and per
+  core; memory (used, app, wired, compressed, swap, pressure); disk
+  capacity (slow schedule) and I/O; network totals and per interface
+  (64-bit interface MIB); battery and charging (unsupported on desktops);
+  thermal state.
+- `MetricsHub`: one sampler per group at the fastest requested profile,
+  stopped when unused; newest-only merged snapshots per subscriber;
+  signposts per sample.
+- Sessions close a client whose pending sends pass 256 (control lane).
+- Widgets: CPU, memory, network, disk, battery; freshness by the agent
+  clock.
+- Tests: hub timing on `ManualClock`, real readers, the Balanced-profile
+  CPU cost (under 2% of one core; S6 measured 0.145%), subscriptions
+  resuming within 5 s after a Mac restart, cancel stops the sampler,
+  missing grant refused. Device comparison with Activity Monitor: test
+  guide 2.1.
 
 Build:
 

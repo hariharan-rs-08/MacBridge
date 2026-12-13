@@ -105,3 +105,34 @@ struct MonitoringWidgetTests {
         #expect(MonitoringWidgets.group(of: "bogus") == nil)
     }
 }
+
+@Suite("Overhead (docs 1.8)", .serialized)
+struct OverheadTests {
+    /// Reads every group as the Balanced profile would over 30 s (CPU,
+    /// memory and network every 2 s; disk, power and thermal every 30 s) and
+    /// checks the CPU used stays under the 2% target with room to spare.
+    @Test func balancedSamplingCostsUnderTwoPercent() {
+        let reader = SystemMetricReader()
+        for group in MetricGroup.known { _ = reader.read(group) }      // warm up the delta state
+        let start = ProcessCost.cpuSeconds
+        for second in stride(from: 0, to: 30, by: 2) {
+            for group in [MetricGroup.cpu, .memory, .network] { _ = reader.read(group) }
+            if second == 0 { for group in [MetricGroup.disk, .power, .thermal] { _ = reader.read(group) } }
+        }
+        let percent = (ProcessCost.cpuSeconds - start) / 30 * 100
+        #expect(percent < 2, "Balanced sampling would use \(percent)% of one core")
+    }
+
+    @Test func perCoreAndPerInterfaceValues() async throws {
+        let reader = SystemMetricReader()
+        _ = reader.read(.cpu)
+        _ = reader.read(.network)
+        try await Task.sleep(for: .milliseconds(200))
+        let cpu = reader.read(.cpu)
+        let cores = cpu.filter { $0.id.hasPrefix("cpu.core.") }
+        guard case let .count(count)? = cpu.first(where: { $0.id == "cpu.cores" })?.value else { Issue.record("no core count"); return }
+        #expect(cores.count == count)
+        let network = reader.read(.network)
+        #expect(network.contains { $0.id == "net.rx" })
+    }
+}

@@ -12,6 +12,7 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
     private let lock = NSLock()
     private var lastTicks: [CPUTicks]?
     private var lastNetwork: (at: TimeInterval, rx: UInt64, tx: UInt64)?
+    private var lastInterfaces: [String: InterfaceCounters] = [:]
     private var lastDisk: (at: TimeInterval, read: UInt64, written: UInt64)?
 
     public init() {}
@@ -44,7 +45,9 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
             MetricValue(id: "cpu.user", value: .percent(usage.user), source: "host_processor_info"),
             MetricValue(id: "cpu.system", value: .percent(usage.system), source: "host_processor_info"),
             MetricValue(id: "cpu.cores", value: .count(ticks.count), source: "host_processor_info"),
-        ]
+        ] + usage.perCore.enumerated().map { index, busy in
+            MetricValue(id: "cpu.core.\(index)", value: .percent(busy), source: "host_processor_info")
+        }
     }
 
     private func memory() -> [MetricValue] {
@@ -71,13 +74,21 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
         let now = ProcessInfo.processInfo.systemUptime
         defer { lastNetwork = (now, rx, tx) }
         guard let last = lastNetwork, now > last.at else {
+            lastInterfaces = counters
             return ["net.rx", "net.tx"].map { MetricValue(id: $0, value: nil, availability: .unsupported, source: "IFMIB_IFDATA") }
         }
         let seconds = now - last.at
-        return [
+        defer { lastInterfaces = counters }
+        var values = [
             MetricValue(id: "net.rx", value: .bytesPerSecond(Double(rx &- last.rx) / seconds), source: "IFMIB_IFDATA"),
             MetricValue(id: "net.tx", value: .bytesPerSecond(Double(tx &- last.tx) / seconds), source: "IFMIB_IFDATA"),
         ]
+        for (name, now) in counters.sorted(by: { $0.key < $1.key }) {
+            guard let before = lastInterfaces[name] else { continue }
+            values.append(MetricValue(id: "net.\(name).rx", value: .bytesPerSecond(Double(now.rx &- before.rx) / seconds), source: "IFMIB_IFDATA"))
+            values.append(MetricValue(id: "net.\(name).tx", value: .bytesPerSecond(Double(now.tx &- before.tx) / seconds), source: "IFMIB_IFDATA"))
+        }
+        return values
     }
 
     private func disk() -> [MetricValue] {

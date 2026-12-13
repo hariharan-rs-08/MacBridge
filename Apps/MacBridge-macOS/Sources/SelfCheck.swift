@@ -1,4 +1,5 @@
 import AgentHost
+import AgentMonitoring
 import AppKit
 import Foundation
 
@@ -24,6 +25,7 @@ enum SelfCheck {
             "network": controller.currentNetwork.map { "\($0.interfaceName) \($0.interfaceType), router \($0.certain ? "read" : "unreadable")" } ?? "none",
             "networkTrusted": "\(controller.currentTrustedNetwork != nil)",
         ]
+        report["footprintMB"] = "\(ProcessCost.footprint >> 20)"
         // Read-only: no pairing window (pairing would trust the network).
         report["pairingHosts"] = "\(dependencies.addresses().count)"
         await controller.shutDown()

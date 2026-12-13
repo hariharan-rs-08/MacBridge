@@ -2,6 +2,7 @@ import AgentRuntime
 import BridgeCore
 import BridgeProtocol
 import Foundation
+import os
 
 /// The shared samplers and the metric operations (docs 4.8, 4.9).
 ///
@@ -19,6 +20,8 @@ public actor MetricsHub: StreamingOperationHandler {
     }
 
     private let reader: any MetricReader
+    /// Instruments: each group's sample shows as an interval (roadmap Phase 2).
+    private static let signposter = OSSignposter(subsystem: "com.macbridge.agent", category: "metrics")
     private let clock: any BridgeClock
     private var subscribers: [UUID: Subscriber] = [:]
     private var samplers: [MetricGroup: (interval: TimeInterval, task: Task<Void, Never>)] = [:]
@@ -105,7 +108,9 @@ public actor MetricsHub: StreamingOperationHandler {
     }
 
     private func sample(_ group: MetricGroup) {
+        let state = Self.signposter.beginInterval("sample", "\(group.rawValue, privacy: .public)")
         let values = reader.read(group)
+        Self.signposter.endInterval("sample", state)
         lastValues[group] = values
         for (id, var subscriber) in subscribers where subscriber.groups.contains(group) {
             for value in values { subscriber.latest[value.id] = value }

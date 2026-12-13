@@ -26,6 +26,10 @@ actor AgentSession {
     private var streams: [UUID: Task<Void, Never>] = [:]
     /// Most subscriptions a session may hold at once.
     private static let maxStreams = 16
+    /// Sends waiting for the network. A client that stops reading makes this
+    /// grow; past the limit the session is closed as too slow (docs 4.8).
+    private var pendingSends = 0
+    static let maxPendingSends = 256
 
     private static let preAuthOperations: Set<OperationID> = [.pairClaim, .pairResult, .sessionHello]
 
@@ -326,6 +330,15 @@ actor AgentSession {
 
     private func send<B: BridgeBody>(_ envelope: Envelope<B>) async throws {
         guard !closed || envelope.kind == .goodbye else { return }
+        guard pendingSends < Self.maxPendingSends else {
+            closed = true
+            for timer in timers { timer.cancel() }
+            for stream in streams.values { stream.cancel() }
+            framed.close()
+            return
+        }
+        pendingSends += 1
+        defer { pendingSends -= 1 }
         try await framed.send(BridgeJSON.encode(envelope))
     }
 }

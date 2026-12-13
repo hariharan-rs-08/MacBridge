@@ -60,4 +60,14 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 | 1.32 | iPad landscape | Two columns of cards |
 | 1.33 | (Later releases) Keep an old iPhone build installed, update only the Mac app | The old iPhone app still connects and shows the dashboard |
 
+
+## Phase 2 checks
+
+| # | Check | Expected |
+|---|---|---|
+| 2.1 | Dashboard next to Activity Monitor for a minute (CPU, Memory, Network, Disk) | Within a few percent; memory "used" matches Activity Monitor's Memory Used |
+| 2.2 | Download a large file on the Mac | Network "Down" rises within 2–4 s |
+| 2.3 | Self-check (1.14) | `footprintMB` under 50 with no device connected |
+| 2.4 | Activity Monitor > MacBridge with one iPhone connected for 10 minutes | Average CPU under 2% |
+
 Screens can be previewed without a Mac: launch the app with `-demo welcome|awaiting|problem|connected|reconnecting|asleep|unreachable|update|identity|removed`.
