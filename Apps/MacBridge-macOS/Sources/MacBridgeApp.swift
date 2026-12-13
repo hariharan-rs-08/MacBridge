@@ -79,7 +79,7 @@ extension AgentController {
     var menuSymbol: String {
         switch sharing {
         case .on: "laptopcomputer.and.iphone"
-        case .paused, .off, .starting, .asleep, .otherUser: "laptopcomputer"
+        case .paused, .off, .starting, .asleep, .otherUser, .untrustedNetwork, .offline: "laptopcomputer"
         case .failed: "exclamationmark.triangle"
         }
     }

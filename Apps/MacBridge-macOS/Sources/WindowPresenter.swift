@@ -40,6 +40,10 @@ final class WindowPresenter {
         }
     }
 
+    func showSettings() {
+        show("settings", title: "MacBridge Settings") { SettingsView(controller: self.controller) }
+    }
+
     func showDevices() {
         show("devices", title: "Devices") { DevicesView(controller: self.controller) }
     }

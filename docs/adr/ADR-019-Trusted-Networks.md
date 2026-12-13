@@ -53,6 +53,21 @@ Independent of trust, `pair.claim` is accepted only while a pairing code
 is on screen. Outside that window a pre-auth session may send only
 `session.hello`.
 
+### As built (Phase 1)
+
+- `AgentHost`: `RoutingTable` (from S3), `ObservedNetwork` and its salted
+  fingerprint, `NetworkTrust` in a **signed** `networks.json` (an edited
+  file is refused and nothing is trusted), `SystemNetworkProvider`
+  (`NWPathMonitor` for changes and the interface type).
+- `AgentController` serves only when the current network is trusted (or
+  "Share on every network" is on), with the listener bound to that
+  network's interface (`requiredInterface`); otherwise the menu shows
+  "Sharing paused on this network" with **Share on This Network**. Path
+  changes stop or restart the listener. Pairing trusts the current network.
+- One listener on the default-route interface. A loopback listener for USB
+  pipes comes with Phase 7.
+- Settings (M7): list, rename, remove, "Share on every network".
+
 ## Consequences
 
 - At home nothing changes for the user after the first pairing.

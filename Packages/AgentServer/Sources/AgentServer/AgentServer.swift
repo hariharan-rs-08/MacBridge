@@ -28,6 +28,9 @@ public struct AgentConfiguration: Sendable {
     public var limits = ConnectionLimits()
     /// Publish `_macbridge._tcp` on Bonjour (docs 5.1). Off in most tests.
     public var advertise = true
+    /// Listen (and advertise) only on this interface: the trusted network's
+    /// (ADR-019). nil: every interface ("Share on every network", tests).
+    public var requiredInterface: NWInterface?
 
     public init(agentID: UUID, agentName: String, agentVersion: String) {
         self.agentID = agentID
@@ -84,6 +87,7 @@ public final class AgentServer: @unchecked Sendable {
     public func start() async throws -> UInt16 {
         let parameters = BridgeTLS.serverParameters(identity: identity, queue: queue)
         parameters.allowLocalEndpointReuse = true
+        if let interface = configuration.requiredInterface { parameters.requiredInterface = interface }
         let listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: configuration.port) ?? .any)
         if configuration.advertise {
             let advert = ServiceAdvert(agentID: configuration.agentID, protocolMin: ProtocolVersion.supported.lowerBound,

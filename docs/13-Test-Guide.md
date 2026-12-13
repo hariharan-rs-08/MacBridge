@@ -49,5 +49,9 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 | 1.22 | Lock the Mac (Ctrl-Cmd-Q) while the iPhone is connected | Reading activity keeps working; actions marked "not while locked" say "Unlock your Mac" (from Phase 3) |
 | 1.23 | Mac: Apple menu > Sleep, then wake it | iPhone shows "asleep", then reconnects by itself within a few seconds of waking |
 | 1.24 | Switch to another macOS account and back | iPhone shows "being used by another account"; reconnects after switching back. The menu says "Paused while another user is using this Mac" |
+| 1.25 | First launch, choose "Not Now" in the welcome window | Menu: "Sharing paused on this network" with Share on This Network; nothing answers on port 47800 (`nc -vz <mac-ip> 47800` from another machine fails) |
+| 1.26 | Pair a device (trusts the network), then join another Wi-Fi (e.g. a phone hotspot) | Menu: paused on this network; back on the first Wi-Fi it shares again within a few seconds |
+| 1.27 | Settings… > Trusted networks: rename, remove the current one | The label changes in the menu; removing the current one pauses sharing |
+| 1.28 | Mesh Wi-Fi, Ethernet, IPv6-only network (S3 pending runs) | The same network keeps one entry; note any "less certain" entries in your report |
 
 Screens can be previewed without a Mac: launch the app with `-demo welcome|awaiting|problem|connected|reconnecting|asleep|unreachable|update|identity|removed`.

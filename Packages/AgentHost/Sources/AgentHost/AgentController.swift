@@ -5,6 +5,7 @@ import BridgeCore
 import BridgeProtocol
 import BridgeSecurity
 import Foundation
+import Network
 import Observation
 import os
 
@@ -22,6 +23,10 @@ public final class AgentController {
         case asleep
         /// Another macOS account is at the screen (4.17).
         case otherUser
+        /// The Mac is on a network that isn't trusted (ADR-019): nothing listens.
+        case untrustedNetwork
+        /// No network with a router (offline).
+        case offline
         case failed(String)
     }
 
@@ -54,11 +59,14 @@ public final class AgentController {
         public var advertise: Bool
         public var addresses: @Sendable () -> [String]
         public var hardwareUUID: @Sendable () -> String?
+        public var networks: any NetworkProvider
 
         public init(folder: URL, identityStore: any IdentityStore, identityLabel: String, storeKey: any StoreKeyProvider,
                     clock: any BridgeClock, environment: any SessionEnvironment, audit: any AuditSink,
                     agentName: String, agentVersion: String, port: UInt16, advertise: Bool,
-                    addresses: @escaping @Sendable () -> [String], hardwareUUID: @escaping @Sendable () -> String?) {
+                    addresses: @escaping @Sendable () -> [String], hardwareUUID: @escaping @Sendable () -> String?,
+                    networks: any NetworkProvider = FixedNetworkProvider(FixedNetworkProvider.home)) {
+            self.networks = networks
             self.folder = folder
             self.identityStore = identityStore
             self.identityLabel = identityLabel
@@ -89,7 +97,8 @@ public final class AgentController {
                 port: 47800,
                 advertise: true,
                 addresses: { LocalAddresses.current().map(\.address) },
-                hardwareUUID: { HardwareID.platformUUID() }
+                hardwareUUID: { HardwareID.platformUUID() },
+                networks: SystemNetworkProvider()
             )
         }
     }
@@ -108,6 +117,11 @@ public final class AgentController {
     public private(set) var agentPin: SPKIPin?
     public private(set) var keyStorage: KeyStorage?
     public var holdsActivity: Bool { activity != nil }
+    /// Trusted networks and the "Share on every network" switch (ADR-019, UX M7).
+    public private(set) var trust: NetworkTrust?
+    /// The network the Mac is on now, and its trusted entry if any.
+    public private(set) var currentNetwork: ObservedNetwork?
+    public var currentTrustedNetwork: TrustedNetwork? { currentNetwork.flatMap { trust?.trusted($0) } }
     public var agentName: String { dependencies.agentName }
 
     public let dependencies: Dependencies
@@ -120,6 +134,8 @@ public final class AgentController {
     /// Handlers the app registers; re-registered on every (re)start.
     private var handlers: [any OperationHandler] = []
     private var environmentTask: Task<Void, Never>?
+    private var networkTask: Task<Void, Never>?
+    private var trustStore: VersionedStore<NetworkTrust>?
     /// Held while a device is connected so App Nap doesn't slow the agent (4.17).
     private var activity: NSObjectProtocol?
     private let log = Logger(subsystem: "com.macbridge.agent", category: "controller")
@@ -136,8 +152,9 @@ public final class AgentController {
 
     /// Loads (or creates) identity and stores, then starts sharing.
     public func start() async {
-        guard sharing == .off || sharing == .paused || isFailed else { return }
+        guard sharing == .off || sharing == .paused || sharing == .untrustedNetwork || sharing == .offline || isFailed else { return }
         watchEnvironment()
+        watchNetworks()
         // Only the account at the screen serves devices (4.17).
         guard await dependencies.environment.isActiveConsoleUser else {
             sharing = .otherUser
@@ -146,7 +163,19 @@ public final class AgentController {
         sharing = .starting
         do {
             try prepareIdentity()
-            try await startServer()
+            loadTrust()
+            // ADR-019: listen only on a trusted network, bound to its interface.
+            currentNetwork = await dependencies.networks.current()
+            guard let network = currentNetwork else {
+                sharing = .offline
+                return
+            }
+            guard trust?.isTrusted(network) == true else {
+                sharing = .untrustedNetwork
+                return
+            }
+            let interface = trust?.shareOnEveryNetwork == true ? nil : await dependencies.networks.interface(named: network.interfaceName)
+            try await startServer(on: interface)
         } catch {
             sharing = .failed(Self.describe(error))
             log.error("start failed: \(Self.describe(error), privacy: .public)")
@@ -169,8 +198,86 @@ public final class AgentController {
     public func shutDown() async {
         environmentTask?.cancel()
         environmentTask = nil
+        networkTask?.cancel()
+        networkTask = nil
         await stopServer(.restarting)
         sharing = .off
+    }
+
+    // MARK: - Trusted networks (ADR-019, UX M2/M7)
+
+    private func loadTrust() {
+        guard trust == nil else { return }
+        let store = VersionedStore<NetworkTrust>(name: "networks", folder: dependencies.folder, schemaVersion: 1,
+                                                 signer: dependencies.storeKey)
+        trustStore = store
+        do {
+            trust = try store.load()?.value ?? .fresh()
+        } catch {
+            // An edited networks.json is refused (moved to Quarantine): start
+            // with no trusted networks rather than trusting what it said.
+            trust = .fresh()
+        }
+    }
+
+    private func saveTrust() {
+        guard let trust, let store = trustStore else { return }
+        let revision = ((try? store.load())?.revision ?? 0) + 1
+        try? store.save(trust, revision: revision)
+    }
+
+    /// UX M2 "Share on this network" (also done by pairing, ADR-019).
+    public func trustCurrentNetwork() async {
+        loadTrust()
+        if currentNetwork == nil { currentNetwork = await dependencies.networks.current() }
+        guard let network = currentNetwork else { return }
+        trust?.trust(network)
+        saveTrust()
+        if sharing == .untrustedNetwork { await start() }
+    }
+
+    public func removeTrustedNetwork(_ fingerprint: String) async {
+        trust?.remove(fingerprint)
+        saveTrust()
+        await networkChanged()
+    }
+
+    public func renameTrustedNetwork(_ fingerprint: String, to label: String) {
+        trust?.rename(fingerprint, to: label)
+        saveTrust()
+    }
+
+    public func setShareOnEveryNetwork(_ on: Bool) async {
+        trust?.shareOnEveryNetwork = on
+        saveTrust()
+        await networkChanged()
+    }
+
+    private func watchNetworks() {
+        guard networkTask == nil else { return }
+        let changes = dependencies.networks.changes
+        networkTask = Task { [weak self] in
+            for await _ in changes {
+                guard let self else { return }
+                await self.networkChanged()
+            }
+        }
+    }
+
+    /// A path change: serve, or stop, according to the new network's trust.
+    public func networkChanged() async {
+        switch sharing {
+        case .on, .untrustedNetwork, .offline, .failed:
+            let previous = currentNetwork
+            let now = await dependencies.networks.current()
+            let stillTrusted = now.map { trust?.isTrusted($0) == true } ?? false
+            if case .on = sharing, now == previous, stillTrusted { return }
+            if server != nil { await stopServer(.restarting) }
+            sharing = .off
+            await start()
+        default:
+            return    // paused, asleep, another user: their own events restart sharing
+        }
     }
 
     // MARK: - Session environment (4.17)
@@ -242,7 +349,7 @@ public final class AgentController {
         keyStorage = existing!.storage
     }
 
-    private func startServer() async throws {
+    private func startServer(on interface: NWInterface?) async throws {
         guard let identity, let agentID else { return }
         if registry == nil {
             let registry = PersistentDeviceRegistry(folder: dependencies.folder, key: dependencies.storeKey)
@@ -259,6 +366,7 @@ public final class AgentController {
                                                agentVersion: dependencies.agentVersion)
         configuration.port = dependencies.port
         configuration.advertise = dependencies.advertise
+        configuration.requiredInterface = interface
         let server = AgentServer(configuration: configuration, identity: identity.identity, registry: registry,
                                  pairing: coordinator, clock: dependencies.clock, audit: dependencies.audit,
                                  environment: dependencies.environment)
@@ -288,6 +396,8 @@ public final class AgentController {
     /// the QR code shows.
     @discardableResult
     public func beginPairing() async -> PairingWindow? {
+        // ADR-019: pairing a device trusts the network the Mac is on.
+        if sharing == .untrustedNetwork { await trustCurrentNetwork() }
         guard case let .on(port) = sharing, let coordinator = pairingCoordinator, let agentID, let agentPin else { return nil }
         let hosts = dependencies.addresses()
         guard !hosts.isEmpty else {

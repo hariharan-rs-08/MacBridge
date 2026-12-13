@@ -36,6 +36,7 @@ struct BothAppsFlowTests {
     @Test func scanApproveUseRemove() async throws {
         let mac = macApp()
         await mac.start()
+        await mac.trustCurrentNetwork()
         let macs = InMemoryPairedMacStore()
         let phone = phoneApp(macs)
         await phone.launch()
@@ -76,6 +77,7 @@ struct BothAppsFlowTests {
     @Test func rejectedOnTheMacShowsI4() async throws {
         let mac = macApp()
         await mac.start()
+        await mac.trustCurrentNetwork()
         let phone = phoneApp(InMemoryPairedMacStore())
         let window = try #require(await mac.beginPairing())
         var payload = try PairingPayload.parse(window.link)

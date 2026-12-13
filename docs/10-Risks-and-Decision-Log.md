@@ -74,7 +74,7 @@ items that were waiting for a decision; each can be changed after testing.
 
 | Item | Default |
 |---|---|
-| UX Q1: when sharing starts | After onboarding. The listener runs only on a trusted network, and only while a device is paired or a pairing window is open |
+| UX Q1: when sharing starts | After onboarding, on trusted networks only. (The extra rule "only while a device is paired or a pairing window is open" was dropped while building: the pairing-window rule already limits claims, and the extra state made sharing harder to explain.) |
 | UX Q2: devices without a camera | Yes: "Copy pairing link" on the Mac, "Paste link" on the companion |
 | UX Q3: permission names | As drafted |
 | UX Q4: Mac asleep | "The Mac is asleep. MacBridge can't wake it; it reconnects when the Mac wakes." |

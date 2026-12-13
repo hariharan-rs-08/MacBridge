@@ -26,6 +26,7 @@ struct MacAppFlowTests {
     @Test func pairApproveConnectRemove() async throws {
         let mac = controller()
         await mac.start()
+        await mac.trustCurrentNetwork()
         let window = try #require(await mac.beginPairing())
         // Loopback isn't a pairing address (FR-02): the test points the parsed link at it.
         var payload = try PairingPayload.parse(window.link)
@@ -60,6 +61,7 @@ struct MacAppFlowTests {
     @Test func pauseTellsDevicesAndResumeLetsThemBack() async throws {
         let mac = controller()
         await mac.start()
+        await mac.trustCurrentNetwork()
         let window = try #require(await mac.beginPairing())
         var payload = try PairingPayload.parse(window.link)
         payload.hosts = ["127.0.0.1"]
@@ -87,6 +89,7 @@ struct MacAppFlowTests {
     @Test func sleepSaysGoodbyeAndWakeServesAgain() async throws {
         let mac = controller()
         await mac.start()
+        await mac.trustCurrentNetwork()
         let window = try #require(await mac.beginPairing())
         var payload = try PairingPayload.parse(window.link)
         payload.hosts = ["127.0.0.1"]
