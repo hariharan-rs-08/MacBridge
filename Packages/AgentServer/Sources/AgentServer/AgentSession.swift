@@ -1,0 +1,243 @@
+import BridgeCore
+import BridgeProtocol
+import BridgeSecurity
+import BridgeTransport
+import Foundation
+import Network
+
+/// One connected peer (docs 4.7). Before `session.hello` succeeds it may only
+/// send `pair.claim`, `pair.result` and `session.hello`; anything else closes
+/// the session.
+actor AgentSession {
+    nonisolated let id = UUID()
+    private let server: AgentServer
+    private let connection: NWConnection
+    private let framed: NWFramedConnection
+    private(set) var device: DeviceRecord?
+    private var waitingForPairResult = false
+    private var lastReceived: TimeInterval
+    private var closed = false
+    private var timers: [Task<Void, Never>] = []
+
+    private static let preAuthOperations: Set<OperationID> = [.pairClaim, .pairResult, .sessionHello]
+
+    init(server: AgentServer, connection: NWConnection, queue: DispatchQueue) {
+        self.server = server
+        self.connection = connection
+        self.framed = NWFramedConnection(connection: connection, queue: queue)
+        self.lastReceived = server.clock.now
+    }
+
+    var deviceID: UUID? { device?.id }
+
+    func run() async {
+        let preAuthTimeout = server.configuration.preAuthTimeout
+        timers.append(Task { [clock = server.clock] in
+            try? await clock.sleep(for: preAuthTimeout)
+            await self.closeIfStillUnauthenticated()
+        })
+        do {
+            for try await frame in framed.frames {
+                await handle(frame)
+                if closed { break }
+            }
+        } catch {}
+        await close(goodbye: nil)
+    }
+
+    func close(goodbye reason: GoodbyeReason?) async {
+        guard !closed else { return }
+        closed = true
+        for timer in timers { timer.cancel() }
+        if let reason {
+            try? await send(Envelope.goodbye(reason))
+        }
+        framed.close()
+    }
+
+    // MARK: - Frames
+
+    private func handle(_ frame: Data) async {
+        lastReceived = server.clock.now
+        let message: IncomingMessage
+        do {
+            message = try OperationRegistry.v1.decode(frame)
+        } catch {
+            await refuse(error)
+            return
+        }
+        switch message.header.kind {
+        case .heartbeat, .cancel:
+            return
+        case .goodbye:
+            await close(goodbye: nil)
+        case .response, .event:
+            await close(goodbye: .protocolViolation)     // the agent never asks the companion
+        case .request:
+            await request(message)
+        }
+    }
+
+    private func refuse(_ error: ProtocolError) async {
+        switch error {
+        case let .unknownOperation(op, requestID) where device != nil:
+            await sendError(op: op, re: requestID, WireError(code: error.code, message: "Unknown operation \(op)."))
+        case let .invalidBody(op, requestID?, detail) where device != nil:
+            await sendError(op: op ?? "unknown", re: requestID, WireError(code: error.code, message: "Invalid request: \(detail)"))
+        default:
+            // Before authentication every protocol error closes the session.
+            await close(goodbye: .protocolViolation)
+        }
+    }
+
+    private func request(_ message: IncomingMessage) async {
+        let header = message.header
+        guard let op = header.op else { return }
+        if device == nil, !Self.preAuthOperations.contains(op) {
+            await close(goodbye: .protocolViolation)
+            return
+        }
+        switch op {
+        case .pairClaim: await pairClaim(header, message.body(as: PairClaim.self))
+        case .pairResult: pairResult(header)
+        case .sessionHello: await hello(header, message.body(as: Hello.self))
+        case .capabilitiesList:
+            guard let device else { return }
+            await respond(header, CapabilityList(capabilities: server.capabilities(for: device)))
+        case .deviceForget:
+            guard let device else { return }
+            await server.registry.remove(device.id)
+            await respond(header, Empty())
+            await close(goodbye: nil)
+        default:
+            await sendError(op: op, re: header.id, WireError(code: .unknownOperation, message: "Unknown operation \(op)."))
+        }
+    }
+
+    // MARK: - Pairing
+
+    private func pairClaim(_ header: EnvelopeHeader, _ claim: PairClaim?) async {
+        guard device == nil, let claim, let pin = BridgeTLS.peerPin(of: connection) else {
+            await close(goodbye: .protocolViolation)
+            return
+        }
+        do {
+            let approval = try await server.pairing.claim(claim, devicePin: pin)
+            let timeout = Int(await server.pairing.approvalTimeout)
+            await respond(header, PairPending(comparisonCode: approval.comparisonCode, approvalTimeoutSeconds: timeout))
+        } catch let failure as PairingFailure {
+            await sendError(op: .pairClaim, re: header.id, WireError(code: failure.wireCode, message: Self.message(for: failure)))
+        } catch {
+            await close(goodbye: .protocolViolation)
+        }
+    }
+
+    /// Long-running: answered when the Mac user decides. Runs beside the frame
+    /// loop so heartbeats keep flowing.
+    private func pairResult(_ header: EnvelopeHeader) {
+        guard device == nil, let pin = BridgeTLS.peerPin(of: connection) else { return }
+        waitingForPairResult = true
+        timers.append(Task {
+            do {
+                let result = try await server.pairing.result(for: pin)
+                await respond(header, result)
+            } catch let failure as PairingFailure {
+                await sendError(op: .pairResult, re: header.id, WireError(code: failure.wireCode, message: Self.message(for: failure)))
+            } catch {}
+            await self.pairResultFinished()
+        })
+    }
+
+    private func pairResultFinished() { waitingForPairResult = false }
+
+    private static func message(for failure: PairingFailure) -> String {
+        switch failure {
+        case .noWindow, .codeInvalid, .noClaim: "That pairing code isn't valid."
+        case .codeExpired: "That pairing code has expired."
+        case .tooManyAttempts: "Too many wrong codes. Start pairing again on the Mac."
+        case .rejected: "The Mac didn't allow this device."
+        case .timedOut: "Nobody approved the device on the Mac in time."
+        }
+    }
+
+    // MARK: - Session
+
+    private func hello(_ header: EnvelopeHeader, _ hello: Hello?) async {
+        guard device == nil, let hello, let pin = BridgeTLS.peerPin(of: connection) else {
+            await close(goodbye: .protocolViolation)
+            return
+        }
+        guard let version = hello.protocolVersions.highestCommon(with: ProtocolVersion.supported) else {
+            await refuseHello(header, .versionUnsupported, "No common protocol version.")
+            return
+        }
+        guard let record = await server.registry.device(withPin: pin) else {
+            await refuseHello(header, .deviceUnknown, "This device isn't paired with this Mac.")
+            return
+        }
+        guard !record.revoked else {
+            await refuseHello(header, .deviceRevoked, "This device was removed on the Mac.")
+            return
+        }
+        guard await server.authenticatedSessionCount() < server.configuration.maxSessions else {
+            await refuseHello(header, .sessionLimitReached, "Too many devices are connected.")
+            return
+        }
+        device = record
+        let welcome = Welcome(
+            protocolVersion: version, agentID: server.configuration.agentID, instanceID: server.instanceID,
+            agentName: server.configuration.agentName, agentVersion: server.configuration.agentVersion,
+            grants: record.grants, capabilities: server.capabilities(for: record)
+        )
+        await respond(header, welcome)
+        try? await framed.raiseLimit()
+        startHeartbeats()
+    }
+
+    private func refuseHello(_ header: EnvelopeHeader, _ code: ErrorCode, _ message: String) async {
+        await sendError(op: .sessionHello, re: header.id, WireError(code: code, message: message))
+        await close(goodbye: nil)
+    }
+
+    private func startHeartbeats() {
+        let interval = server.configuration.heartbeatInterval
+        let timeout = server.configuration.heartbeatTimeout
+        timers.append(Task { [clock = server.clock] in
+            while !Task.isCancelled {
+                try? await clock.sleep(for: interval)
+                guard !Task.isCancelled else { return }
+                if await self.heartbeatTick(timeout: timeout) == false { return }
+            }
+        })
+    }
+
+    /// Sends a heartbeat with the agent's clock (docs 4.11); closes after `timeout` of silence.
+    private func heartbeatTick(timeout: TimeInterval) async -> Bool {
+        guard !closed else { return false }
+        if server.clock.now - lastReceived > timeout {
+            await close(goodbye: nil)
+            return false
+        }
+        try? await send(Envelope.heartbeat(agentTime: Date()))
+        return true
+    }
+
+    private func closeIfStillUnauthenticated() async {
+        if device == nil, !waitingForPairResult { await close(goodbye: nil) }
+    }
+
+    // MARK: - Sending
+
+    private func respond<B: BridgeBody>(_ request: EnvelopeHeader, _ body: B) async {
+        try? await send(Envelope.response(to: request, body))
+    }
+
+    private func sendError(op: OperationID, re: UUID, _ error: WireError) async {
+        try? await send(Envelope<Empty>(kind: .response, op: op, re: re, error: error))
+    }
+
+    private func send<B: BridgeBody>(_ envelope: Envelope<B>) async throws {
+        guard !closed || envelope.kind == .goodbye else { return }
+        try await framed.send(BridgeJSON.encode(envelope))
+    }
+}

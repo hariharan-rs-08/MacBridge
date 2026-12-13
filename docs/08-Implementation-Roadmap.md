@@ -36,6 +36,17 @@ Exit criteria:
 
 ## Phase 1: foundation and secure vertical slice
 
+**Progress (13 Dec 2026), step 1, session code:** done and tested end to end.
+`BridgeTLS` (mutual TLS 1.3, SPKI pinning), `AgentServer` (pairing
+coordinator, device registry, sessions with the pre-auth rules, hello,
+heartbeats, goodbye, revoke, session limit) and the new `CompanionSession`
+package (pairing client, session driver around `ConnectionMachine`).
+`IntegrationTests` runs 13 scenarios over real TLS on loopback. Still to do
+in Phase 1: the persistent signed device store (4.15), per-source pairing
+rate limits (6.11), the apps' screens (after the UX review), the first
+widget (after the primitive freeze), trusted networks and the session
+environment.
+
 Build:
 
 - `BridgeProtocol`, `BridgeCore`, `BridgeSecurity`, `BridgeTransport`, `BridgeDiscovery`, `BridgeTestSupport`. **`BridgeProtocol` done** (envelope, two-step decode, v1 messages, error codes, fixtures). **Framing done** in `BridgeTransport` (`FrameDecoder`, `BridgeFramer` with the pre-auth limit, `NWFramedConnection`). **`BridgeCore` done** (state machine, backoff, failover, `BridgeClock`; `ManualClock` in `BridgeTestSupport`). **`BridgeSecurity` done** (SPKI pins, self-signed certificates, Keychain identity store with Secure Enclave fallback, comparison code, pairing code and link, address policy).

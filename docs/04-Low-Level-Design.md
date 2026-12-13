@@ -248,6 +248,7 @@ stateDiagram-v2
     Connecting --> Reconnecting: timeout or unreachable
     Authenticating --> Negotiating: mutual TLS established
     Authenticating --> IdentityChanged: agent key does not match pin
+    Connecting --> IdentityChanged: agent key does not match pin (TCP and TLS complete as one step)
     Negotiating --> Connected: hello accepted
     Negotiating --> Unpaired: device unknown or revoked
     Negotiating --> Failed: no common protocol version

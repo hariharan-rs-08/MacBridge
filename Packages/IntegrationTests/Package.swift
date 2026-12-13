@@ -1,0 +1,33 @@
+// swift-tools-version: 6.0
+// End-to-end tests only: the agent and the companion in one process over real
+// TLS on loopback. The only place Agent* and Companion* code meet.
+import PackageDescription
+
+let package = Package(
+    name: "IntegrationTests",
+    platforms: [.macOS(.v15)],
+    dependencies: [
+        .package(path: "../BridgeProtocol"),
+        .package(path: "../BridgeCore"),
+        .package(path: "../BridgeSecurity"),
+        .package(path: "../BridgeTransport"),
+        .package(path: "../BridgeTestSupport"),
+        .package(path: "../AgentServer"),
+        .package(path: "../CompanionSession"),
+    ],
+    targets: [
+        .testTarget(
+            name: "IntegrationTests",
+            dependencies: [
+                .product(name: "BridgeProtocol", package: "BridgeProtocol"),
+                .product(name: "BridgeCore", package: "BridgeCore"),
+                .product(name: "BridgeSecurity", package: "BridgeSecurity"),
+                .product(name: "BridgeTransport", package: "BridgeTransport"),
+                .product(name: "BridgeTestSupport", package: "BridgeTestSupport"),
+                .product(name: "AgentServer", package: "AgentServer"),
+                .product(name: "CompanionSession", package: "CompanionSession"),
+            ]
+        ),
+    ],
+    swiftLanguageModes: [.v6]
+)

@@ -148,7 +148,9 @@ public struct ConnectionMachine: Sendable {
             return fail(now: now, random: &random, first: [.closeConnection(goodbye: nil)])
         case (.authenticating, .tlsEstablished):
             return go(.negotiating, [.sendHello])
-        case (.authenticating, .agentKeyMismatch):
+        // Network.framework runs TCP and TLS as one step, so a pin mismatch can
+        // arrive while still connecting (found by the end-to-end tests).
+        case (.connecting, .agentKeyMismatch), (.authenticating, .agentKeyMismatch):
             return go(.identityChanged, [.closeConnection(goodbye: nil), .showIdentityWarning])
         case (.negotiating, .helloAccepted):
             context.failureStartedAt = nil

@@ -48,6 +48,7 @@ let transitions: [Transition] = [
     .init(from: .authenticating, event: .transportFailed, to: .reconnecting(attempt: 1), effects: [close, retry]),
     .init(from: .authenticating, event: .tlsEstablished, to: .negotiating, effects: [.sendHello]),
     .init(from: .authenticating, event: .agentKeyMismatch, to: .identityChanged, effects: [close, .showIdentityWarning]),
+    .init(from: .connecting, event: .agentKeyMismatch, to: .identityChanged, effects: [close, .showIdentityWarning]),
     .init(from: .negotiating, event: .helloAccepted, to: .connected(.wifi), effects: [.raiseFrameLimit, .resubscribe]),
     .init(from: .negotiating, event: .deviceUnknownOrRevoked, to: .unpaired, effects: [close, .deleteCredentials]),
     .init(from: .negotiating, event: .versionUnsupported, to: .failed(.versionUnsupported), effects: [close]),

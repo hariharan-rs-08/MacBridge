@@ -123,6 +123,8 @@ def check_package(name: str, rule: dict) -> None:
     manifest = strip_comments(manifest_path.read_text())
 
     for dep in LOCAL_DEP_RE.findall(manifest):
+        if dep == "BridgeTestSupport":   # test helpers; allowed for test targets of any package
+            continue
         if dep not in rule["packages"]:
             err(f"Packages/{name}/Package.swift", f"depends on {dep}, which section 3.4 does not allow")
         if name in RULES["featurePackages"] and dep == "AgentServer":
