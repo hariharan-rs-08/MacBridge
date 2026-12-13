@@ -17,7 +17,7 @@ Deliverables:
 - Spike: mutual TLS with Network.framework on both sides, using a P-256 identity generated on the iPhone (Keychain; Secure Enclave if TLS client auth supports it). **In progress:** Mac loopback and an iPhone round trip passed; Secure Enclave and refusal checks pending (`Spikes/S1-MutualTLS/RESULT.md`).
 - Spike: metric APIs (Mach, sysctl, IOKit) on Apple silicon and one Intel Mac.
 - Spike: media keys with Accessibility, and Apple Events to Music and Spotify (ADR-017).
-- Spike: data-protection Keychain, "this device only", in the Developer ID Mac app (R-29).
+- Spike: data-protection Keychain, "this device only", in the Developer ID Mac app (R-29). **Passed for a development-signed app:** data-protection and Secure Enclave keys work as the TLS identity; Developer ID build pending (`Spikes/S2-MacKeyStorage/RESULT.md`).
 - Spike: router fingerprint on Wi-Fi, Ethernet, iPhone Personal Hotspot, mesh Wi-Fi and IPv6-only networks (ADR-019).
 - Spike: active-user and locked-screen detection (4.17).
 - Spike: renderer level 1 drawing one agent-defined widget from JSON (ADR-020).

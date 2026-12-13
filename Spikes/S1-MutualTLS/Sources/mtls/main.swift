@@ -28,7 +28,7 @@ func selftest() async throws -> Bool {
     let server = try IdentityFactory.create(label: "macbridge.spike.server", commonName: "Spike Mac", storage: .software)
     let paired = try IdentityFactory.create(label: "macbridge.spike.paired", commonName: "Spike iPhone A", storage: .software)
     let stranger = try IdentityFactory.create(label: "macbridge.spike.stranger", commonName: "Spike iPhone B", storage: .software)
-    defer { for id in [server, paired, stranger] { IdentityFactory.delete(label: id.label) } }
+    defer { for id in [server, paired, stranger] { IdentityFactory.delete(label: id.label, keychain: id.keychain) } }
 
     // Cross-check the pin with openssl (independent SPKI extraction).
     let derURL = FileManager.default.temporaryDirectory.appendingPathComponent("mtls-server.der")

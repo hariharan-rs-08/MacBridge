@@ -9,13 +9,37 @@ public enum KeyStorage: String, Sendable, CaseIterable {
     case secureEnclave  // Secure Enclave key (iOS device / signed Mac app only)
 }
 
+/// Which Keychain holds the items.
+/// - `file`: the macOS login (file-based) Keychain. Copied by Migration Assistant.
+/// - `dataProtection`: the iOS-style Keychain; supports "this device only" and the
+///   Secure Enclave. On macOS it needs a signed app with a keychain access group (S2).
+public enum KeychainKind: String, Sendable, CaseIterable {
+    case file
+    case dataProtection
+
+    public static var platformDefault: KeychainKind {
+        #if os(macOS)
+        .file
+        #else
+        .dataProtection
+        #endif
+    }
+}
+
 /// A TLS identity (key + self-signed certificate) and its SPKI pin.
 public struct SpikeIdentity: @unchecked Sendable {
     public let identity: SecIdentity
     public let certificate: SecCertificate
     public let spki: String          // base64url(SHA-256(SubjectPublicKeyInfo))
     public let storage: KeyStorage
+    public let keychain: KeychainKind
     public let label: String
+
+    /// The private key (for timing signatures in S2).
+    public var privateKey: SecKey? {
+        var key: SecKey?
+        return SecIdentityCopyPrivateKey(identity, &key) == errSecSuccess ? key : nil
+    }
 }
 
 public enum SpikeError: Error, CustomStringConvertible {
@@ -40,8 +64,11 @@ public enum IdentityFactory {
     /// Creates a P-256 key in the Keychain, a self-signed certificate for it
     /// (swift-certificates), stores the certificate, and reads both back as a
     /// `SecIdentity`, the form Network.framework needs.
-    public static func create(label: String, commonName: String, storage: KeyStorage) throws -> SpikeIdentity {
-        delete(label: label)
+    public static func create(
+        label: String, commonName: String, storage: KeyStorage, keychain: KeychainKind = .platformDefault
+    ) throws -> SpikeIdentity {
+        delete(label: label, keychain: keychain)
+        let thisDeviceOnly = keychain == .dataProtection
 
         var privateAttrs: [String: Any] = [
             kSecAttrIsPermanent as String: true,
@@ -54,9 +81,9 @@ public enum IdentityFactory {
         ]
         switch storage {
         case .software:
-            #if os(iOS)
-            privateAttrs[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-            #endif
+            if thisDeviceOnly {
+                privateAttrs[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            }
         case .secureEnclave:
             var error: Unmanaged<CFError>?
             guard let access = SecAccessControlCreateWithFlags(
@@ -68,6 +95,7 @@ public enum IdentityFactory {
             attrs[kSecAttrTokenID as String] = kSecAttrTokenIDSecureEnclave
         }
         attrs[kSecPrivateKeyAttrs as String] = privateAttrs
+        attrs = scoped(attrs, keychain)
 
         var error: Unmanaged<CFError>?
         guard let privateKey = SecKeyCreateRandomKey(attrs as CFDictionary, &error) else {
@@ -103,20 +131,25 @@ public enum IdentityFactory {
         guard let secCertificate = SecCertificateCreateWithData(nil, Data(der) as CFData) else {
             throw SpikeError.certificate("SecCertificateCreateWithData returned nil")
         }
-        let addStatus = SecItemAdd([
+        var certificateAttrs: [String: Any] = [
             kSecClass as String: kSecClassCertificate,
             kSecValueRef as String: secCertificate,
             kSecAttrLabel as String: label,
-        ] as CFDictionary, nil)
+        ]
+        if thisDeviceOnly {
+            certificateAttrs[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        }
+        let addStatus = SecItemAdd(scoped(certificateAttrs, keychain) as CFDictionary, nil)
         guard addStatus == errSecSuccess else { throw SpikeError.keychain("add certificate", addStatus) }
 
-        let identity = try findIdentity(for: secCertificate, label: label)
+        let identity = try findIdentity(for: secCertificate, label: label, keychain: keychain)
 
         return SpikeIdentity(
             identity: identity,
             certificate: secCertificate,
             spki: try SPKI.pin(of: secCertificate),
             storage: storage,
+            keychain: keychain,
             label: label
         )
     }
@@ -125,28 +158,37 @@ public enum IdentityFactory {
     /// on the macOS file-based Keychain the label filter is ignored for
     /// identities, and the query returns some other identity (found in this
     /// spike: an unrelated RSA signing identity).
-    static func findIdentity(for certificate: SecCertificate, label: String) throws -> SecIdentity {
+    static func findIdentity(for certificate: SecCertificate, label: String, keychain: KeychainKind) throws -> SecIdentity {
         let expected = SecCertificateCopyData(certificate) as Data
         #if os(macOS)
-        var identity: SecIdentity?
-        let status = SecIdentityCreateWithCertificate(nil, certificate, &identity)
-        guard status == errSecSuccess, let identity else { throw SpikeError.keychain("create identity", status) }
-        try check(identity, matches: expected)
-        return identity
-        #else
+        if keychain == .file {
+            var identity: SecIdentity?
+            let status = SecIdentityCreateWithCertificate(nil, certificate, &identity)
+            guard status == errSecSuccess, let identity else { throw SpikeError.keychain("create identity", status) }
+            try check(identity, matches: expected)
+            return identity
+        }
+        #endif
         var result: CFTypeRef?
-        let status = SecItemCopyMatching([
+        let status = SecItemCopyMatching(scoped([
             kSecClass as String: kSecClassIdentity,
             kSecAttrLabel as String: label,
             kSecMatchLimit as String: kSecMatchLimitAll,
             kSecReturnRef as String: true,
-        ] as CFDictionary, &result)
+        ], keychain) as CFDictionary, &result)
         guard status == errSecSuccess, let all = result as? [SecIdentity] else {
             throw SpikeError.keychain("find identity", status)
         }
         for identity in all where (try? check(identity, matches: expected)) != nil { return identity }
         throw SpikeError.keychain("find identity (no match for our certificate)", errSecItemNotFound)
-        #endif
+    }
+
+    /// Adds kSecUseDataProtectionKeychain for the data-protection Keychain.
+    static func scoped(_ query: [String: Any], _ keychain: KeychainKind) -> [String: Any] {
+        guard keychain == .dataProtection else { return query }
+        var query = query
+        query[kSecUseDataProtectionKeychain as String] = true
+        return query
     }
 
     static func check(_ identity: SecIdentity, matches expected: Data) throws {
@@ -158,12 +200,12 @@ public enum IdentityFactory {
     }
 
     /// Removes the key and certificate stored under `label`.
-    public static func delete(label: String) {
+    public static func delete(label: String, keychain: KeychainKind = .platformDefault) {
         for itemClass in [kSecClassCertificate, kSecClassKey] {
-            SecItemDelete([
+            SecItemDelete(scoped([
                 kSecClass as String: itemClass,
                 kSecAttrLabel as String: label,
-            ] as CFDictionary)
+            ], keychain) as CFDictionary)
         }
     }
 }

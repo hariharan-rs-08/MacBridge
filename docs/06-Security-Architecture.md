@@ -140,7 +140,7 @@ Companion:
 
 Mac:
 
-- Agent private key in the data-protection Keychain with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, not exportable, so Migration Assistant and backups don't copy it. The Phase 0 spike confirms this works for the Developer ID app (R-29).
+- Agent private key in the data-protection Keychain with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, not exportable, so Migration Assistant and backups don't copy it. Spike S2 showed this works in a signed app, and that the key can be a Secure Enclave key used directly as the TLS identity, so the agent uses a Secure Enclave key where the Mac has one and a data-protection software key otherwise. The Developer ID build is still to be checked (R-29).
 - Hardware binding as a second check: the agent stores the Mac's hardware UUID next to its key. If it differs at startup, the agent creates a new identity and clears its paired devices, which must pair again.
 - Paired-device records, grants and automations in the app container (`~/Library/Application Support/MacBridge`), file mode 0600.
 - Webhook secrets in the Keychain.

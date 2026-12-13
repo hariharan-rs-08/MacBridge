@@ -34,7 +34,7 @@ Likelihood and impact: H high, M medium, L low.
 | R-26 | Renderer primitives can't express a needed feature | M | M | Fallbacks, renderer levels, plan primitives per phase; an iOS build when unavoidable | 1 |
 | R-27 | Old companion builds stay in use for a long time | H | M | Support window and compatibility tests (4.16); "Update the iPhone app" hints | 1 |
 | R-28 | Router fingerprint unreadable or unstable on some networks | M | L | Fallback fingerprint and one more prompt; Phase 0 spike (ADR-019) | 0 |
-| R-29 | Data-protection Keychain not usable by the Developer ID Mac app | M | M | Phase 0 spike; hardware-UUID binding as the second check (6.10) | 0 |
+| R-29 | Data-protection Keychain not usable by the Developer ID Mac app | L | M | Spike S2: works in a development-signed app, including a Secure Enclave key as the TLS identity (2026-12-13); Developer ID build pending. Hardware-UUID binding as the second check (6.10) | 0 |
 | R-30 | Locked-screen detection relies on an undocumented notification | M | L | Tier 3 under ADR-018; assume locked when unknown (4.17) | 1 |
 | R-31 | Hostile repository config makes `git` run code | M | H | Hardened invocation (6.7) and hostile-repository test | 5 |
 | R-32 | Several macOS users on one Mac | L | M | Only the active user's agent serves devices (4.17) | 1 |
