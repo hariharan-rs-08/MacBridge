@@ -24,6 +24,14 @@ public struct DeviceIdentity: @unchecked Sendable {
     public let pin: SPKIPin
     public let storage: KeyStorage
     public let label: String
+
+    public init(identity: SecIdentity, certificate: SecCertificate, pin: SPKIPin, storage: KeyStorage, label: String) {
+        self.identity = identity
+        self.certificate = certificate
+        self.pin = pin
+        self.storage = storage
+        self.label = label
+    }
 }
 
 public enum IdentityStoreError: Error, Sendable, Equatable, CustomStringConvertible {

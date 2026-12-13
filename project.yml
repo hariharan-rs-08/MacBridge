@@ -29,6 +29,7 @@ packages:
   AgentRuntime: { path: Packages/AgentRuntime }
   AgentStore: { path: Packages/AgentStore }
   AgentServer: { path: Packages/AgentServer }
+  AgentHost: { path: Packages/AgentHost }
   AgentMonitoring: { path: Packages/AgentMonitoring }
   AgentCapabilities: { path: Packages/AgentCapabilities }
   AgentAutomation: { path: Packages/AgentAutomation }
@@ -48,6 +49,8 @@ targets:
       path: Apps/MacBridge-macOS/Info.plist
       properties:
         CFBundleDisplayName: MacBridge
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
         LSMinimumSystemVersion: "15.0"
         NSLocalNetworkUsageDescription: MacBridge lets your paired iPhone and iPad connect to this Mac on networks you trust.
@@ -57,6 +60,9 @@ targets:
       path: Apps/MacBridge-macOS/MacBridge-macOS.entitlements
       properties:
         com.apple.security.automation.apple-events: true
+        # The data-protection Keychain needs an access group (spike S2).
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(MACBRIDGE_BUNDLE_ID_MAC)
     settings:
       base:
         PRODUCT_NAME: MacBridge
@@ -67,6 +73,7 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
     dependencies:
       - package: AgentServer
+      - package: AgentHost
       - package: AgentMonitoring
       - package: AgentCapabilities
       - package: AgentAutomation
@@ -84,6 +91,8 @@ targets:
       path: Apps/MacBridge-iOS/Info.plist
       properties:
         CFBundleDisplayName: MacBridge
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]

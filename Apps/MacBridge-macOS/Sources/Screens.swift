@@ -1,0 +1,241 @@
+import AgentHost
+import AgentServer
+import BridgeProtocol
+import ServiceManagement
+import SwiftUI
+
+/// UX M1.
+struct WelcomeView: View {
+    let controller: AgentController
+    let done: (_ pairNow: Bool) -> Void
+    @State private var openAtLogin = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label("Welcome to MacBridge", systemImage: "laptopcomputer.and.iphone")
+                .font(.title2.bold())
+            Text("See and control this Mac from your iPhone or iPad, on your own network. Nothing goes through the internet or a MacBridge server.")
+            Toggle("Open MacBridge when I log in", isOn: $openAtLogin)
+            Text("Next you'll pair a device. macOS will ask whether MacBridge may use the local network: choose Allow.")
+                .foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                Button("Not Now") { finish(pairNow: false) }
+                Button("Pair a Device") { finish(pairNow: true) }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(width: 460)
+    }
+
+    private func finish(pairNow: Bool) {
+        LoginItem.set(openAtLogin)
+        done(pairNow)
+    }
+}
+
+enum LoginItem {
+    static func set(_ enabled: Bool) {
+        do {
+            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            // Shown in Settings later; not worth interrupting onboarding.
+        }
+    }
+}
+
+/// UX M3.
+struct PairingView: View {
+    let controller: AgentController
+    let close: () -> Void
+    @State private var copied = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            if let window = controller.pairing {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    HStack {
+                        Text("Pair a device").font(.title3.bold())
+                        Spacer()
+                        Text(remaining(window.expiresAt, now: context.date))
+                            .monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+                if let image = QRCode.image(for: window.link) {
+                    Image(decorative: image, scale: 1)
+                        .interpolation(.none)
+                        .resizable()
+                        .frame(width: 220, height: 220)
+                        .accessibilityLabel("Pairing code")
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("1. Open MacBridge on your iPhone or iPad and tap Scan.")
+                    Text("2. Check that both screens show the same 6-digit code.")
+                }
+                Text("This code works once and expires in 5 minutes.")
+                    .font(.callout).foregroundStyle(.secondary)
+                HStack {
+                    // Decision log: devices without a camera paste this link.
+                    Button(copied ? "Copied" : "Copy Pairing Link") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(window.link, forType: .string)
+                        copied = true
+                    }
+                    Spacer()
+                    Button("Cancel") { close() }
+                }
+            } else if let problem = controller.pairingProblem {
+                Text(problem)
+                Button("Try Again") { Task { await controller.beginPairing() } }
+            } else {
+                Text("This code has expired, or was used.")
+                Button("New Code") {
+                    copied = false
+                    Task { await controller.beginPairing() }
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(width: 380)
+        .task { if controller.pairing == nil { await controller.beginPairing() } }
+    }
+
+    private func remaining(_ end: Date, now: Date) -> String {
+        let seconds = max(0, Int(end.timeIntervalSince(now)))
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+/// UX M4.
+struct ApprovalView: View {
+    let approval: PendingApproval
+    let controller: AgentController
+    let close: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Allow “\(approval.deviceName)” to connect?").font(.title3.bold())
+            Text("\(approval.model) · \(approval.platform)").foregroundStyle(.secondary)
+            Text("Check this code matches your device:")
+            Text(spaced(approval.comparisonCode))
+                .font(.system(size: 40, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .accessibilityLabel(approval.comparisonCode.map(String.init).joined(separator: " "))
+            Text("It will be able to see this Mac's activity. You can give it more permissions later.")
+                .multilineTextAlignment(.center).foregroundStyle(.secondary)
+            HStack {
+                Button("Codes Don't Match") {
+                    Task { await controller.reject(approval.id) }
+                    close()
+                }
+                Spacer()
+                Button("Allow") {
+                    Task { await controller.approve(approval.id) }
+                    close()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(width: 380)
+    }
+
+    private func spaced(_ code: String) -> String {
+        code.count == 6 ? "\(code.prefix(3)) \(code.suffix(3))" : code
+    }
+}
+
+/// UX M5.
+struct DevicesView: View {
+    let controller: AgentController
+    @State private var confirmRemove: AgentController.DeviceRow?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if controller.identityRenewed {
+                notice("This Mac's identity was renewed because its hardware changed. Pair your devices again.") {
+                    controller.acknowledgeIdentityRenewal()
+                }
+            }
+            if let problem = controller.storeProblem {
+                notice("\(problem) Pair your devices again.") {
+                    Task { await controller.startFreshDeviceList() }
+                }
+            }
+            if controller.devices.isEmpty {
+                ContentUnavailableView("No Devices", systemImage: "iphone",
+                                       description: Text("Choose Pair a Device in the menu to add one."))
+            } else {
+                List(controller.devices) { row in
+                    DeviceRowView(row: row, controller: controller) { confirmRemove = row }
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 520, height: 420)
+        .task { await controller.refreshDevices() }
+        .confirmationDialog("Remove “\(confirmRemove?.record.name ?? "")”?", isPresented: .init(
+            get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } })) {
+            Button("Remove", role: .destructive) {
+                if let row = confirmRemove { Task { await controller.remove(row.id) } }
+            }
+        } message: {
+            Text("It disconnects now and must be paired again to come back.")
+        }
+    }
+
+    private func notice(_ text: String, action: @escaping () -> Void) -> some View {
+        HStack {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            Text(text)
+            Spacer()
+            Button("OK", action: action)
+        }
+        .padding(10)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// Plain-language permission groups (requirements 2.4, UX M5).
+enum PermissionGroups {
+    static let all: [(PermissionID, String)] = [
+        ("system.metrics.read", "See activity"),
+        ("apps.launch", "Launch apps"),
+        ("media.control", "Media control"),
+        ("shortcuts.run", "Run Shortcuts"),
+        ("apps.quit", "Quit apps"),
+    ]
+}
+
+struct DeviceRowView: View {
+    let row: AgentController.DeviceRow
+    let controller: AgentController
+    let remove: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(row.record.name).font(.headline)
+                Spacer()
+                Text(row.connected ? "Connected" : "Not connected")
+                    .foregroundStyle(row.connected ? .green : .secondary)
+            }
+            Text("\(row.record.model) · Paired \(row.record.pairedAt.formatted(date: .abbreviated, time: .omitted))")
+                .font(.caption).foregroundStyle(.secondary)
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading) {
+                ForEach(PermissionGroups.all, id: \.0) { permission, title in
+                    Toggle(title, isOn: Binding(
+                        get: { row.record.grants.contains(permission) },
+                        set: { granted in Task { await controller.setGrant(permission, granted, for: row.id) } }))
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Remove…", role: .destructive, action: remove)
+            }
+        }
+        .padding(.vertical, 6)
+    }
+}

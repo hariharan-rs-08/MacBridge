@@ -53,6 +53,9 @@ public final class AgentServer: @unchecked Sendable {
     public let router: OperationRouter
     public let registry: OperationRegistry
     private let queue = DispatchQueue(label: "macbridge.agent")
+    /// Sessions opening and closing, for the Mac app's device list.
+    public let events: AsyncStream<ServerEvent>
+    let eventSink: AsyncStream<ServerEvent>.Continuation
     private var listener: NWListener?
 
     public init(configuration: AgentConfiguration, identity: SecIdentity, registry: any DeviceRegistry,
@@ -66,6 +69,7 @@ public final class AgentServer: @unchecked Sendable {
         self.router = OperationRouter(registry: operations, clock: clock, audit: audit, environment: environment)
         self.pairing = pairing
         self.clock = clock
+        (events, eventSink) = AsyncStream.makeStream(of: ServerEvent.self, bufferingPolicy: .bufferingNewest(64))
         self.gate = ConnectionGate(limits: configuration.limits, clock: clock)
         var certificate: SecCertificate?
         SecIdentityCopyCertificate(identity, &certificate)
@@ -147,6 +151,15 @@ public final class AgentServer: @unchecked Sendable {
         }
     }
 
+    /// Devices with an authenticated session open now.
+    public func connectedDeviceIDs() async -> Set<UUID> {
+        var ids = Set<UUID>()
+        for session in await sessions.all() {
+            if let id = await session.deviceID { ids.insert(id) }
+        }
+        return ids
+    }
+
     public func authenticatedSessionCount() async -> Int {
         var count = 0
         for session in await sessions.all() where await session.deviceID != nil { count += 1 }
@@ -161,6 +174,11 @@ public final class AgentServer: @unchecked Sendable {
             CapabilityDescriptor(id: .deviceForget, permission: nil, availability: .available),
         ] + (await router.capabilities(grants: Set(device.grants)))
     }
+}
+
+public enum ServerEvent: Sendable, Equatable {
+    case deviceConnected(UUID)
+    case deviceDisconnected(UUID)
 }
 
 actor SessionTable {

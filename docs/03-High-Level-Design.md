@@ -129,6 +129,7 @@ MacBridge/
 │   ├── BridgeTestSupport/       # shared, test-only
 │   ├── AgentRuntime/            # agent only: protocols shared by agent packages
 │   ├── AgentServer/             # agent only
+│   ├── AgentHost/               # agent only: the Mac app's controller (testable without UI)
 │   ├── AgentMonitoring/         # agent only
 │   ├── AgentCapabilities/       # agent only
 │   ├── AgentAutomation/         # agent only
@@ -157,6 +158,7 @@ visible in every import.
 | BridgeTestSupport | Fakes, fixed clock, simulated agent | tests | tests | All shared packages |
 | AgentRuntime | `OperationHandler`, `AuditSink`, `SessionEnvironment` protocols (4.4) | ✓ | | BridgeProtocol, BridgeCore |
 | AgentServer | Sessions, router with audit layer, device registry, authorization, trusted networks, session environment | ✓ | | Shared packages, AgentRuntime, AgentStore, Network, Security, CryptoKit, AppKit, CoreGraphics, IOKit (session environment, hardware UUID) |
+| AgentHost | The Mac app's controller: identity and hardware binding, stores, server life cycle, pairing window, approvals, device list, QR code | ✓ | | BridgeProtocol, BridgeCore, BridgeSecurity, AgentRuntime, AgentStore, AgentServer, CoreImage, IOKit |
 | AgentMonitoring | macOS metric adapters, sampler, coalescing | ✓ | | BridgeProtocol, BridgeCore, AgentRuntime, IOKit |
 | AgentCapabilities | Launch, audio, media keys, Shortcuts, developer tools | ✓ | | BridgeProtocol, BridgeCore, AgentRuntime, AppKit, CoreAudio, CoreGraphics, ApplicationServices |
 | AgentAutomation | Triggers, conditions, runner, manual macros, webhook listener | ✓ | | BridgeProtocol, BridgeCore, AgentRuntime, Network, CryptoKit |

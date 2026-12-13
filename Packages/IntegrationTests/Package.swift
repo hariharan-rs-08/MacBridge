@@ -15,6 +15,8 @@ let package = Package(
         .package(path: "../BridgeTestSupport"),
         .package(path: "../AgentRuntime"),
         .package(path: "../AgentServer"),
+        .package(path: "../AgentHost"),
+        .package(path: "../AgentStore"),
         .package(path: "../CompanionSession"),
     ],
     targets: [
@@ -29,6 +31,8 @@ let package = Package(
                 .product(name: "BridgeTestSupport", package: "BridgeTestSupport"),
                 .product(name: "AgentRuntime", package: "AgentRuntime"),
                 .product(name: "AgentServer", package: "AgentServer"),
+                .product(name: "AgentHost", package: "AgentHost"),
+                .product(name: "AgentStore", package: "AgentStore"),
                 .product(name: "CompanionSession", package: "CompanionSession"),
             ]
         ),

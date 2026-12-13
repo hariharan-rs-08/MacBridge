@@ -32,3 +32,10 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 | 1.5 | "Forget this Mac" on the iPhone while connected | The device disappears from the Mac's device list |
 | 1.6 | Open the companion on the same Wi-Fi as the Mac | The Mac appears in the list within a few seconds, marked "Paired" if it is |
 | 1.7 | Deny Local Network on the iPhone (Settings > Privacy > Local Network), reopen the companion | The "Local Network access is off" screen with a button to Settings |
+| 1.8 | First launch of the Mac app | Welcome window (M1); "Pair a Device" opens the QR window with a 5-minute countdown; macOS asks about the local network: Allow |
+| 1.9 | Scan the QR code with the iPhone | The Mac shows "Allow …?" with a 6-digit code that matches the iPhone's; Allow adds it to Devices with "See activity" on |
+| 1.10 | "Codes Don't Match" on the Mac | The iPhone says the Mac didn't allow it; nothing is added |
+| 1.11 | Devices > Remove… while the iPhone is connected | The iPhone shows "Removed by the Mac" at once |
+| 1.12 | Pause Sharing in the menu | The iPhone shows the Mac as paused; Resume Sharing brings it back |
+| 1.13 | Copy Pairing Link, paste it on the iPhone | Pairs the same way as scanning |
+| 1.14 | `MacBridge.app/Contents/MacOS/MacBridge --self-check /tmp/mb.json` | The file shows `sharing: on`, `keyStorage: secureEnclave` (Apple silicon), `storeProblem: none` |

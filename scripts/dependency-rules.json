@@ -27,6 +27,7 @@
     "AgentRuntime": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore"], "imports": []},
     "AgentStore": {"kind": "agent", "packages": [], "imports": ["CryptoKit", "Security"]},
     "AgentServer": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport", "BridgeDiscovery", "AgentRuntime", "AgentStore"], "imports": ["Network", "Security", "CryptoKit", "AppKit", "CoreGraphics", "IOKit"]},
+    "AgentHost": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "AgentRuntime", "AgentStore", "AgentServer"], "imports": ["CoreImage", "CoreGraphics", "IOKit"]},
     "AgentMonitoring": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime"], "imports": ["IOKit"]},
     "AgentCapabilities": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime"], "imports": ["AppKit", "CoreAudio", "CoreGraphics", "ApplicationServices"]},
     "AgentAutomation": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime"], "imports": ["Network", "CryptoKit"]},
@@ -35,7 +36,7 @@
     "CompanionRenderer": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore"], "imports": ["SwiftUI", "Charts"]},
     "CompanionStore": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore"], "imports": []},
     "CompanionSession": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport"], "imports": ["Network", "Security"]},
-    "IntegrationTests": {"kind": "test", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport", "BridgeDiscovery", "BridgeTestSupport", "AgentRuntime", "AgentServer", "CompanionSession"], "imports": ["Network", "Security"]}
+    "IntegrationTests": {"kind": "test", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport", "BridgeDiscovery", "BridgeTestSupport", "AgentRuntime", "AgentStore", "AgentServer", "AgentHost", "CompanionSession"], "imports": ["Network", "Security"]}
   },
   "apps": {
     "Apps/MacBridge-macOS": {
@@ -49,6 +50,7 @@
         "AgentRuntime",
         "AgentStore",
         "AgentServer",
+        "AgentHost",
         "AgentMonitoring",
         "AgentCapabilities",
         "AgentAutomation",

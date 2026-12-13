@@ -62,6 +62,7 @@ actor AgentSession {
         guard !closed else { return }
         closed = true
         for timer in timers { timer.cancel() }
+        if let id = device?.id { server.eventSink.yield(.deviceDisconnected(id)) }
         if let reason {
             try? await send(Envelope.goodbye(reason))
         }
@@ -221,6 +222,7 @@ actor AgentSession {
         }
         device = record
         await releasePreAuthSlot()
+        server.eventSink.yield(.deviceConnected(record.id))
         let capabilities = await server.capabilities(for: record)
         let welcome = Welcome(
             protocolVersion: version, agentID: server.configuration.agentID, instanceID: server.instanceID,

@@ -82,6 +82,7 @@ public actor PairingCoordinator {
     }
 
     public var approvalTimeout: TimeInterval { settings.approvalTimeout }
+    public var codeLifetime: TimeInterval { settings.codeLifetime }
 
     /// "Pair a device": a fresh code, replacing any earlier one.
     public func open() -> PairingCode {
