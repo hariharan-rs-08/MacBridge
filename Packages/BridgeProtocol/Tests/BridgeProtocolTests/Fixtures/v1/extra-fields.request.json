@@ -1,0 +1,11 @@
+{
+  "body": {
+    "futureOption": true
+  },
+  "id": "44444444-4444-4444-8444-444444444444",
+  "kind": "request",
+  "op": "capabilities.list",
+  "sentAt": "2026-12-13T10:00:00.000Z",
+  "traceID": "abc",
+  "v": 1
+}

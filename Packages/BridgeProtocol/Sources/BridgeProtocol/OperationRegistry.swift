@@ -1,0 +1,164 @@
+import Foundation
+
+extension OperationID {
+    public static let sessionHello: OperationID = "session.hello"
+    public static let pairClaim: OperationID = "pair.claim"
+    public static let pairResult: OperationID = "pair.result"
+    public static let capabilitiesList: OperationID = "capabilities.list"
+    public static let deviceForget: OperationID = "device.forget"
+}
+
+/// How one operation is spoken on the wire.
+public struct OperationSpec: Sendable {
+    public let op: OperationID
+    public let request: any BridgeBody.Type
+    public let response: any BridgeBody.Type
+    public let event: (any BridgeBody.Type)?      // subscriptions only
+    public let idempotent: Bool                   // safe to resend after reconnect (docs 4.7)
+    public let preAuth: Bool                      // allowed before the device is known (docs 4.7 step 3)
+
+    public init(_ op: OperationID, request: any BridgeBody.Type, response: any BridgeBody.Type,
+                event: (any BridgeBody.Type)? = nil, idempotent: Bool, preAuth: Bool = false) {
+        self.op = op
+        self.request = request
+        self.response = response
+        self.event = event
+        self.idempotent = idempotent
+        self.preAuth = preAuth
+    }
+}
+
+/// A decoded frame: the header and its typed body (if any).
+public struct IncomingMessage: Sendable {
+    public let header: EnvelopeHeader
+    public let body: (any BridgeBody)?
+
+    public func body<T: BridgeBody>(as type: T.Type) -> T? { body as? T }
+}
+
+/// Why a frame was refused. `code` is what goes back on the wire.
+public enum ProtocolError: Error, Equatable, Sendable {
+    case malformed(String)                                    // not a valid envelope at all
+    case violation(String)                                    // valid JSON, breaks a rule
+    case unknownOperation(OperationID, requestID: UUID)       // answer with an error response
+    case invalidBody(OperationID?, requestID: UUID?, String)  // answer with an error response
+
+    public var code: ErrorCode {
+        switch self {
+        case .malformed, .violation: .protocolViolation
+        case .unknownOperation: .unknownOperation
+        case .invalidBody: .invalidBody
+        }
+    }
+
+    /// Requests that failed this way get an error response; anything else closes the session.
+    public var answerable: Bool {
+        switch self {
+        case .unknownOperation: true
+        case let .invalidBody(_, requestID, _): requestID != nil
+        case .malformed, .violation: false
+        }
+    }
+}
+
+/// The two-step decode of docs 4.2: read the header, check the envelope rules,
+/// then decode the body with the type registered for `op` and `kind`.
+public struct OperationRegistry: Sendable {
+    private let specs: [OperationID: OperationSpec]
+
+    public init(_ specs: [OperationSpec]) {
+        self.specs = Dictionary(uniqueKeysWithValues: specs.map { ($0.op, $0) })
+    }
+
+    public subscript(op: OperationID) -> OperationSpec? { specs[op] }
+    public var operations: [OperationID] { specs.keys.sorted { $0.rawValue < $1.rawValue } }
+
+    /// Protocol version 1: the operations of the Phase 1 secure slice.
+    public static let v1 = OperationRegistry([
+        OperationSpec(.sessionHello, request: Hello.self, response: Welcome.self, idempotent: true, preAuth: true),
+        OperationSpec(.pairClaim, request: PairClaim.self, response: PairPending.self, idempotent: false, preAuth: true),
+        OperationSpec(.pairResult, request: Empty.self, response: PairResult.self, idempotent: true, preAuth: true),
+        OperationSpec(.capabilitiesList, request: Empty.self, response: CapabilityList.self, idempotent: true),
+        OperationSpec(.deviceForget, request: Empty.self, response: Empty.self, idempotent: true),
+    ])
+
+    public func decode(_ frame: Data) throws(ProtocolError) -> IncomingMessage {
+        let decoder = BridgeJSON.decoder()
+        let header: EnvelopeHeader
+        do {
+            header = try decoder.decode(EnvelopeHeader.self, from: frame)
+        } catch {
+            throw .malformed("not a MacBridge envelope: \(Self.describe(error))")
+        }
+        guard ProtocolVersion.supported.contains(header.v) else {
+            throw .violation("envelope version \(header.v) not supported")
+        }
+
+        switch header.kind {
+        case .request:
+            guard let op = header.op else { throw .violation("request without op") }
+            guard header.re == nil else { throw .violation("request with re") }
+            guard let spec = specs[op] else { throw .unknownOperation(op, requestID: header.id) }
+            guard header.hasBody else { throw .invalidBody(op, requestID: header.id, "missing body") }
+            return IncomingMessage(header: header, body: try Self.body(spec.request, frame, header))
+
+        case .response:
+            guard header.re != nil, let op = header.op else { throw .violation("response without re or op") }
+            guard header.hasBody != (header.error != nil) else {
+                throw .violation("response must have exactly one of body and error")
+            }
+            guard let spec = specs[op] else { throw .violation("response for unknown operation \(op)") }
+            if header.error != nil { return IncomingMessage(header: header, body: nil) }
+            return IncomingMessage(header: header, body: try Self.body(spec.response, frame, header))
+
+        case .event:
+            guard header.stream != nil, header.seq != nil, let op = header.op else {
+                throw .violation("event without stream, seq or op")
+            }
+            guard let eventType = specs[op]?.event else { throw .violation("\(op) has no events") }
+            guard header.hasBody else { throw .violation("event without body") }
+            return IncomingMessage(header: header, body: try Self.body(eventType, frame, header))
+
+        case .cancel:
+            guard header.re != nil, !header.hasBody else { throw .violation("cancel needs re and no body") }
+            return IncomingMessage(header: header, body: nil)
+
+        case .heartbeat:
+            return IncomingMessage(header: header, body: header.hasBody ? try Self.body(Heartbeat.self, frame, header) : Heartbeat())
+
+        case .goodbye:
+            guard header.hasBody else { throw .violation("goodbye without body") }
+            return IncomingMessage(header: header, body: try Self.body(Goodbye.self, frame, header))
+        }
+    }
+
+    private struct BodyOnly<T: BridgeBody>: Decodable { let body: T }
+
+    private static func body<T: BridgeBody>(_ type: T.Type, _ frame: Data, _ header: EnvelopeHeader) throws(ProtocolError) -> any BridgeBody {
+        do {
+            return try BridgeJSON.decoder().decode(BodyOnly<T>.self, from: frame).body
+        } catch {
+            throw .invalidBody(header.op, requestID: header.kind == .request ? header.id : nil, describe(error))
+        }
+    }
+
+    static func describe(_ error: Error) -> String {
+        guard let error = error as? DecodingError else { return String(describing: error) }
+        func path(_ context: DecodingError.Context) -> String {
+            context.codingPath.map { $0.intValue.map { "[\($0)]" } ?? ".\($0.stringValue)" }.joined()
+        }
+        switch error {
+        case let .keyNotFound(key, context): return "missing \"\(key.stringValue)\" at \(path(context).isEmpty ? "top level" : path(context))"
+        case let .typeMismatch(_, context), let .valueNotFound(_, context), let .dataCorrupted(context):
+            return "\(context.debugDescription) at \(path(context))"
+        @unknown default: return String(describing: error)
+        }
+    }
+}
+
+extension BridgeJSON {
+    /// Encodes any envelope for sending (the framer adds the length prefix).
+    public static func encode<B: BridgeBody>(_ envelope: Envelope<B>) throws -> Data {
+        try encoder().encode(envelope)
+    }
+}

@@ -63,7 +63,7 @@ macbridge://pair?v=1&n=<Mac name>&a=<agentID>&fp=<agent SPKI SHA-256>&h=<host1,h
    `SAS = first 4 bytes of HMAC-SHA256(key: code, "MacBridge-SAS-v1" ‖ agentSPKI ‖ deviceSPKI)` as a big-endian integer, mod 1,000,000, shown as 6 digits.
 6. The Mac shows the device name, platform, model and SAS; the companion shows the same SAS.
 7. The user approves on the Mac within 2 minutes.
-8. The agent stores the device record (`deviceID`, SPKI, name, platform, pairedAt, grants = `system.metrics.read`, `usbLinkKey`) and returns `PairResult {agentID, deviceID, grants, usbLinkKey}`.
+8. The agent stores the device record (`deviceID`, SPKI, name, platform, pairedAt, grants = `system.metrics.read`, `usbLinkKey`) and answers the companion's waiting `pair.result` request with `PairResult {agentID, deviceID, grants, usbLinkKey}`. (`pair.claim` itself is answered at step 6 with `PairPending {comparisonCode}`, because each request gets exactly one response.)
 9. The companion stores the agent pin, `deviceID` and `usbLinkKey` in the Keychain, then opens a normal session.
 
 The answer is only accepted on the same pinned connection, so it can't

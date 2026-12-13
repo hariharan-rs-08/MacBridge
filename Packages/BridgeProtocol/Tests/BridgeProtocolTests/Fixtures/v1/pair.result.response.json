@@ -1,0 +1,16 @@
+{
+  "body": {
+    "agentID": "A6E1C1D2-0000-4000-8000-00000000A6E1",
+    "deviceID": "DE71CE00-0000-4000-8000-0000DE71CE00",
+    "grants": [
+      "system.metrics.read"
+    ],
+    "usbLinkKey": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+  },
+  "id": "90000003-0000-4000-8000-000000000000",
+  "kind": "response",
+  "op": "pair.result",
+  "re": "33333333-3333-4333-8333-333333333333",
+  "sentAt": "2026-12-13T10:00:00.000Z",
+  "v": 1
+}

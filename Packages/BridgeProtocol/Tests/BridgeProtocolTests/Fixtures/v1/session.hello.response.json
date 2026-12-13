@@ -1,0 +1,46 @@
+{
+  "body": {
+    "agentID": "A6E1C1D2-0000-4000-8000-00000000A6E1",
+    "agentName": "Studio Mac",
+    "agentVersion": "0.1.0",
+    "capabilities": [
+      {
+        "allowedWhileLocked": true,
+        "apiTier": "publicAPI",
+        "availability": "available",
+        "id": "capabilities.list",
+        "requiresConfirmation": false,
+        "version": 1
+      },
+      {
+        "allowedWhileLocked": true,
+        "apiTier": "publicAPI",
+        "availability": "available",
+        "id": "metrics.subscribe",
+        "permission": "system.metrics.read",
+        "requiresConfirmation": false,
+        "version": 1
+      },
+      {
+        "allowedWhileLocked": false,
+        "apiTier": "publicAPI",
+        "availability": "permissionRequired",
+        "id": "processes.quit",
+        "permission": "processes.signal",
+        "requiresConfirmation": true,
+        "version": 1
+      }
+    ],
+    "grants": [
+      "system.metrics.read"
+    ],
+    "instanceID": "1B57A3CE-0000-4000-8000-0000001B57A3",
+    "protocolVersion": 1
+  },
+  "id": "90000001-0000-4000-8000-000000000000",
+  "kind": "response",
+  "op": "session.hello",
+  "re": "11111111-1111-4111-8111-111111111111",
+  "sentAt": "2026-12-13T10:00:00.000Z",
+  "v": 1
+}

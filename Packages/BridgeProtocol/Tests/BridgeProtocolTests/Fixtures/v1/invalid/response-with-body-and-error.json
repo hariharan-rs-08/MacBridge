@@ -1,0 +1,14 @@
+{
+  "body": {},
+  "error": {
+    "code": "cmd.failed",
+    "message": "x",
+    "retryable": false
+  },
+  "id": "90000021-0000-4000-8000-000000000000",
+  "kind": "response",
+  "op": "device.forget",
+  "re": "55555555-5555-4555-8555-555555555555",
+  "sentAt": "2026-12-13T10:00:00.000Z",
+  "v": 1
+}

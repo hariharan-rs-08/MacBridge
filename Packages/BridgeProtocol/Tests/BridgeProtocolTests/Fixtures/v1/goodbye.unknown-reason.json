@@ -1,0 +1,10 @@
+{
+  "body": {
+    "message": "Installing an update",
+    "reason": "updating"
+  },
+  "id": "90000010-0000-4000-8000-000000000000",
+  "kind": "goodbye",
+  "sentAt": "2026-12-13T10:00:00.000Z",
+  "v": 1
+}

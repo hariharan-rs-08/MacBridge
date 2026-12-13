@@ -1,0 +1,38 @@
+{
+  "body": {
+    "capabilities": [
+      {
+        "allowedWhileLocked": true,
+        "apiTier": "publicAPI",
+        "availability": "available",
+        "id": "capabilities.list",
+        "requiresConfirmation": false,
+        "version": 1
+      },
+      {
+        "allowedWhileLocked": true,
+        "apiTier": "publicAPI",
+        "availability": "available",
+        "id": "metrics.subscribe",
+        "permission": "system.metrics.read",
+        "requiresConfirmation": false,
+        "version": 1
+      },
+      {
+        "allowedWhileLocked": false,
+        "apiTier": "publicAPI",
+        "availability": "permissionRequired",
+        "id": "processes.quit",
+        "permission": "processes.signal",
+        "requiresConfirmation": true,
+        "version": 1
+      }
+    ]
+  },
+  "id": "90000005-0000-4000-8000-000000000000",
+  "kind": "response",
+  "op": "capabilities.list",
+  "re": "44444444-4444-4444-8444-444444444444",
+  "sentAt": "2026-12-13T10:00:00.000Z",
+  "v": 1
+}

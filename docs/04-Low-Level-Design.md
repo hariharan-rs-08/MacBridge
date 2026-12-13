@@ -96,7 +96,7 @@ unknown `kind` closes the session with a `goodbye` carrying
 Wire rules:
 
 - Frames are length-prefixed (4-byte big-endian length) by an `NWProtocolFramer`; maximum frame 1 MiB, maximum before authentication 4 KiB.
-- JSON with ISO 8601 UTC dates (fractional seconds), UUIDs as strings, `snake_case` is not used.
+- JSON with ISO 8601 UTC dates with milliseconds (`2026-12-13T10:00:00.000Z`; whole seconds are accepted), UUIDs as upper-case strings (either case is accepted), keys in camelCase and sorted, `snake_case` not used. A response echoes the request's `op`.
 - Strict decoding: required fields must exist; unknown fields are ignored (forward compatibility).
 - No class or type names in payloads.
 - Schema fixtures for every supported version are kept in `BridgeProtocol/Tests/Fixtures`.
@@ -105,7 +105,8 @@ Wire rules:
 
 | Operation | Kind | Permission | Idempotent | Body → Result |
 |---|---|---|:-:|---|
-| `pair.claim` | request | none (pre-auth only) | no | `PairClaim` → `PairResult` |
+| `pair.claim` | request | none (pre-auth only) | no | `PairClaim` → `PairPending {comparisonCode, approvalTimeoutSeconds}` |
+| `pair.result` | request | none (pre-auth only) | yes | `Empty` → `PairResult`, sent when the Mac user approves; `pair.rejected` / `pair.code_expired` errors otherwise. Long-running: `deadlineMs` covers the approval timeout |
 | `session.hello` | request | none (pre-auth only) | yes | `Hello` → `Welcome` |
 | `capabilities.list` | request | any session | yes | → `[CapabilityDescriptor]` |
 | `metrics.snapshot` | request | `system.metrics.read` | yes | `MetricsQuery` → `MetricsSnapshot` |
@@ -283,7 +284,7 @@ Rules:
 
 1. Read frame; enforce size limit for the session state (4 KiB pre-auth, 1 MiB after).
 2. Decode header; check `v` and `kind`.
-3. Pre-auth sessions may only send `pair.claim` or `session.hello`; anything else closes the session.
+3. Pre-auth sessions may only send `pair.claim`, `pair.result` or `session.hello`; anything else closes the session.
 4. Resolve the device from the TLS client certificate's SPKI; check it is not revoked.
 5. Authorize `(principal, op)`, including the locked-screen policy (`allowedWhileLocked`, 4.17).
 6. Decode and validate the typed body (sizes, bundle ID format, ranges).

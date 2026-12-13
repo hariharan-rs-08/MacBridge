@@ -16,7 +16,8 @@ let package = Package(
         ),
         .testTarget(
             name: "BridgeProtocolTests",
-            dependencies: ["BridgeProtocol"]
+            dependencies: ["BridgeProtocol"],
+            resources: [.copy("Fixtures")]
         ),
     ],
     swiftLanguageModes: [.v6]

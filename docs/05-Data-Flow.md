@@ -41,8 +41,9 @@ sequenceDiagram
     C->>A: pair.claim {code, device name, platform, model}
     A->>A: Check code; take device key from TLS; compute comparison code
     A-->>U: Approval prompt: device name, platform, comparison code
-    A-->>C: pending {comparison code}
+    A-->>C: PairPending {comparison code}
     C-->>U: Shows the same comparison code
+    C->>A: pair.result (waits for approval)
     U->>A: Approve (codes match)
     A->>A: Store device record (SPKI, grants, usbLinkKey)
     A-->>C: PairResult {agentID, deviceID, grants, usbLinkKey}

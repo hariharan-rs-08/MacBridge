@@ -1,0 +1,13 @@
+{
+  "body": {
+    "code": "q8Vd2kR0XyZ1aB3cD4eF5g",
+    "deviceName": "Test iPhone",
+    "model": "iPhone18,2",
+    "platform": "iOS"
+  },
+  "id": "22222222-2222-4222-8222-222222222222",
+  "kind": "request",
+  "op": "pair.claim",
+  "sentAt": "2026-12-13T10:00:00.000Z",
+  "v": 1
+}
