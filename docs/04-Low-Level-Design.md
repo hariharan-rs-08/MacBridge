@@ -190,9 +190,9 @@ public enum Principal: Sendable, Hashable {
     case localUser                           // the person at the Mac
 }
 
-public protocol Clock: Sendable {            // injected; tests use a fixed clock
-    var now: Date { get }
-    func sleep(for: Duration) async throws
+public protocol BridgeClock: Sendable {      // injected; tests use ManualClock (BridgeTestSupport)
+    var now: TimeInterval { get }            // monotonic seconds (system uptime), not wall-clock time
+    func sleep(for seconds: TimeInterval) async throws
 }
 ```
 
@@ -276,6 +276,10 @@ Rules:
 - A `goodbye` from the agent does not count towards the 2-minute failure window.
 - Backoff: 0.5 s base, doubling, capped at 30 s, full jitter. A network path change (`NWPathMonitor`) or a USB link coming up skips the wait.
 - In `Failed`, a slow probe runs every 60 s while the app is in the foreground.
+- Implemented in `BridgeCore.ConnectionMachine` as a pure function of (state, event, time, random source) that returns the new state and a list of effects (`openConnection`, `scheduleRetry(after:)`, `raiseFrameLimit`, `closeConnection(goodbye:)`, …); the app performs the effects. Events that don't apply to the current state are ignored. One test per transition.
+- Backgrounding from any connecting or waiting state (not only `Connected`) goes to `Suspended`, cancelling retries and probes.
+- A goodbye with `restarting`, or a reason the companion doesn't know, is retried at once with the first backoff step; it doesn't start the failure window. `sleeping`, `userSwitched` and `paused` go to `MacUnavailable`; `revoked` goes to `Unpaired`.
+- `Failed` because of no common protocol version has no slow probe: an app has to be updated first.
 - `Unpaired` deletes the Keychain items and the cached catalog and dashboards for that Mac. The dashboards themselves live on the Mac.
 - `IdentityChanged` is a full-screen warning: it explains the usual causes (new Mac, reinstall) and offers only a new pairing. The new key is never accepted automatically.
 - `MacUnavailable` shows the reason from the goodbye ("Mac asleep", "Used by another account", "Sharing paused"). It does not count towards the 2-minute failure window; a slow probe runs every 60 s.
