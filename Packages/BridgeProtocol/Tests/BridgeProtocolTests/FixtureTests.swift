@@ -173,5 +173,14 @@ struct FixtureWriter {
         try write(.grantsRequest, GrantRequest(permission: .mediaControl), Empty())
         try write(.commandOutcome, CommandOutcomeQuery(idem: UUID(uuidString: "0E000000-0000-4000-8000-000000000001")!),
                   CommandOutcome(status: "succeeded"))
+        let fixed = UUID(uuidString: "0D000000-0000-4000-8000-000000000001")!
+        let dashboard = Dashboard(id: fixed, revision: 3, name: "Overview", pages: [
+            DashboardPage(id: UUID(uuidString: "0D000000-0000-4000-8000-000000000002")!, name: "Activity", widgets: [
+                DashboardWidget(id: UUID(uuidString: "0D000000-0000-4000-8000-000000000003")!, kind: "cpu.overview", size: .large),
+            ]),
+        ])
+        try write(.dashboardsList, Empty(), DashboardList(dashboards: [dashboard]), event: DashboardList(dashboards: [dashboard]))
+        try write(.dashboardsSave, dashboard, DashboardSaved(revision: 4))
+        try write(.dashboardsDelete, DashboardDelete(id: fixed, revision: 4), Empty())
     }
 }

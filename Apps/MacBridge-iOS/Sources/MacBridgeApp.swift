@@ -18,7 +18,10 @@ struct MacBridgeApp: App {
                 .task {
                     if let demo = AppEnvironment.demoScreen {
                         controller.showForDemo(demo)
-                        if case .mac = demo { controller.widgets.loadDemo() }
+                        if case .mac = demo {
+                            controller.widgets.loadDemo()
+                            controller.dashboards.loadDemo()
+                        }
                         return
                     }
                     await controller.launch()

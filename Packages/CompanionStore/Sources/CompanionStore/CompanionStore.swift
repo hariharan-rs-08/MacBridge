@@ -1,7 +1,4 @@
-
-/// Catalog and dashboard cache per Mac, local preferences.
-///
-/// Phase 0 skeleton: real types arrive in Phase 1.
+/// The companion's offline copies: catalog and dashboards per Mac (docs 3.4, 4.10).
 public enum CompanionStoreModule {
     public static let name = "CompanionStore"
 }

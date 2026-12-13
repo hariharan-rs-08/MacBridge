@@ -45,7 +45,7 @@ struct ControlDeckTests {
             macs: InMemoryPairedMacStore(),
             identity: { try identities.load(label: "d") ?? identities.create(label: "d", commonName: "T", preferSecureEnclave: true) },
             device: DeviceInfo(name: "Hari's iPhone", platform: "iOS", model: "iPhone18,2"),
-            appVersion: "0.1.0", policy: Companion.fastPolicy, settings: Companion.fastSettings, discovery: false))
+            appVersion: "0.1.0", policy: Companion.fastPolicy, settings: Companion.fastSettings, discovery: false).withTemporaryCache())
         let window = try #require(await mac.beginPairing())
         var payload = try PairingPayload.parse(window.link)
         payload.hosts = ["127.0.0.1"]

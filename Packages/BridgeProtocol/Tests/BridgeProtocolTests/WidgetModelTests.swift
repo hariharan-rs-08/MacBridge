@@ -262,3 +262,35 @@ struct ForwardCompatibilityTests {
         #expect(try JSONDecoder().decode(ActionParams.self, from: data).values["value"] == .number(42))
     }
 }
+
+@Suite("Dashboards (docs 4.10)")
+struct DashboardModelTests {
+    let sample = Dashboard(name: "Home", pages: [DashboardPage(name: "Main", widgets: [DashboardWidget(kind: "cpu.overview")])])
+
+    @Test func limits() {
+        #expect(sample.problem == nil)
+        var empty = sample
+        empty.pages = []
+        #expect(empty.problem != nil)
+        var crowded = sample
+        crowded.pages[0].widgets = Array(repeating: DashboardWidget(kind: "x"), count: 31)
+        #expect(crowded.problem != nil)
+    }
+
+    @Test func exportImportGivesNewIDsAndNoRevision() throws {
+        var saved = sample
+        saved.revision = 7
+        let data = try JSONEncoder().encode(DashboardExport(dashboard: saved))
+        let imported = try #require(DashboardExport.importing(data))
+        #expect(imported.id != saved.id && imported.revision == 0)
+        #expect(imported.pages[0].widgets[0].kind == "cpu.overview")
+        #expect(imported.pages[0].widgets[0].id != saved.pages[0].widgets[0].id)
+        #expect(DashboardExport.importing(Data("{}".utf8)) == nil)
+        #expect(DashboardExport.importing(Data(#"{"format":"other","version":1,"dashboard":{}}"#.utf8)) == nil)
+    }
+
+    @Test func unknownSizeFallsBack() throws {
+        let widget = try JSONDecoder().decode(DashboardWidget.self, from: Data(#"{"id":"0D000000-0000-4000-8000-000000000003","kind":"k","size":"huge","configVersion":1,"configuration":{}}"#.utf8))
+        #expect(widget.size == .medium)
+    }
+}

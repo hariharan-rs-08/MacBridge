@@ -14,7 +14,7 @@ func companionDependencies(macs: InMemoryPairedMacStore = InMemoryPairedMacStore
         macs: macs,
         identity: { try identities.load(label: "device") ?? identities.create(label: "device", commonName: "Test", preferSecureEnclave: true) },
         device: DeviceInfo(name: "Test iPhone", platform: "iOS", model: "iPhone18,2"),
-        appVersion: "0.1.0", discovery: false)
+        appVersion: "0.1.0", discovery: false).withTemporaryCache()
 }
 
 @Suite("CompanionController")

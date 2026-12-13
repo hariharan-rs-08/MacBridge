@@ -1,0 +1,2 @@
+{"revision":1,"schemaVersion":1}
+[{"id":"0D100000-0000-4000-8000-000000000001","name":"Fixture","pages":[{"id":"0D100000-0000-4000-8000-000000000002","name":"Main","widgets":[{"configVersion":1,"configuration":{},"id":"0D100000-0000-4000-8000-000000000003","kind":"cpu.overview","size":"medium"},{"configVersion":1,"configuration":{"title":"Music"},"id":"0D100000-0000-4000-8000-000000000004","kind":"media.controls","size":"large"}]}],"revision":2}]

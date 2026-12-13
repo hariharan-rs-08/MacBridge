@@ -33,7 +33,7 @@ struct BothAppsFlowTests {
             macs: macs,
             identity: { try identities.load(label: "d") ?? identities.create(label: "d", commonName: "T", preferSecureEnclave: true) },
             device: DeviceInfo(name: "Hari's iPhone", platform: "iOS", model: "iPhone18,2"),
-            appVersion: "0.1.0", policy: Companion.fastPolicy, settings: Companion.fastSettings, discovery: false))
+            appVersion: "0.1.0", policy: Companion.fastPolicy, settings: Companion.fastSettings, discovery: false).withTemporaryCache())
     }
 
 
@@ -131,7 +131,7 @@ struct BothAppsFlowTests {
             macs: InMemoryPairedMacStore(),
             identity: { try identities.load(label: "d") ?? identities.create(label: "d", commonName: "T", preferSecureEnclave: true) },
             device: DeviceInfo(name: "Future iPhone", platform: "iOS", model: "iPhone99,1"),
-            appVersion: "9.0", policy: Companion.fastPolicy, settings: Companion.fastSettings, discovery: false)
+            appVersion: "9.0", policy: Companion.fastPolicy, settings: Companion.fastSettings, discovery: false).withTemporaryCache()
         deps.protocolVersions = VersionRange(5...7)
         let phone = CompanionController(dependencies: deps)
         let window = try #require(await mac.beginPairing())

@@ -86,4 +86,17 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 | 3.9 | Ask for a permission from the iPhone (a disabled control) | The Mac shows "… asks for …" with Allow/Deny |
 | 3.10 | Mac menu > Audit Log… | Pairing, grants, removals and commands are listed with time and outcome |
 
+
+## Phase 4 checks
+
+| # | Check | Expected |
+|---|---|---|
+| 4.1 | First connection | A "My Mac" dashboard with Activity and Controls pages |
+| 4.2 | Edit: add a widget, resize it (small/medium/large), move it, remove it | The layout follows; on the iPad the other device shows the change within a second |
+| 4.3 | iPhone and iPad paired with the same Mac, edit on both | Both show the same dashboards; editing an outdated copy shows "changed on another device" and the newer version |
+| 4.4 | Turn the Mac off, open the iPhone app | The dashboard is still drawn (dimmed, "Updated … ago") |
+| 4.5 | Export a dashboard, import it on another device or Mac | A copy appears; the file has no addresses or keys |
+| 4.6 | iPad with a keyboard: ⌘E, ⌘[, ⌘] | Edit mode, previous and next page |
+| 4.7 | Largest Dynamic Type, VoiceOver on the edit buttons | Text fits; buttons read "Move earlier", "Change size, now medium", "Remove CPU" |
+
 Screens can be previewed without a Mac: launch the app with `-demo welcome|awaiting|problem|connected|reconnecting|asleep|unreachable|update|identity|removed`.

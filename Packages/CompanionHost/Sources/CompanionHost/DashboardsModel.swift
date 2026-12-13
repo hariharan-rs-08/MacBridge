@@ -1,0 +1,238 @@
+import BridgeProtocol
+import CompanionRenderer
+import CompanionSession
+import CompanionStore
+import Foundation
+import Observation
+
+/// The paired Mac's dashboards (docs 4.10, FR-09): followed live from
+/// `dashboards.list`, cached for offline display, edited with revision
+/// checks so two devices never overwrite each other silently.
+@MainActor
+@Observable
+public final class DashboardsModel {
+    public private(set) var dashboards: [Dashboard] = []
+    public var selectedDashboardID: UUID?
+    public var selectedPage = 0
+    public var editing = false
+    /// Shown after a conflict or a refused save.
+    public private(set) var notice: String?
+
+    private let cache: CompanionCache
+    private var agentID: UUID?
+    private var session: CompanionSession?
+    private var listTask: Task<Void, Never>?
+
+    public init(cache: CompanionCache = CompanionCache()) {
+        self.cache = cache
+    }
+
+    public var selected: Dashboard? {
+        dashboards.first { $0.id == selectedDashboardID } ?? dashboards.first
+    }
+
+    public var page: DashboardPage? {
+        guard let selected, !selected.pages.isEmpty else { return nil }
+        return selected.pages[min(selectedPage, selected.pages.count - 1)]
+    }
+
+    /// Shows the cached dashboards for a Mac before the connection is up.
+    public func showCached(for agentID: UUID) {
+        self.agentID = agentID
+        if dashboards.isEmpty, let entry = cache.load(agentID) { dashboards = entry.dashboards }
+    }
+
+    public func connected(to session: CompanionSession, agentID: UUID) {
+        guard self.session !== session else { return }
+        self.session = session
+        self.agentID = agentID
+        listTask?.cancel()
+        listTask = Task { [weak self] in
+            for await message in await session.subscribe(.dashboardsList, Empty()) {
+                guard let list = message.body(as: DashboardList.self) else { continue }
+                self?.received(list.dashboards)
+            }
+        }
+    }
+
+    public func reset() {
+        listTask?.cancel()
+        listTask = nil
+        session = nil
+        if let agentID { cache.remove(agentID) }
+        agentID = nil
+        dashboards = []
+        selectedDashboardID = nil
+        selectedPage = 0
+        editing = false
+    }
+
+    func received(_ list: [Dashboard]) {
+        dashboards = list
+        if let agentID { cache.update(agentID) { $0.dashboards = list } }
+    }
+
+    public func dismissNotice() { notice = nil }
+
+    // MARK: - Editing (FR-09)
+
+    public func addWidget(kind: String) async {
+        await edit { dashboard, page in
+            dashboard.pages[page].widgets.append(DashboardWidget(kind: kind, size: .medium))
+        }
+    }
+
+    public func removeWidget(_ id: UUID) async {
+        await edit { dashboard, page in dashboard.pages[page].widgets.removeAll { $0.id == id } }
+    }
+
+    /// Moves a widget earlier (-1) or later (+1) on its page.
+    public func moveWidget(_ id: UUID, by offset: Int) async {
+        await edit { dashboard, page in
+            var widgets = dashboard.pages[page].widgets
+            guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
+            let target = min(max(index + offset, 0), widgets.count - 1)
+            widgets.insert(widgets.remove(at: index), at: target)
+            dashboard.pages[page].widgets = widgets
+        }
+    }
+
+    public func resizeWidget(_ id: UUID) async {
+        await edit { dashboard, page in
+            guard let index = dashboard.pages[page].widgets.firstIndex(where: { $0.id == id }) else { return }
+            dashboard.pages[page].widgets[index].size = dashboard.pages[page].widgets[index].size.next
+        }
+    }
+
+    public func addPage(named name: String) async {
+        await edit { dashboard, _ in dashboard.pages.append(DashboardPage(name: Self.clean(name, or: "Page"))) }
+        if let selected { selectedPage = selected.pages.count - 1 }
+    }
+
+    public func renamePage(to name: String) async {
+        await edit { dashboard, page in dashboard.pages[page].name = Self.clean(name, or: dashboard.pages[page].name) }
+    }
+
+    public func deletePage() async {
+        await edit { dashboard, page in
+            guard dashboard.pages.count > 1 else { return }
+            dashboard.pages.remove(at: page)
+        }
+        selectedPage = max(0, selectedPage - 1)
+    }
+
+    public func renameDashboard(to name: String) async {
+        await edit { dashboard, _ in dashboard.name = Self.clean(name, or: dashboard.name) }
+    }
+
+    public func createDashboard(named name: String) async {
+        let dashboard = Dashboard(name: Self.clean(name, or: "Dashboard"), pages: [DashboardPage(name: "Main")])
+        if await save(dashboard) {
+            selectedDashboardID = dashboard.id
+            selectedPage = 0
+        }
+    }
+
+    public func duplicateDashboard() async {
+        guard let selected, let copy = DashboardExport.importing((try? JSONEncoder().encode(DashboardExport(dashboard: selected))) ?? Data()) else { return }
+        var named = copy
+        named.name = String("\(selected.name) copy".prefix(Dashboard.maxNameLength))
+        if await save(named) { selectedDashboardID = named.id }
+    }
+
+    public func deleteDashboard() async {
+        guard let selected, let session else { return }
+        do throws(CompanionSession.RequestError) {
+            _ = try await session.request(.dashboardsDelete, DashboardDelete(id: selected.id, revision: selected.revision), as: Empty.self)
+            selectedDashboardID = nil
+            selectedPage = 0
+        } catch {
+            show(error)
+        }
+    }
+
+    /// The selected dashboard as a file to share (no keys or addresses).
+    public func exportSelected() -> Data? {
+        guard let selected else { return nil }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try? encoder.encode(DashboardExport(dashboard: selected))
+    }
+
+    @discardableResult
+    public func importDashboard(_ data: Data) async -> Bool {
+        guard let dashboard = DashboardExport.importing(data) else {
+            notice = "That file isn't a MacBridge dashboard."
+            return false
+        }
+        let ok = await save(dashboard)
+        if ok { selectedDashboardID = dashboard.id }
+        return ok
+    }
+
+    // MARK: - Saving
+
+    private func edit(_ change: (inout Dashboard, Int) -> Void) async {
+        guard var dashboard = selected, !dashboard.pages.isEmpty else { return }
+        let page = min(selectedPage, dashboard.pages.count - 1)
+        change(&dashboard, page)
+        // Show the change at once; the Mac's answer (or the stream) confirms it.
+        if let index = dashboards.firstIndex(where: { $0.id == dashboard.id }) { dashboards[index] = dashboard }
+        _ = await save(dashboard)
+    }
+
+    @discardableResult
+    private func save(_ dashboard: Dashboard) async -> Bool {
+        guard let session else {
+            notice = "Connect to the Mac to change dashboards."
+            return false
+        }
+        do throws(CompanionSession.RequestError) {
+            let saved = try await session.request(.dashboardsSave, dashboard, as: DashboardSaved.self)
+            if let index = dashboards.firstIndex(where: { $0.id == dashboard.id }) {
+                dashboards[index].revision = saved.revision
+            } else {
+                var stored = dashboard
+                stored.revision = saved.revision
+                dashboards.append(stored)
+            }
+            return true
+        } catch {
+            show(error)
+            return false
+        }
+    }
+
+    private func show(_ error: CompanionSession.RequestError) {
+        switch error {
+        case let .refused(wire):
+            notice = wire.message
+            if wire.code == .storeConflict, let session { Task { await self.reload(session) } }
+        case .notConnected: notice = "Connect to the Mac to change dashboards."
+        case .timedOut: notice = "The Mac didn't answer."
+        case .unexpectedResponse: notice = "The Mac answered something unexpected."
+        }
+    }
+
+    private func reload(_ session: CompanionSession) async {
+        if let list = try? await session.request(.dashboardsList, Empty(), as: DashboardList.self) { received(list.dashboards) }
+    }
+
+    static func clean(_ name: String, or fallback: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? fallback : String(trimmed.prefix(Dashboard.maxNameLength))
+    }
+}
+
+extension DashboardsModel {
+    /// Screenshots and UI tests: a dashboard of the demo catalog.
+    public func loadDemo() {
+        dashboards = [Dashboard(name: "Studio Mac", pages: [
+            DashboardPage(name: "Activity", widgets: [
+                DashboardWidget(kind: "cpu.overview", size: .medium),
+                DashboardWidget(kind: "memory.overview", size: .medium),
+            ]),
+            DashboardPage(name: "Controls"),
+        ])]
+    }
+}

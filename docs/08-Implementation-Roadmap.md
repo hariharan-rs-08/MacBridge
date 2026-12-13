@@ -156,6 +156,30 @@ Exit criteria:
 
 ## Phase 4: dashboard builder and iPad experience
 
+**Status (13 Dec 2026): complete** in code and automated tests:
+
+- Protocol: `Dashboard` (pages of widget placements with size and options),
+  `dashboards.list` (streams every change to every session),
+  `dashboards.save` (revision check, `store.conflict` with the current
+  revision), `dashboards.delete`; export format `macbridge.dashboard`
+  (layout only, new IDs on import).
+- `AgentCatalog.DashboardsHandler`: `dashboards.json` (versioned, signed on
+  the Mac, schema-1 fixture), first dashboard from the catalog (Activity
+  and Controls pages), limits (20 dashboards, 10 pages, 30 widgets).
+- Companion: `DashboardsModel` (live list, edits with revisions, conflict
+  notice and reload, import/export), `CompanionCache` per Mac (dashboards
+  and catalog) so the dashboard draws offline.
+- UI: pages, `SpanGrid` (2 columns on iPhone, 4 on iPad; small, medium,
+  large spans), edit mode (move, resize, remove, add from the catalog,
+  pages, dashboards), share and import, ⌘E / ⌘[ / ⌘] on iPad; a widget
+  the Mac no longer offers shows "needs attention" instead of vanishing.
+- Accessibility: edit controls labelled; checked at the largest text size
+  (chart axes capped, values scale).
+- Tests: model limits and import/export, handler revisions, conflicts,
+  persistence and streaming, schema fixture; end to end: two iPhones
+  edit one Mac's dashboard live, a stale save conflicts, offline display
+  from the cache, export has no addresses or keys.
+
 Build:
 
 - Widget catalog in `AgentCatalog`, with typed configuration schemas.

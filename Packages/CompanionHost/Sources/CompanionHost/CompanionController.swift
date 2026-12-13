@@ -4,6 +4,7 @@ import BridgeProtocol
 import BridgeSecurity
 import CompanionRenderer
 import CompanionSession
+import CompanionStore
 import Foundation
 import Network
 import Observation
@@ -77,6 +78,7 @@ public final class CompanionController {
         public var discovery: Bool
         /// The protocol range this build speaks (tests vary it, docs 4.16).
         public var protocolVersions = VersionRange(ProtocolVersion.supported)
+        public var cache = CompanionCache()
 
         public init(macs: any PairedMacStore, identity: @escaping @Sendable () async throws -> DeviceIdentity, device: DeviceInfo,
                     appVersion: String, clock: any BridgeClock = SystemClock(), policy: BackoffPolicy = .standard,
@@ -107,6 +109,8 @@ public final class CompanionController {
     public private(set) var history: [String] = []
     /// The dashboard's widgets and values (ADR-020).
     public let widgets = LiveWidgets()
+    /// The Mac's dashboards (docs 4.10).
+    public let dashboards: DashboardsModel
 
     public let dependencies: Dependencies
     private var identity: DeviceIdentity?
@@ -118,6 +122,8 @@ public final class CompanionController {
 
     public init(dependencies: Dependencies) {
         self.dependencies = dependencies
+        dashboards = DashboardsModel(cache: dependencies.cache)
+        widgets.cache = dependencies.cache
     }
 
     // MARK: - Life cycle
@@ -239,6 +245,8 @@ public final class CompanionController {
     private func connect(to mac: PairedMac) async {
         await session?.disconnect()
         widgets.reset()
+        widgets.showCached(for: mac.agentID)
+        dashboards.showCached(for: mac.agentID)
         stateTask?.cancel()
         self.mac = mac
         do {
@@ -266,7 +274,10 @@ public final class CompanionController {
         if history.count > 200 { history.removeFirst(history.count - 200) }
         if case .connected = state, let session {
             welcome = await session.welcome
-            if let welcome { await widgets.connected(to: session, capabilities: welcome.capabilities) }
+            if let welcome {
+                await widgets.connected(to: session, capabilities: welcome.capabilities)
+                dashboards.connected(to: session, agentID: welcome.agentID)
+            }
         }
         if state == .unpaired, let mac {
             // The Mac removed this device: its credentials are useless now.
@@ -314,6 +325,7 @@ public final class CompanionController {
         mac = nil
         welcome = nil
         widgets.reset()
+        dashboards.reset()
         screen = .welcome
     }
 
@@ -374,5 +386,14 @@ public final class CompanionController {
     private func hello() -> Hello {
         Hello(protocolVersions: dependencies.protocolVersions, rendererLevel: CompanionRendererModule.rendererLevel,
               primitives: UINode.level1Types.sorted(), locale: Locale.current.identifier, appVersion: dependencies.appVersion)
+    }
+}
+
+extension CompanionController.Dependencies {
+    /// Tests and previews: an offline cache in a temporary folder.
+    public func withTemporaryCache() -> Self {
+        var copy = self
+        copy.cache = CompanionCache(folder: FileManager.default.temporaryDirectory.appendingPathComponent("cache-\(UUID().uuidString)"))
+        return copy
     }
 }

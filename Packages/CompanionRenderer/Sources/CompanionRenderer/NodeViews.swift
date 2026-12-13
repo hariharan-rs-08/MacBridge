@@ -170,7 +170,7 @@ private struct ChartView: View {
         }
         .chartXAxis(.hidden)
         .chartYAxis {
-            AxisMarks(position: .leading) { mark in
+            AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { mark in
                 AxisGridLine()
                 AxisValueLabel {
                     if let v = mark.as(Double.self) { Text(Formatting.string(v, format)).font(.caption2) }
@@ -178,6 +178,9 @@ private struct ChartView: View {
             }
         }
         .modifier(OptionalYDomain(range: node.range))
+        // Axis labels stay legible at the largest text sizes; the spoken
+        // summary carries the values for VoiceOver.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(height: 90)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(node.label)

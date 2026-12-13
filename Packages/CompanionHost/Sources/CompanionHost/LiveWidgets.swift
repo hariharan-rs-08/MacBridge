@@ -1,6 +1,7 @@
 import BridgeProtocol
 import CompanionRenderer
 import CompanionSession
+import CompanionStore
 import Foundation
 import Observation
 
@@ -43,8 +44,24 @@ public final class LiveWidgets: WidgetDataSource {
         public let title: String
     }
     public static let historyLength = 120
+    /// Keeps the catalog so widgets draw before the connection (docs 4.14).
+    var cache: CompanionCache?
+    private var agentID: UUID?
 
     public init() {}
+
+    /// Draws the cached catalog for a Mac until the live one arrives.
+    func showCached(for agentID: UUID) {
+        self.agentID = agentID
+        guard report == nil, let entry = cache?.load(agentID), let definition = entry.catalogDefinition else { return }
+        report = CatalogLoader.load(Data(definition.utf8), rendererLevel: CompanionRendererModule.rendererLevel)
+        cachedVersion = entry.catalogVersion
+    }
+
+    /// The validated widget for a dashboard entry, by catalog ID.
+    public func widget(kind: String) -> ValidatedWidget? {
+        widgets.first { $0.id == kind }
+    }
 
     /// The widgets to show, in catalog order.
     public var widgets: [ValidatedWidget] { report?.widgets ?? [] }
@@ -66,6 +83,12 @@ public final class LiveWidgets: WidgetDataSource {
                                             availableOperations: availableOperations)
                 cachedVersion = report?.catalogError == nil ? answer.catalogVersion : nil
                 problem = report?.catalogError
+                if report?.catalogError == nil, let agentID {
+                    cache?.update(agentID) { $0.catalogVersion = answer.catalogVersion; $0.catalogDefinition = definition }
+                }
+            } else if let current = report, current.catalogVersion != nil {
+                // Unchanged: re-check the cached definitions against today's capabilities.
+                report = current
             }
         } catch {
             problem = "Couldn't load widgets from the Mac."
@@ -78,6 +101,7 @@ public final class LiveWidgets: WidgetDataSource {
 
     /// Forget everything (another Mac, or forgotten).
     public func reset() {
+        agentID = nil
         metricsTask?.cancel()
         metricsTask = nil
         stateTask?.cancel()

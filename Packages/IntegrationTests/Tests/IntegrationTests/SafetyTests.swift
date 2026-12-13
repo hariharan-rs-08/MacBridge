@@ -16,7 +16,12 @@ struct SafetyTests {
         ControlsHandler(controls: FakeSystemControls(), settings: { ControlSettings() }),
         try! CatalogHandler(widgets: []),
         GrantRequests { _ in },
+        DashboardsHandler(folder: FileManager.default.temporaryDirectory) { [] },
     ]
+
+    /// Commands any paired session may send (docs 4.3: dashboards belong to
+    /// every device of the Mac). Reviewed list: anything else needs a grant.
+    static let anySessionCommands: Set<OperationID> = [.dashboardsSave, .dashboardsDelete]
 
     @Test func noShellLikeOperationExists() {
         let words = ["shell", "exec", "script", "eval", "spawn", "terminal", "command.run"]
@@ -27,7 +32,7 @@ struct SafetyTests {
 
     @Test func everyCommandNeedsAPermission() {
         for handler in Self.handlers {
-            for policy in handler.policies where policy.kind == .command {
+            for policy in handler.policies where policy.kind == .command && !Self.anySessionCommands.contains(policy.op) {
                 #expect(policy.permission != nil, "\(policy.op) is a command without a permission")
             }
         }

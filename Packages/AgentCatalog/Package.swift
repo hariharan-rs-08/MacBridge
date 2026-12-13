@@ -13,6 +13,7 @@
     .package(path: "../BridgeCore"),
     .package(path: "../AgentRuntime"),
     .package(path: "../AgentStore"),
+    .package(path: "../BridgeTestSupport"),
 ],
         targets: [
             .target(
@@ -26,7 +27,8 @@
             ),
             .testTarget(
                 name: "AgentCatalogTests",
-                dependencies: ["AgentCatalog"]
+                dependencies: ["AgentCatalog", .product(name: "BridgeTestSupport", package: "BridgeTestSupport")],
+                resources: [.copy("Fixtures")]
             ),
         ],
         swiftLanguageModes: [.v6]

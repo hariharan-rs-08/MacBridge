@@ -2,6 +2,8 @@ import AgentCapabilities
 import AgentCatalog
 import AgentHost
 import AgentMonitoring
+import AgentStore
+import BridgeProtocol
 
 /// Registers the feature packages' handlers with the router (docs 3.4).
 /// Each phase adds its handlers here.
@@ -15,5 +17,8 @@ enum FeatureHandlers {
         if let catalog = try? CatalogHandler(widgets: MonitoringWidgets.all + ControlWidgets.all) {
             controller.register(catalog)
         }
+        controller.register(DashboardsHandler(folder: AgentPaths.applicationSupport, signer: KeychainStoreKey()) {
+            [WidgetCatalog.firstDashboard(monitoring: MonitoringWidgets.all, controls: ControlWidgets.all)]
+        })
     }
 }
