@@ -279,6 +279,11 @@ Exit criteria:
 
 ## Phase 7: USB connectivity
 
+**Status (14 Dec 2026): built**; tests are written and compiled, and run
+in the final test pass. See ADR-016 "As built and security review".
+Without a cable, `USBFlowTests` let the agent's bridge dial the iPhone
+link over loopback, so the handshake, splice and mutual TLS run for real.
+
 Can start after Phase 1. Build:
 
 - `AgentUSB`: usbmuxd client, device attach/detach, pipe pool.

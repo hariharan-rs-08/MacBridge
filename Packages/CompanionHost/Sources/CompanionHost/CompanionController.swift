@@ -79,10 +79,14 @@ public final class CompanionController {
         /// The protocol range this build speaks (tests vary it, docs 4.16).
         public var protocolVersions = VersionRange(ProtocolVersion.supported)
         public var cache = CompanionCache()
+        /// Whether to run the USB link (off in tests; on in the app).
+        public var usb = false
 
         public init(macs: any PairedMacStore, identity: @escaping @Sendable () async throws -> DeviceIdentity, device: DeviceInfo,
                     appVersion: String, clock: any BridgeClock = SystemClock(), policy: BackoffPolicy = .standard,
-                    settings: CompanionSession.Settings = .init(), registry: OperationRegistry = .v1, discovery: Bool = true) {
+                    settings: CompanionSession.Settings = .init(), registry: OperationRegistry = .v1, discovery: Bool = true,
+                    usb: Bool = false) {
+            self.usb = usb
             self.macs = macs
             self.identity = identity
             self.device = device
@@ -113,6 +117,9 @@ public final class CompanionController {
     public let dashboards: DashboardsModel
     /// The Mac's automations and alerts (FR-10, FR-11).
     public let automations = AutomationsModel()
+    /// USB to the paired Mac (ADR-016); listens only in the foreground.
+    public let usb: USBLink
+    private let usbPairing = PairingBox()
 
     public let dependencies: Dependencies
     private var identity: DeviceIdentity?
@@ -126,6 +133,8 @@ public final class CompanionController {
         self.dependencies = dependencies
         dashboards = DashboardsModel(cache: dependencies.cache)
         widgets.cache = dependencies.cache
+        let box = usbPairing
+        usb = USBLink { box.get() }
     }
 
     // MARK: - Life cycle
@@ -140,9 +149,13 @@ public final class CompanionController {
         await connect(to: saved)
     }
 
-    public func enterBackground() async { await session?.enterBackground() }
+    public func enterBackground() async {
+        await session?.enterBackground()
+        await usb.stop()
+    }
 
     public func enterForeground() async {
+        if dependencies.usb { _ = await usb.start() }
         await session?.enterForeground()
         if localNetworkDenied { restartBrowsing() }
     }
@@ -253,9 +266,11 @@ public final class CompanionController {
         self.mac = mac
         do {
             let identity = try await loadIdentity()
+            usbPairing.set(USBLink.Pairing(agentID: mac.agentID, deviceID: mac.deviceID, key: mac.usbLinkKey))
+            if dependencies.usb { _ = await usb.start() }
             let session = CompanionSession(mac: mac, identity: identity.identity, hello: hello(), clock: dependencies.clock,
                                            policy: dependencies.policy, settings: dependencies.settings,
-                                           registry: dependencies.registry)
+                                           registry: dependencies.registry, usb: dependencies.usb ? usb : nil)
             self.session = session
             screen = .mac(.connecting)
             stateTask = Task { [weak self] in
@@ -330,6 +345,8 @@ public final class CompanionController {
         widgets.reset()
         dashboards.reset()
         automations.reset()
+        usbPairing.set(nil)
+        await usb.stop()
         screen = .welcome
     }
 
@@ -400,4 +417,12 @@ extension CompanionController.Dependencies {
         copy.cache = CompanionCache(folder: FileManager.default.temporaryDirectory.appendingPathComponent("cache-\(UUID().uuidString)"))
         return copy
     }
+}
+
+/// The current pairing, readable from the USB link's queue.
+final class PairingBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: USBLink.Pairing?
+    func set(_ new: USBLink.Pairing?) { lock.withLock { value = new } }
+    func get() -> USBLink.Pairing? { lock.withLock { value } }
 }

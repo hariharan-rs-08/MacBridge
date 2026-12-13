@@ -123,4 +123,18 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 | 6.6 | Webhooks on; New automation with "Webhook"; run the curl example shown | 204 and the automation runs; the same request again is refused (replay) |
 | 6.7 | Remove the iPhone on the Mac while it owns an automation | The automation shows "Its device was removed" and doesn't run |
 
+
+## Phase 7 checks (docs 7.8; a cable is needed)
+
+| # | Check | Expected |
+|---|---|---|
+| 7.1 | Connect the iPhone by cable (trusted, unlocked), app open | The status chip shows "Connected · USB" within a few seconds |
+| 7.2 | Turn Wi-Fi off on the iPhone while on USB | Stays connected over USB |
+| 7.3 | Pull the cable while connected | Back to Wi-Fi within a few seconds; the dashboard keeps updating |
+| 7.4 | Mac on an untrusted network, iPhone on USB | Still connects over USB (USB doesn't depend on network trust) |
+| 7.5 | Two iPhones by cable | Both connect over USB |
+| 7.6 | Lock the iPhone, sleep the Mac | Reconnects after unlocking / waking |
+| 7.7 | Switch macOS user while on USB | The other account's MacBridge doesn't take the device; switching back reconnects |
+| 7.8 | Developer ID build (when signing exists) | Same as 7.1: the hardened runtime can reach usbmuxd |
+
 Screens can be previewed without a Mac: launch the app with `-demo welcome|awaiting|problem|connected|reconnecting|asleep|unreachable|update|identity|removed`.

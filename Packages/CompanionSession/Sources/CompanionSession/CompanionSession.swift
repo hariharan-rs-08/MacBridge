@@ -39,6 +39,8 @@ public actor CompanionSession {
     private let clock: any BridgeClock
     private let settings: Settings
     private let registry: OperationRegistry
+    private let usb: USBLink?
+    private var usbWatcher: Task<Void, Never>?
     private let queue = DispatchQueue(label: "macbridge.session")
 
     private var machine: ConnectionMachine
@@ -69,8 +71,10 @@ public actor CompanionSession {
     private var streamOwners: [UUID: UUID] = [:]
 
     public init(mac: PairedMac, identity: SecIdentity, hello: Hello, clock: any BridgeClock = SystemClock(),
-                policy: BackoffPolicy = .standard, settings: Settings = Settings(), registry: OperationRegistry = .v1) {
+                policy: BackoffPolicy = .standard, settings: Settings = Settings(), registry: OperationRegistry = .v1,
+                usb: USBLink? = nil) {
         self.registry = registry
+        self.usb = usb
         self.mac = mac
         self.identity = IdentityBox(identity)
         self.hello = hello
@@ -84,7 +88,32 @@ public actor CompanionSession {
 
     // MARK: - Commands from the app
 
-    public func start() { handle(.start(hasPairedMac: true)) }
+    public func start() {
+        watchUSB()
+        handle(.start(hasPairedMac: true))
+    }
+
+    /// docs 7.6: switch to USB when a pipe appears, and back to Wi-Fi at
+    /// once when USB goes away (a transport-switch goodbye skips the backoff).
+    private func watchUSB() {
+        guard let usb, usbWatcher == nil else { return }
+        usbWatcher = Task { [weak self] in
+            for await available in usb.changes {
+                await self?.usbChanged(available)
+            }
+        }
+    }
+
+    private func usbChanged(_ available: Bool) {
+        switch machine.state {
+        case .connected(.wifi) where available, .connected(.usb) where !available:
+            handle(.goodbye(.transportSwitch))
+        case .reconnecting where available, .failed(.unreachable) where available, .macUnavailable where available:
+            handle(.networkChanged)
+        default:
+            break
+        }
+    }
     public func disconnect() { handle(.userDisconnected) }
     public func enterBackground() { handle(.backgrounded) }
     public func enterForeground() { handle(.foregrounded) }
@@ -275,16 +304,34 @@ public actor CompanionSession {
         let parameters = BridgeTLS.clientParameters(identity: identity.identity, agentPin: mac.agentPin, queue: queue) {
             if let pin = $0 { observer.set(pin) }
         }
-        let connection = NWConnection(to: endpoint, using: parameters)
         let queue = self.queue
         let timeout = settings.connectTimeout
+        let usb = self.usb
         Task {
+            // docs 7.6: USB first when the link has an authenticated pipe.
+            if let usb, let splice = await usb.prepareSplice(), let port = NWEndpoint.Port(rawValue: splice.port) {
+                let connection = NWConnection(to: .hostPort(host: "127.0.0.1", port: port), using: parameters)
+                let opening = Task { await Connector.open(connection, queue: queue, timeout: timeout) }
+                // The splice accepts only this client: tell it our local port.
+                for _ in 0..<300 {
+                    if case let .hostPort(_, local)? = connection.currentPath?.localEndpoint {
+                        splice.admit(clientPort: local.rawValue)
+                        break
+                    }
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+                let outcome = await opening.value
+                await self.connectionOpened(outcome, connection, observer, generation, kind: .usb)
+                return
+            }
+            let connection = NWConnection(to: endpoint, using: parameters)
             let outcome = await Connector.open(connection, queue: queue, timeout: timeout)
-            await self.connectionOpened(outcome, connection, observer, generation)
+            await self.connectionOpened(outcome, connection, observer, generation, kind: .wifi)
         }
     }
 
-    private func connectionOpened(_ outcome: Connector.Outcome, _ connection: NWConnection, _ observer: PinObserver, _ generation: Int) async {
+    private func connectionOpened(_ outcome: Connector.Outcome, _ connection: NWConnection, _ observer: PinObserver, _ generation: Int,
+                                  kind: TransportKind) async {
         guard generation == self.generation else {
             connection.cancel()
             return
@@ -307,7 +354,7 @@ public actor CompanionSession {
         self.rpc = rpc
         await rpc.start()
         lastReceived = clock.now
-        handle(.transportUp(.wifi))
+        handle(.transportUp(kind))
         handle(.tlsEstablished)
     }
 

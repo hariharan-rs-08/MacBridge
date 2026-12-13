@@ -1,5 +1,6 @@
 import AgentAutomation
 import AgentHost
+import AgentUSB
 import AppKit
 import SwiftUI
 
@@ -29,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let developerSettings = DeveloperSettingsStore()
     let webhooks = WebhookStore()
     var automations: AutomationEngine?
+    var usb: USBBridge?
     lazy var windows = WindowPresenter(controller: controller, controls: controlSettings, developer: developerSettings)
     private var watcher: Task<Void, Never>?
 
@@ -36,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let engine = FeatureHandlers.register(with: controller, controls: controlSettings, developer: developerSettings, webhooks: webhooks)
         automations = engine
         windows.automations = (engine, webhooks)
+        startUSB()
         if let index = CommandLine.arguments.firstIndex(of: "--self-check"), index + 1 < CommandLine.arguments.count {
             Task { await SelfCheck.run(writingTo: CommandLine.arguments[index + 1]) }
             return
@@ -46,6 +49,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             windows.showWelcome()
         }
         watcher = Task { [weak self] in await self?.watchForApprovals() }
+    }
+
+    /// USB pipes through usbmuxd (ADR-016); only while this account is at the screen (4.17).
+    private func startUSB() {
+        let controller = controller
+        let bridge = USBBridge(keys: { id in await controller.usbLinkKey(for: id) },
+                               bridgePort: { await MainActor.run { controller.usbBridgePort } })
+        usb = bridge
+        Task { await bridge.start() }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { _ in
+            Task { await bridge.stop() }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { _ in
+            Task { await bridge.start() }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

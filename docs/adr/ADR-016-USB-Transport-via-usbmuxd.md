@@ -37,6 +37,28 @@ Option 1, as specified in [7.4](../07-Connectivity-and-USB.md#74-usb-design):
 - 2 pipes per device (active + spare).
 - Not available in any sandboxed build.
 
+## As built and security review (Phase 7)
+
+Built: `AgentUSB` (usbmuxd codec and client, USB-only devices, pipe
+handshake, 2-pipe pool, splice into the agent's **loopback listener**,
+which runs on every network so USB doesn't depend on network trust), and
+the companion's `USBLink` (127.0.0.1:47810 in the foreground only,
+single-use splice port bound to the app's own client port). The session
+prefers USB and switches with a transport-switch reconnect (not
+make-before-break: decision log).
+
+| Threat | Mitigation in the build |
+|---|---|
+| Another Mac process dials the iPhone port through usbmuxd | Must answer `AUTH` with the HMAC of a fresh 256-bit nonce under `usbLinkKey`; checked in constant time; unknown or revoked device IDs get no key on the agent side |
+| Another iPhone app connects to 127.0.0.1:47810 | It is just another pipe source: the link authenticates the Mac, not the caller, and pipes only feed the app's own TLS client |
+| Another iPhone app connects to the splice port | Accepted only if its source port is the app's own TLS client's local port; the listener stops after one connection and closes after 10 s |
+| A process on the Mac connects to the loopback bridge listener | Mutual TLS with SPKI pins and the pre-auth limits, as on Wi-Fi |
+| Replay or tampering inside a pipe | TLS 1.3 end to end; the handshake lines carry no secrets |
+| A hung pipe | Lines are at most 200 bytes, read byte by byte; connect and splice timeouts |
+
+Open: the Developer ID build's access to `/var/run/usbmuxd` under the
+hardened runtime is checked on devices ([test guide](../13-Test-Guide.md) 7.x).
+
 ## Consequences
 
 - USB needs a QR pairing first (over Wi-Fi). USB-only pairing is possible later, because the claim is transport-independent, but is out of scope.

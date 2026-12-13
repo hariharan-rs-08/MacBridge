@@ -92,6 +92,8 @@ items that were waiting for a decision; each can be changed after testing.
 | Automation editor | On the Mac only for now; devices can list, run, enable/disable their own and see history (the API already accepts device-owned automations) |
 | Webhook LAN binding with TLS (6.9) | Not built: the listener binds to 127.0.0.1 only |
 | Notifications 6b (iCloud) | Not in scope (decided earlier) |
+| Switching between Wi-Fi and USB (7.6) | A transport-switch reconnect (no backoff) instead of make-before-break; subscriptions come back by themselves |
+| USB with several paired Macs on the companion | The companion pairs with one Mac at a time today, so the pipe hello names that pairing's device ID |
 
 ## 10.3 Open decisions
 

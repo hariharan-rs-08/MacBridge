@@ -52,7 +52,8 @@ enum AppEnvironment {
             device: DeviceInfo(name: name, platform: UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS" : "iOS",
                                model: modelIdentifier()),
             appVersion: version,
-            discovery: demoScreen == nil)
+            discovery: demoScreen == nil,
+            usb: demoScreen == nil)
     }
 
     static func modelIdentifier() -> String {

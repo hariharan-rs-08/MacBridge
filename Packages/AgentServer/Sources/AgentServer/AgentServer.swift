@@ -60,6 +60,7 @@ public final class AgentServer: @unchecked Sendable {
     public let events: AsyncStream<ServerEvent>
     let eventSink: AsyncStream<ServerEvent>.Continuation
     private var listener: NWListener?
+    private var loopbackListener: NWListener?
 
     public init(configuration: AgentConfiguration, identity: SecIdentity, registry: any DeviceRegistry,
                 pairing: PairingCoordinator, clock: any BridgeClock = SystemClock(),
@@ -85,16 +86,44 @@ public final class AgentServer: @unchecked Sendable {
     /// Starts listening; returns the port.
     @discardableResult
     public func start() async throws -> UInt16 {
+        let listener = try makeListener(requiredInterface: configuration.requiredInterface, port: configuration.port,
+                                        advertise: configuration.advertise)
+        self.listener = listener
+        return try await run(listener)
+    }
+
+    /// A second listener on 127.0.0.1 for USB pipes (ADR-016, docs 7.4):
+    /// they arrive over loopback whatever network the Mac is on, and still
+    /// need mutual TLS. Returns its port.
+    @discardableResult
+    public func startLoopback() async throws -> UInt16 {
+        if let port = loopbackListener?.port?.rawValue { return port }
+        let listener = try makeListener(localHost: "127.0.0.1", port: 0, advertise: false)
+        loopbackListener = listener
+        return try await run(listener)
+    }
+
+    public var loopbackPort: UInt16? { loopbackListener?.port?.rawValue }
+    /// The network listener's port; nil when only loopback (USB) is served.
+    public var networkPort: UInt16? { listener?.port?.rawValue }
+
+    private func makeListener(requiredInterface: NWInterface? = nil, localHost: NWEndpoint.Host? = nil, port: UInt16,
+                              advertise: Bool) throws -> NWListener {
         let parameters = BridgeTLS.serverParameters(identity: identity, queue: queue)
         parameters.allowLocalEndpointReuse = true
-        if let interface = configuration.requiredInterface { parameters.requiredInterface = interface }
-        let listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: configuration.port) ?? .any)
-        if configuration.advertise {
+        if let requiredInterface { parameters.requiredInterface = requiredInterface }
+        let listener: NWListener
+        if let localHost {
+            parameters.requiredLocalEndpoint = .hostPort(host: localHost, port: NWEndpoint.Port(rawValue: port) ?? .any)
+            listener = try NWListener(using: parameters)
+        } else {
+            listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: port) ?? .any)
+        }
+        if advertise {
             let advert = ServiceAdvert(agentID: configuration.agentID, protocolMin: ProtocolVersion.supported.lowerBound,
                                        protocolMax: ProtocolVersion.supported.upperBound)
             listener.service = NWListener.Service(name: configuration.agentName, type: BridgeService.type, txtRecord: advert.txtRecord)
         }
-        self.listener = listener
         listener.newConnectionHandler = { [weak self] connection in
             guard let self else { connection.cancel(); return }
             // Refused before TLS: addresses outside FR-02, and too many
@@ -114,7 +143,11 @@ public final class AgentServer: @unchecked Sendable {
                 await self.sessions.remove(session.id)
             }
         }
-        return try await withCheckedThrowingContinuation { continuation in
+        return listener
+    }
+
+    private func run(_ listener: NWListener) async throws -> UInt16 {
+        try await withCheckedThrowingContinuation { continuation in
             let once = Once()
             listener.stateUpdateHandler = { state in
                 switch state {
@@ -131,6 +164,8 @@ public final class AgentServer: @unchecked Sendable {
     public func stop(_ reason: GoodbyeReason = .restarting) async {
         listener?.cancel()
         listener = nil
+        loopbackListener?.cancel()
+        loopbackListener = nil
         for session in await sessions.all() {
             await session.close(goodbye: reason)
         }

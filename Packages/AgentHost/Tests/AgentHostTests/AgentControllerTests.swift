@@ -184,7 +184,8 @@ struct TrustedNetworkTests {
         let mac = controller(FixedNetworkProvider(FixedNetworkProvider.home))
         await mac.start()
         #expect(mac.sharing == .untrustedNetwork)
-        #expect(mac.server == nil)
+        #expect(mac.server?.networkPort == nil, "nothing listens on the network")
+        #expect(mac.server?.loopbackPort != nil, "USB pipes still work (docs 7.4)")
         await mac.trustCurrentNetwork()
         if case .on = mac.sharing {} else { Issue.record("trusting should start sharing") }
         #expect(mac.currentTrustedNetwork?.label.hasPrefix("Wi-Fi network") == true)

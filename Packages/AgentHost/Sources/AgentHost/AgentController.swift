@@ -184,10 +184,12 @@ public final class AgentController {
             // ADR-019: listen only on a trusted network, bound to its interface.
             currentNetwork = await dependencies.networks.current()
             guard let network = currentNetwork else {
+                try await startUSBOnly()
                 sharing = .offline
                 return
             }
             guard trust?.isTrusted(network) == true else {
+                try await startUSBOnly()
                 sharing = .untrustedNetwork
                 return
             }
@@ -282,6 +284,15 @@ public final class AgentController {
     }
 
     /// A path change: serve, or stop, according to the new network's trust.
+    /// The loopback port USB pipes are spliced into (ADR-016).
+    public var usbBridgePort: UInt16? { server?.loopbackPort }
+
+    /// A paired device's `usbLinkKey` (ADR-013), nil when unknown or revoked.
+    public func usbLinkKey(for deviceID: UUID) async -> Data? {
+        guard let record = await registry?.device(id: deviceID), !record.revoked, record.usbLinkKey.count == 32 else { return nil }
+        return record.usbLinkKey
+    }
+
     public func networkChanged() async {
         for hook in onEvent { await hook("networkChanged") }
         switch sharing {
@@ -368,7 +379,20 @@ public final class AgentController {
         keyStorage = existing!.storage
     }
 
-    private func startServer(on interface: NWInterface?) async throws {
+    /// USB is never affected by network trust (ADR-019, docs 7.4): with no
+    /// trusted network the server runs with only its loopback listener.
+    private func startUSBOnly() async throws {
+        try await startServer(on: nil, network: false)
+    }
+
+    private func startServer(on interface: NWInterface?, network: Bool = true) async throws {
+        // A USB-only server (untrusted network) is replaced by a full one.
+        if let old = server {
+            eventsTask?.cancel()
+            eventsTask = nil
+            await old.stop(.restarting)
+            server = nil
+        }
         guard let identity, let agentID else { return }
         if registry == nil {
             let registry = PersistentDeviceRegistry(folder: dependencies.folder, key: dependencies.storeKey)
@@ -400,10 +424,11 @@ public final class AgentController {
         for (permission, allowed) in lockedSettings {
             await server.router.setAllowedWhileLocked(allowed, forPermission: PermissionID(rawValue: permission))
         }
-        let port = try await server.start()
+        let port = network ? try await server.start() : 0
+        try await server.startLoopback()
         self.server = server
         for hook in onServerStarted { await hook(server) }
-        sharing = .on(port: port)
+        if network { sharing = .on(port: port) }
         eventsTask = Task { [weak self] in
             for await _ in server.events { await self?.refreshDevices() }
         }

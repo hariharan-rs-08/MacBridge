@@ -25,6 +25,7 @@ let package = Package(
         .package(path: "../AgentCatalog"),
         .package(path: "../AgentCapabilities"),
         .package(path: "../AgentAutomation"),
+        .package(path: "../AgentUSB"),
     ],
     targets: [
         .testTarget(
@@ -48,6 +49,7 @@ let package = Package(
                 .product(name: "AgentCatalog", package: "AgentCatalog"),
                 .product(name: "AgentCapabilities", package: "AgentCapabilities"),
                 .product(name: "AgentAutomation", package: "AgentAutomation"),
+                .product(name: "AgentUSB", package: "AgentUSB"),
             ],
             resources: [.copy("Compatibility")]
         ),
