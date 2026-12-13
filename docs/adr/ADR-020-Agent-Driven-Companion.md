@@ -85,6 +85,10 @@ language beyond simple formatting (`percent`, `bytes`, `rate`,
 - Some UX polish is lost compared with hand-written screens; acceptable for a dashboard product.
 - `CompanionDashboard` becomes `CompanionRenderer` (3.4).
 
+## Phase 0 evidence
+
+Spike S5 ([`Spikes/S5-Renderer/RESULT.md`](../../Spikes/S5-Renderer/RESULT.md)): nine primitives (`stack`, `grid`, `text`, `value`, `gauge`, `chart`, `button`, `slider`, `toggle`) render agent-style JSON natively on iPhone and iPad; a malformed or too-deep widget is refused on its own, unknown primitives become placeholders, newer widgets fall back, and controls send their actions. The proposed renderer level 1 is 14 primitives (adding `list`, `picker`, `progress`, `badge`, `symbol`) and drops `section`, `page`, `spacer`, `table`, `stepper`, `status`, `emptyState`. **The list is frozen only after the product review**; until then this ADR's level-1 table is provisional.
+
 ## Security and privacy
 
 - Definitions are data from the pinned, mutually authenticated agent. They contain no code, script, HTML or URL.

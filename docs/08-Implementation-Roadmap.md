@@ -21,7 +21,9 @@ Deliverables:
 - Spike: router fingerprint on Wi-Fi, Ethernet, iPhone Personal Hotspot, mesh Wi-Fi and IPv6-only networks (ADR-019).
 - Spike: active-user and locked-screen detection (4.17).
 - Spike: renderer level 1 drawing one agent-defined widget from JSON (ADR-020).
-- UX flows for first launch, pairing approval and permission prompts.
+- UX flows for first launch, pairing approval and permission prompts. **Drafted** for review: [ux/phase-0-flows.md](ux/phase-0-flows.md).
+
+**Phase 0 status:** complete with four items carried into Phase 1; see the [Phase 0 review](12-Phase-0-Review.md).
 - Set up the repository: XcodeGen `project.yml`, package skeletons, CI (`swift test` + simulator build), package-dependency check. **Done 2026-12-12** (see the README).
 
 Exit criteria:

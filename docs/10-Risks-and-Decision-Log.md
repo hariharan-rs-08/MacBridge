@@ -7,10 +7,10 @@ Likelihood and impact: H high, M medium, L low.
 | # | Risk | L | I | Mitigation | Owner phase |
 |---|---|:-:|:-:|---|---|
 | R-01 | USB access restricted or changes | M | M | usbmuxd path proven by PhoneBox; Developer ID only; Wi-Fi-first release; checks in 7.8 | 7 |
-| R-02 | macOS metric APIs vary by model and OS | H | M | Provider abstraction, availability metadata, public APIs first | 2 |
+| R-02 | macOS metric APIs vary by model and OS | H | M | Provider abstraction, availability metadata, public APIs first. Spike S6: all sources checked against Apple's tools on Apple silicon; Intel untested | 2 |
 | R-03 | iOS background restrictions | H | M | Foreground sessions; clean `Suspended` state; Mac alerts and optional iCloud alerts (FR-11, ADR-021) | 1 |
 | R-04 | Protocol evolution breaks old clients | M | M | Version negotiation, fixtures, long companion support window (4.16) | 1 |
-| R-05 | Excessive sampling cost | M | M | Shared samplers, profiles, event-lane conflation | 2 |
+| R-05 | Excessive sampling cost | L | M | Shared samplers, profiles, event-lane conflation. Spike S6: Balanced profile 0.145% of one core; disk capacity on the slow schedule | 2 |
 | R-06 | Over-powered remote commands | M | H | Allowlist, per-device grants, no shell, confirmations | 3 |
 | R-07 | Local Network permission denied or confusing | H | M | Onboarding screen, clear error, manual host entry | 1 |
 | R-08 | Xcode integration instability | M | L | Only `xcresulttool`/`simctl`; optional adapters | 5 |
@@ -31,13 +31,13 @@ Likelihood and impact: H high, M medium, L low.
 | R-23 | No App Store on either platform limits reach | M | L | Accepted trade-off (ADR-015) | 0 |
 | R-24 | iOS builds expire and must be re-signed and reinstalled | H | H | Build-expiry warning in the app; renewal routine; few builds thanks to ADR-020 | 8 |
 | R-25 | iOS install channel limits (device registration caps, employee-only in-house distribution, TestFlight expiry) | M | M | Choose the channel in Phase 0 (10.3) | 0 |
-| R-26 | Renderer primitives can't express a needed feature | M | M | Fallbacks, renderer levels, plan primitives per phase; an iOS build when unavoidable | 1 |
+| R-26 | Renderer primitives can't express a needed feature | M | M | Fallbacks, renderer levels, plan primitives per phase; an iOS build when unavoidable. Spike S5: 9 primitives built and working; 14-primitive level 1 proposed, freeze pending | 1 |
 | R-27 | Old companion builds stay in use for a long time | H | M | Support window and compatibility tests (4.16); "Update the iPhone app" hints | 1 |
-| R-28 | Router fingerprint unreadable or unstable on some networks | M | L | Fallback fingerprint and one more prompt; Phase 0 spike (ADR-019) | 0 |
+| R-28 | Router fingerprint unreadable or unstable on some networks | M | L | Fallback fingerprint and one more prompt. Spike S3: works on home Wi-Fi (about 1 ms, matches `arp`); other networks pending | 0 |
 | R-29 | Data-protection Keychain not usable by the Developer ID Mac app | L | M | Spike S2: works in a development-signed app, including a Secure Enclave key as the TLS identity (2026-12-13); Developer ID build pending. Hardware-UUID binding as the second check (6.10) | 0 |
-| R-30 | Locked-screen detection relies on an undocumented notification | M | L | Tier 3 under ADR-018; assume locked when unknown (4.17) | 1 |
+| R-30 | Locked-screen detection relies on an undocumented notification | M | L | Tier 3 under ADR-018; assume locked when unknown (4.17). Spike S4 tool ready; device runs pending | 1 |
 | R-31 | Hostile repository config makes `git` run code | M | H | Hardened invocation (6.7) and hostile-repository test | 5 |
-| R-32 | Several macOS users on one Mac | L | M | Only the active user's agent serves devices (4.17) | 1 |
+| R-32 | Several macOS users on one Mac | L | M | Only the active user's agent serves devices (4.17). Spike S4 user-switch run pending | 1 |
 | R-33 | CloudKit unavailable for the chosen signing method | M | L | Phase 6a works without it (ADR-021) | 6 |
 
 ## 10.2 Decision log

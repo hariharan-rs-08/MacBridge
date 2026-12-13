@@ -60,6 +60,10 @@ is on screen. Outside that window a pre-auth session may send only
 - A replaced router causes one more "Share on this network" step.
 - Bonjour keeps the fixed `agentID` in its TXT record, because it is only advertised on trusted networks.
 
+## Phase 0 evidence
+
+Spike S3 ([`Spikes/S3-NetworkFingerprint/RESULT.md`](../../Spikes/S3-NetworkFingerprint/RESULT.md)): on home Wi-Fi the router's hardware address is read from the routing tables in about 1 ms, matches `arp`, and the fingerprint is stable across reads. Two rules came out of it: the interface type must always come from `NWPathMonitor`, and tunnel interfaces (`utun`, `ipsec`, `ppp`, …) are skipped because the IPv6 default route can go through one. Other networks (second Wi-Fi, Ethernet, Personal Hotspot, IPv6-only) are still to be run.
+
 ## Security and privacy
 
 - Trust reduces exposure; it is not authentication. Someone who copies a home router's hardware address and subnet makes the Mac listen again, which only returns it to the protection of mutual TLS.
