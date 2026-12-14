@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var watcher: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Updates.shared.start()
         let engine = FeatureHandlers.register(with: controller, controls: controlSettings, developer: developerSettings, webhooks: webhooks)
         automations = engine
         windows.automations = (engine, webhooks)

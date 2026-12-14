@@ -36,6 +36,9 @@ struct MenuContent: View {
         Button("Automations…") { windows.showAutomations() }
         Button("Audit Log…") { windows.showAuditLog() }
         Button("Export Diagnostics…") { Task { await exportDiagnostics() } }
+        if Updates.shared.isAvailable {
+            Button("Check for Updates…") { Updates.shared.checkNow() }
+        }
         Button("About MacBridge") {
             NSApp.activate()
             NSApp.orderFrontStandardAboutPanel(nil)

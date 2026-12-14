@@ -137,4 +137,16 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
 | 7.7 | Switch macOS user while on USB | The other account's MacBridge doesn't take the device; switching back reconnects |
 | 7.8 | Developer ID build (when signing exists) | Same as 7.1: the hardened runtime can reach usbmuxd |
 
+
+## Phase 8 checks
+
+| # | Check | Expected |
+|---|---|---|
+| 8.1 | `scripts/profile-mac.sh <app>` with an iPhone connected | Traces in build/profiles; CPU and memory within the 1.8 targets |
+| 8.2 | Quit MacBridge mid-command (Activity Monitor › Force Quit), reopen | Devices reconnect; `command.outcome` says "unknown" for the lost command |
+| 8.3 | Install an older build, use it, then the newer one | Devices, dashboards, automations and settings are kept |
+| 8.4 | `scripts/install-ios.sh` | Installs on the connected iPhone; Settings shows the build expiry date |
+| 8.5 | iPhone language set to another language / pseudo-language (scheme option) | No clipped or hard-coded English layout breaks |
+| 8.6 | `scripts/release-mac.sh` without a Developer ID certificate | A development zip and the message that notarization was skipped |
+
 Screens can be previewed without a Mac: launch the app with `-demo welcome|awaiting|problem|connected|reconnecting|asleep|unreachable|update|identity|removed`.

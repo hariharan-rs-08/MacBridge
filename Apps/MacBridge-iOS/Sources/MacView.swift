@@ -34,6 +34,7 @@ struct MacView: View {
     private var dashboard: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                BuildExpiryBanner()
                 StatusChip(screen: screen)
                 if let notice = notice {
                     VStack(alignment: .leading, spacing: 6) {
@@ -178,6 +179,9 @@ struct SettingsView: View {
                 Section("This device") {
                     LabeledContent("App version", value: AppEnvironment.version)
                     LabeledContent("Key storage", value: controller.keyStorage == .secureEnclave ? "Secure Enclave" : "Software")
+                    if let expiry = BuildExpiry.date {
+                        LabeledContent("Build expires", value: expiry.formatted(date: .abbreviated, time: .omitted))
+                    }
                 }
                 Section {
                     if let diagnostics {

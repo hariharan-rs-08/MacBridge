@@ -32,5 +32,11 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>MacBridge lets your paired iPhone and iPad connect to this Mac on networks you trust.</string>
+	<key>SUEnableAutomaticChecks</key>
+	<false/>
+	<key>SUFeedURL</key>
+	<string>$(MACBRIDGE_APPCAST_URL)</string>
+	<key>SUPublicEDKey</key>
+	<string>$(MACBRIDGE_UPDATE_KEY)</string>
 </dict>
 </plist>

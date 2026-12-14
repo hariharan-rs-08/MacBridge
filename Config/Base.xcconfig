@@ -7,4 +7,8 @@ MACBRIDGE_BUNDLE_ID_MAC = $(MACBRIDGE_BUNDLE_PREFIX).mac
 MACBRIDGE_BUNDLE_ID_IOS = $(MACBRIDGE_BUNDLE_PREFIX).ios
 DEVELOPMENT_TEAM =
 
+// Mac updates (Sparkle): set both in Signing.local.xcconfig for release builds.
+MACBRIDGE_APPCAST_URL =
+MACBRIDGE_UPDATE_KEY =
+
 #include? "Signing.local.xcconfig"

@@ -300,6 +300,16 @@ Exit criteria:
 
 ## Phase 8: release hardening
 
+**Status (14 Dec 2026): built**, pending the final test pass:
+string catalogs for both apps (English base); `scripts/release-mac.sh`
+(archive, Developer ID export, notarize, staple, appcast entry, draft
+release; development zip without a certificate); Sparkle 2.6.4 in the
+Mac app, inert until an appcast URL and EdDSA key are set;
+`scripts/install-ios.sh` and the build-expiry warning;
+`scripts/profile-mac.sh` (Instruments); user guide, privacy notes and
+the security review checklist. Profiling runs and the recovery and
+upgrade checks belong to the final test pass.
+
 - Accessibility and localization.
 - Memory, CPU, energy and network profiling.
 - Crash and recovery testing.

@@ -292,6 +292,10 @@ public actor AutomationEngine: StreamingOperationHandler {
             grants = runnerGrants
         } else if let ownerGrants = await hooks.grants(automation.owner) {
             grants = ownerGrants
+        } else if automation.owner == Automation.localOwner {
+            // The Mac user can't be unpaired: no grants known means none,
+            // not "gone" (steps that need a permission are then refused).
+            grants = []
         } else {
             run.outcome = "refused"
             run.detail = "Its owner is no longer paired."
