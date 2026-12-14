@@ -80,7 +80,14 @@ final class WindowPresenter {
             window.makeKeyAndOrderFront(nil)
             return
         }
-        let window = NSWindow(contentViewController: NSHostingController(rootView: content()))
+        // Pin each screen to its ideal height. Screens set a fixed width and
+        // wrap text, so without this the window's min/max content size (which
+        // NSHostingController keeps in sync) flips between two heights for the
+        // same text, the window re-runs constraints until AppKit gives up,
+        // and the menu-bar app terminates on that exception (seen on the
+        // Welcome window at first launch).
+        let window = NSWindow(contentViewController: NSHostingController(
+            rootView: content().fixedSize(horizontal: false, vertical: true)))
         window.title = title
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
