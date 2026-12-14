@@ -1,5 +1,282 @@
 {
   "sourceLanguage" : "en",
-  "strings" : {},
+  "strings" : {
+    "“%@” needs attention: this Mac doesn't offer it." : {
+
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ removed this device" : {
+
+    },
+    "%@'s identity has changed" : {
+
+    },
+    "%@%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@"
+          }
+        }
+      }
+    },
+    "Add Page…" : {
+
+    },
+    "Add Widget" : {
+
+    },
+    "Alerts" : {
+
+    },
+    "App version" : {
+
+    },
+    "Approve it on your Mac." : {
+
+    },
+    "Automations" : {
+
+    },
+    "Build expires" : {
+
+    },
+    "Camera unavailable" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Change size, now %@" : {
+
+    },
+    "Check the code" : {
+
+    },
+    "Confirm" : {
+
+    },
+    "Connect to your Mac" : {
+
+    },
+    "Connecting to “%@”…" : {
+
+    },
+    "Couldn't pair" : {
+
+    },
+    "Create one from the menu." : {
+
+    },
+    "Dashboards appear once the Mac is connected." : {
+
+    },
+    "Delete Dashboard" : {
+
+    },
+    "Delete Page" : {
+
+    },
+    "Does your Mac show the same code?" : {
+
+    },
+    "Done" : {
+
+    },
+    "Duplicate Dashboard" : {
+
+    },
+    "Edit" : {
+
+    },
+    "Empty page" : {
+
+    },
+    "Export Dashboard…" : {
+
+    },
+    "For bug reports. Contains no keys, codes or full network addresses." : {
+
+    },
+    "Forget" : {
+
+    },
+    "Forget %@?" : {
+
+    },
+    "Forget This Mac" : {
+
+    },
+    "Import Dashboard…" : {
+
+    },
+    "Key storage" : {
+
+    },
+    "Local Network access is off for MacBridge. Settings › Privacy & Security › Local Network › MacBridge" : {
+
+    },
+    "Mac" : {
+
+    },
+    "MacBridge can't reach your Mac" : {
+
+    },
+    "MacBridge on the Mac" : {
+
+    },
+    "MacBridge will ask to find devices on your local network." : {
+
+    },
+    "More" : {
+
+    },
+    "Move earlier" : {
+
+    },
+    "Move later" : {
+
+    },
+    "Name" : {
+
+    },
+    "New Dashboard…" : {
+
+    },
+    "Next Page" : {
+
+    },
+    "No alerts" : {
+
+    },
+    "No dashboards" : {
+
+    },
+    "None yet. Create them in MacBridge on the Mac (menu › Automations)." : {
+
+    },
+    "Not confirmed." : {
+
+    },
+    "OK" : {
+
+    },
+    "On" : {
+
+    },
+    "On your Mac, open the MacBridge menu and choose Pair a Device. Then scan the code." : {
+
+    },
+    "Open Settings" : {
+
+    },
+    "Page" : {
+
+    },
+    "Pair Again" : {
+
+    },
+    "Point at the code on your Mac." : {
+
+    },
+    "Prepare Diagnostics" : {
+
+    },
+    "Previous Page" : {
+
+    },
+    "Recent runs" : {
+
+    },
+    "Remove %@" : {
+
+    },
+    "Remove This Mac" : {
+
+    },
+    "Rename Dashboard…" : {
+
+    },
+    "Rename Page…" : {
+
+    },
+    "Run" : {
+
+    },
+    "Save" : {
+
+    },
+    "Scan" : {
+
+    },
+    "Scan Again" : {
+
+    },
+    "Scan Code" : {
+
+    },
+    "Seen nearby: %@" : {
+
+    },
+    "Settings" : {
+
+    },
+    "Share Dashboard" : {
+
+    },
+    "Share Diagnostics" : {
+
+    },
+    "Tap Edit, then Add Widget." : {
+
+    },
+    "This device" : {
+
+    },
+    "This device is removed from the Mac too. You can pair again later." : {
+
+    },
+    "This happens after MacBridge is reinstalled or moved to a new Mac. It can also mean another computer is pretending to be your Mac." : {
+
+    },
+    "This happens on %@. Unsaved work in the app may be lost." : {
+
+    },
+    "To connect again, pair from the Mac." : {
+
+    },
+    "To keep using it, pair again from the Mac." : {
+
+    },
+    "Try Again" : {
+
+    },
+    "Updated %lld s ago" : {
+
+    },
+    "Waiting for the Mac" : {
+
+    },
+    "Waiting… (%lld:%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Waiting… (%1$lld:%2$@)"
+          }
+        }
+      }
+    }
+  },
   "version" : "1.0"
 }

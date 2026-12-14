@@ -1,5 +1,411 @@
 {
   "sourceLanguage" : "en",
-  "strings" : {},
+  "strings" : {
+    "" : {
+
+    },
+    "“%@” asks for “%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” asks for “%2$@”"
+          }
+        }
+      }
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ · Paired %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · Paired %2$@"
+          }
+        }
+      }
+    },
+    "%lld devices connected" : {
+
+    },
+    "1 device connected" : {
+
+    },
+    "1. Open MacBridge on your iPhone or iPad and tap Scan." : {
+
+    },
+    "2. Check that both screens show the same 6-digit code." : {
+
+    },
+    "A Shortcut can do anything you can do. Only allow ones you'd run yourself." : {
+
+    },
+    "About MacBridge" : {
+
+    },
+    "Above" : {
+
+    },
+    "Add App…" : {
+
+    },
+    "Add Folder…" : {
+
+    },
+    "Add Repository…" : {
+
+    },
+    "Add Step" : {
+
+    },
+    "Alerts from automations" : {
+
+    },
+    "Allow" : {
+
+    },
+    "Allow “%@” to connect?" : {
+
+    },
+    "Allowed while this Mac is locked" : {
+
+    },
+    "App bundle ID" : {
+
+    },
+    "Apps devices may open" : {
+
+    },
+    "Audit Log…" : {
+
+    },
+    "Automation" : {
+
+    },
+    "Automations" : {
+
+    },
+    "Automations…" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Check for Updates…" : {
+
+    },
+    "Check this code matches your device:" : {
+
+    },
+    "Choose Pair a Device in the menu to add one." : {
+
+    },
+    "Codes Don't Match" : {
+
+    },
+    "Connected" : {
+
+    },
+    "Controls" : {
+
+    },
+    "Copied" : {
+
+    },
+    "Copy Pairing Link" : {
+
+    },
+    "Copy Secret" : {
+
+    },
+    "Copy the secret now: it isn't shown again." : {
+
+    },
+    "Couldn't save" : {
+
+    },
+    "CPU %" : {
+
+    },
+    "Current" : {
+
+    },
+    "Delete" : {
+
+    },
+    "Deny" : {
+
+    },
+    "Detail" : {
+
+    },
+    "Developer" : {
+
+    },
+    "Devices…" : {
+
+    },
+    "Disk used %" : {
+
+    },
+    "Done" : {
+
+    },
+    "Edit" : {
+
+    },
+    "Every %lld minutes" : {
+
+    },
+    "Every day at…" : {
+
+    },
+    "Every N minutes" : {
+
+    },
+    "Example" : {
+
+    },
+    "Export Diagnostics…" : {
+
+    },
+    "Folders with test results" : {
+
+    },
+    "From" : {
+
+    },
+    "Git repositories" : {
+
+    },
+    "History" : {
+
+    },
+    "It disconnects now and must be paired again to come back." : {
+
+    },
+    "It will be able to see this Mac's activity. You can give it more permissions later." : {
+
+    },
+    "MacBridge" : {
+
+    },
+    "MacBridge isn't visible here." : {
+
+    },
+    "MacBridge listens only on these networks. It recognises them by their router, without reading the Wi-Fi name." : {
+
+    },
+    "Memory used %" : {
+
+    },
+    "Name" : {
+
+    },
+    "Networks" : {
+
+    },
+    "New Automation…" : {
+
+    },
+    "New Code" : {
+
+    },
+    "Next you'll pair a device. macOS will ask whether MacBridge may use the local network: choose Allow." : {
+
+    },
+    "No Devices" : {
+
+    },
+    "No Shortcuts found on this Mac." : {
+
+    },
+    "No trusted networks yet. Pairing a device, or Share on This Network in the menu, adds the current one." : {
+
+    },
+    "Not between…" : {
+
+    },
+    "Not connected" : {
+
+    },
+    "Not Now" : {
+
+    },
+    "Not recommended: on public networks other people could try to connect. Paired devices still need their keys." : {
+
+    },
+    "Notifications" : {
+
+    },
+    "Notifications show a title only unless an alert step adds text." : {
+
+    },
+    "OK" : {
+
+    },
+    "Open MacBridge when I log in" : {
+
+    },
+    "Outcome" : {
+
+    },
+    "Pair a device" : {
+
+    },
+    "Pair a Device" : {
+
+    },
+    "Pair a Device…" : {
+
+    },
+    "Pairing code" : {
+
+    },
+    "Pause Sharing" : {
+
+    },
+    "Quit MacBridge" : {
+
+    },
+    "Read only. A repository whose own settings could run programs isn't read." : {
+
+    },
+    "Remove" : {
+
+    },
+    "Remove “%@”?" : {
+
+    },
+    "Remove…" : {
+
+    },
+    "Rename" : {
+
+    },
+    "Result" : {
+
+    },
+    "Resume Sharing" : {
+
+    },
+    "Run" : {
+
+    },
+    "Run by hand (button on devices)" : {
+
+    },
+    "Save" : {
+
+    },
+    "See and control this Mac from your iPhone or iPad, on your own network. Nothing goes through the internet or a MacBridge server." : {
+
+    },
+    "Send to connected devices" : {
+
+    },
+    "Settings…" : {
+
+    },
+    "Share on every network" : {
+
+    },
+    "Share on This Network" : {
+
+    },
+    "Shortcuts devices may run" : {
+
+    },
+    "Show developer status on devices" : {
+
+    },
+    "Show on this Mac" : {
+
+    },
+    "Started" : {
+
+    },
+    "Steps" : {
+
+    },
+    "Test results, simulators, repositories and running builds. Devices also need the permission in Devices." : {
+
+    },
+    "This code has expired, or was used." : {
+
+    },
+    "This code works once and expires in 5 minutes." : {
+
+    },
+    "Time" : {
+
+    },
+    "Time (HH:MM)" : {
+
+    },
+    "To" : {
+
+    },
+    "Trigger" : {
+
+    },
+    "Trusted networks" : {
+
+    },
+    "Try Again" : {
+
+    },
+    "Value" : {
+
+    },
+    "Webhook (from scripts on this Mac)" : {
+
+    },
+    "Webhook created" : {
+
+    },
+    "Webhooks (127.0.0.1:%@)" : {
+
+    },
+    "Welcome to MacBridge" : {
+
+    },
+    "What" : {
+
+    },
+    "When" : {
+
+    },
+    "When a value goes above…" : {
+
+    },
+    "When an app opens" : {
+
+    },
+    "When an automation fails" : {
+
+    },
+    "When the Mac wakes" : {
+
+    },
+    "When the network changes" : {
+
+    },
+    "Who" : {
+
+    },
+    "You can change this later in Devices." : {
+
+    }
+  },
   "version" : "1.0"
 }
