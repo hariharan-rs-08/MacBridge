@@ -77,7 +77,7 @@ is on screen. Outside that window a pre-auth session may send only
 
 ## Phase 0 evidence
 
-Spike S3 ([`Spikes/S3-NetworkFingerprint/RESULT.md`](../../Spikes/S3-NetworkFingerprint/RESULT.md)): on home Wi-Fi the router's hardware address is read from the routing tables in about 1 ms, matches `arp`, and the fingerprint is stable across reads. Two rules came out of it: the interface type must always come from `NWPathMonitor`, and tunnel interfaces (`utun`, `ipsec`, `ppp`, …) are skipped because the IPv6 default route can go through one. Other networks (second Wi-Fi, Ethernet, Personal Hotspot, IPv6-only) are still to be run.
+Spike S3 ([`Lab/Results/S3-NetworkFingerprint.md`](../../Lab/Results/S3-NetworkFingerprint.md)): on home Wi-Fi the router's hardware address is read from the routing tables in about 1 ms, matches `arp`, and the fingerprint is stable across reads. Two rules came out of it: the interface type must always come from `NWPathMonitor`, and tunnel interfaces (`utun`, `ipsec`, `ppp`, …) are skipped because the IPv6 default route can go through one. Other networks (second Wi-Fi, Ethernet, Personal Hotspot, IPv6-only) are still to be run.
 
 ## Security and privacy
 

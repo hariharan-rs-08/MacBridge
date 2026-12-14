@@ -14,10 +14,10 @@ Deliverables:
 - Accept ADR-015: minimum OS versions, distribution outside the App Store, in-process agent. **Done 2026-12-12:** macOS 15 / iOS 18.
 - Choose the iOS signing and install channel, and who renews builds (10.3).
 - Accept ADR-013 (pairing) and ADR-014 (wire protocol); both are drafted.
-- Spike: mutual TLS with Network.framework on both sides, using a P-256 identity generated on the iPhone (Keychain; Secure Enclave if TLS client auth supports it). **In progress:** Mac loopback and an iPhone round trip passed; Secure Enclave and refusal checks pending (`Spikes/S1-MutualTLS/RESULT.md`).
-- Spike: metric APIs (Mach, sysctl, IOKit) on Apple silicon and one Intel Mac. **Passed on Apple silicon** (`Spikes/S6-Metrics/RESULT.md`): figures match `top`, `vm_stat`, `netstat`, `df` and `pmset`; Balanced sampling costs 0.145% of one core; about 98% agreement with Activity Monitor side by side; Intel pending.
+- Spike: mutual TLS with Network.framework on both sides, using a P-256 identity generated on the iPhone (Keychain; Secure Enclave if TLS client auth supports it). **In progress:** Mac loopback and an iPhone round trip passed; Secure Enclave and refusal checks pending (`Lab/Results/S1-MutualTLS.md`).
+- Spike: metric APIs (Mach, sysctl, IOKit) on Apple silicon and one Intel Mac. **Passed on Apple silicon** (`Lab/Results/S6-Metrics.md`): figures match `top`, `vm_stat`, `netstat`, `df` and `pmset`; Balanced sampling costs 0.145% of one core; about 98% agreement with Activity Monitor side by side; Intel pending.
 - Spike: media keys with Accessibility, and Apple Events to Music and Spotify (ADR-017).
-- Spike: data-protection Keychain, "this device only", in the Developer ID Mac app (R-29). **Passed for a development-signed app:** data-protection and Secure Enclave keys work as the TLS identity; Developer ID build pending (`Spikes/S2-MacKeyStorage/RESULT.md`).
+- Spike: data-protection Keychain, "this device only", in the Developer ID Mac app (R-29). **Passed for a development-signed app:** data-protection and Secure Enclave keys work as the TLS identity; Developer ID build pending (`Lab/Results/S2-MacKeyStorage.md`).
 - Spike: router fingerprint on Wi-Fi, Ethernet, iPhone Personal Hotspot, mesh Wi-Fi and IPv6-only networks (ADR-019).
 - Spike: active-user and locked-screen detection (4.17).
 - Spike: renderer level 1 drawing one agent-defined widget from JSON (ADR-020).
@@ -111,7 +111,7 @@ Exit criteria:
 user buttons and macros, which move to Phase 6 (a macro is an automation
 with a manual trigger, FR-07/FR-10):
 
-- S7 read-only spike (`Spikes/S7-Media/RESULT.md`): Bluetooth outputs have
+- S7 read-only spike (`Lab/Results/S7-Media.md`): Bluetooth outputs have
   only per-channel volume.
 - `AgentCapabilities`: `ControlsHandler` (apps.launch, processes.quit,
   audio.setVolume/setMute/setOutput, media.key, media.app.command,

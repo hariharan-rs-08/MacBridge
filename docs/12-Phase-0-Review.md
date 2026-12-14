@@ -10,7 +10,7 @@
 | ADR-013, ADR-014, ADR-015 accepted | **Met** | ADR-015 accepted with macOS 15 / iOS 18 |
 | Mutual TLS spike works on a physical iPhone | **Met** | S1: round trip over Wi-Fi after a QR scan; Mac reads the device pin; unauthenticated device refused |
 | S2–S5 each have a result or a written fallback | **Met** | S2 passed; S3 passed on home Wi-Fi; S4 tool works; S5 built and run on an iPhone. Fallbacks written for each |
-| Primitive list frozen | **Open** (carried) | Proposal in [S5 result](../Spikes/S5-Renderer/RESULT.md); waiting for the product decision |
+| Primitive list frozen | **Open** (carried) | Proposal in [S5 result](../Lab/Results/S5-Renderer.md); waiting for the product decision |
 | CI green | **Met** | Dependency check, all package tests, Mac and iOS builds on every push |
 | UX flows reviewed | **Open** (carried) | Draft in [ux/phase-0-flows.md](ux/phase-0-flows.md) |
 | No unresolved blocker in the Wi-Fi architecture | **Met** | No blocker found; the issues found were fixed (12.3) |
@@ -19,12 +19,12 @@
 
 | Spike | Question | Result | Record |
 |---|---|---|---|
-| S1 Mutual TLS | Self-signed P-256 identities and SPKI pins both ways with Network.framework, on a real iPhone? | **Yes.** Loopback all cases; iPhone round trip over Wi-Fi by QR scan. Secure Enclave key on the iPhone and the allow-list check still to run | [RESULT](../Spikes/S1-MutualTLS/RESULT.md) |
-| S2 Mac key storage | Data-protection Keychain, this device only, Secure Enclave? | **Yes**, in a signed app. Secure Enclave key works as the TLS identity; handshake 117 ms → 3.5 ms (7 ms with the Secure Enclave). Developer ID build pending the signing team | [RESULT](../Spikes/S2-MacKeyStorage/RESULT.md) |
-| S3 Network fingerprint | Recognise a network by its router without Location permission? | **Yes** on home Wi-Fi: stable, matches `arp`, about 1 ms. Other networks pending | [RESULT](../Spikes/S3-NetworkFingerprint/RESULT.md) |
-| S4 Session state | Active user, lock and sleep signals? | Tool reads the state; the lock/sleep/user-switch runs are pending. Fallback: assume locked when unknown | [RESULT](../Spikes/S4-SessionState/RESULT.md) |
-| S5 Renderer level 1 | Agent-defined widgets drawn natively and safely? | **Yes**: simulators and a real iPhone; bad and newer definitions handled; actions sent. VoiceOver, largest text and iPad pending | [RESULT](../Spikes/S5-Renderer/RESULT.md) |
-| S6 Metric APIs | Correct figures at an acceptable cost? | **Yes**: matches `top`, `vm_stat`, `netstat`, `df`, `pmset`; about 98% agreement with Activity Monitor; 0.145% of one core | [RESULT](../Spikes/S6-Metrics/RESULT.md) |
+| S1 Mutual TLS | Self-signed P-256 identities and SPKI pins both ways with Network.framework, on a real iPhone? | **Yes.** Loopback all cases; iPhone round trip over Wi-Fi by QR scan. Secure Enclave key on the iPhone and the allow-list check still to run | [RESULT](../Lab/Results/S1-MutualTLS.md) |
+| S2 Mac key storage | Data-protection Keychain, this device only, Secure Enclave? | **Yes**, in a signed app. Secure Enclave key works as the TLS identity; handshake 117 ms → 3.5 ms (7 ms with the Secure Enclave). Developer ID build pending the signing team | [RESULT](../Lab/Results/S2-MacKeyStorage.md) |
+| S3 Network fingerprint | Recognise a network by its router without Location permission? | **Yes** on home Wi-Fi: stable, matches `arp`, about 1 ms. Other networks pending | [RESULT](../Lab/Results/S3-NetworkFingerprint.md) |
+| S4 Session state | Active user, lock and sleep signals? | Tool reads the state; the lock/sleep/user-switch runs are pending. Fallback: assume locked when unknown | [RESULT](../Lab/Results/S4-SessionState.md) |
+| S5 Renderer level 1 | Agent-defined widgets drawn natively and safely? | **Yes**: simulators and a real iPhone; bad and newer definitions handled; actions sent. VoiceOver, largest text and iPad pending | [RESULT](../Lab/Results/S5-Renderer.md) |
+| S6 Metric APIs | Correct figures at an acceptable cost? | **Yes**: matches `top`, `vm_stat`, `netstat`, `df`, `pmset`; about 98% agreement with Activity Monitor; 0.145% of one core | [RESULT](../Lab/Results/S6-Metrics.md) |
 | S7 Media | Media keys, CoreAudio volume, Apple Events | **Not run.** Moved to the start of Phase 3, where media control is built (ADR-017 stands) | – |
 
 ## 12.3 What Phase 0 changed in the design

@@ -1,0 +1,102 @@
+# MacBridge Lab apps: the three Phase 0 spike apps in one project.
+#   LabPairing     iOS    S1  scan the `mblab tls server` QR code, mutual-TLS round trip
+#   LabKeyStorage  macOS  S2  Mac key storage in the Keychain and Secure Enclave
+#   LabGallery     iOS    S5  every sample widget drawn by the renderer (+ UI tests)
+# Generate with: xcodegen generate (in this folder).
+# Signing comes from ../../Config/Signing.local.xcconfig (DEVELOPMENT_TEAM).
+# LabKeyStorage needs it even to run: the data-protection Keychain requires a
+# keychain access group, which needs a provisioning profile.
+name: MacBridgeLab
+options:
+  deploymentTarget:
+    iOS: "18.0"
+    macOS: "15.0"
+configFiles:
+  Debug: ../../Config/Base.xcconfig
+  Release: ../../Config/Base.xcconfig
+packages:
+  MacBridgeLab: { path: .. }
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  LabPairing:
+    type: application
+    platform: iOS
+    sources: [Pairing/Sources]
+    info:
+      path: Pairing/Info.plist
+      properties:
+        CFBundleDisplayName: Lab Pairing
+        UILaunchScreen: {}
+        NSLocalNetworkUsageDescription: The lab app connects to the MacBridge test server on your Mac.
+        NSCameraUsageDescription: The lab app scans the QR code that the test server shows in the Mac terminal.
+        CFBundleURLTypes:
+          - CFBundleURLName: macbridge-lab
+            CFBundleURLSchemes: [macbridge-lab]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MACBRIDGE_BUNDLE_PREFIX).lab.pairing
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - package: MacBridgeLab
+        product: LabTLS
+
+  LabKeyStorage:
+    type: application
+    platform: macOS
+    sources: [KeyStorage/Sources]
+    info:
+      path: KeyStorage/Info.plist
+      properties:
+        CFBundleDisplayName: Lab Key Storage
+        LSMinimumSystemVersion: "15.0"
+    entitlements:
+      path: KeyStorage/KeyStorage.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MACBRIDGE_BUNDLE_PREFIX).lab.keystorage
+        CODE_SIGN_IDENTITY: Apple Development
+        ENABLE_HARDENED_RUNTIME: YES
+    dependencies:
+      - package: MacBridgeLab
+        product: LabTLS
+
+  LabGallery:
+    type: application
+    platform: iOS
+    sources: [Gallery/Sources]
+    info:
+      path: Gallery/Info.plist
+      properties:
+        CFBundleDisplayName: Lab Gallery
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MACBRIDGE_BUNDLE_PREFIX).lab.gallery
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+    dependencies:
+      - package: MacBridgeLab
+        product: LabRenderer
+      - package: MacBridgeLab
+        product: LabRendererUI
+    scheme:
+      testTargets: [LabGalleryUITests]
+
+  LabGalleryUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Gallery/UITests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MACBRIDGE_BUNDLE_PREFIX).lab.gallery.uitests
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: LabGallery

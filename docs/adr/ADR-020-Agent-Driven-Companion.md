@@ -96,7 +96,7 @@ battery), defined by the agent and drawn by renderer level 1.
 
 ## Phase 0 evidence
 
-Spike S5 ([`Spikes/S5-Renderer/RESULT.md`](../../Spikes/S5-Renderer/RESULT.md)): nine primitives (`stack`, `grid`, `text`, `value`, `gauge`, `chart`, `button`, `slider`, `toggle`) render agent-style JSON natively on iPhone and iPad; a malformed or too-deep widget is refused on its own, unknown primitives become placeholders, newer widgets fall back, and controls send their actions. The proposed renderer level 1 is 14 primitives (adding `list`, `picker`, `progress`, `badge`, `symbol`) and drops `section`, `page`, `spacer`, `table`, `stepper`, `status`, `emptyState`. **The list is frozen only after the product review**; until then this ADR's level-1 table is provisional.
+Spike S5 ([`Lab/Results/S5-Renderer.md`](../../Lab/Results/S5-Renderer.md)): nine primitives (`stack`, `grid`, `text`, `value`, `gauge`, `chart`, `button`, `slider`, `toggle`) render agent-style JSON natively on iPhone and iPad; a malformed or too-deep widget is refused on its own, unknown primitives become placeholders, newer widgets fall back, and controls send their actions. The proposed renderer level 1 is 14 primitives (adding `list`, `picker`, `progress`, `badge`, `symbol`) and drops `section`, `page`, `spacer`, `table`, `stepper`, `status`, `emptyState`. **The list is frozen only after the product review**; until then this ADR's level-1 table is provisional.
 
 ## Security and privacy
 

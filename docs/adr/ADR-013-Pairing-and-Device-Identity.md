@@ -92,7 +92,7 @@ come from another Mac.
 
 ## Phase 0 evidence
 
-Spike S1 ([`Spikes/S1-MutualTLS/RESULT.md`](../../Spikes/S1-MutualTLS/RESULT.md)):
+Spike S1 ([`Lab/Results/S1-MutualTLS.md`](../../Lab/Results/S1-MutualTLS.md)):
 
 - Mac loopback (2026-12-12) and a real iPhone over Wi-Fi (2026-12-13): mutual TLS 1.3 with self-signed P-256 certificates and SPKI pins in both directions works with Network.framework. The Mac identifies the device from the TLS session.
 - Pending: whether the device key can live in the Secure Enclave (R-20), and handshake timings.

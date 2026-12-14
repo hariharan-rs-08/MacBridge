@@ -38,7 +38,7 @@ mute; output choice; listeners on the default output and its volume/mute.
 Media keys as system-defined key events (Accessibility). Music and
 Spotify through fixed scripts (`tell application id … to playpause`,
 `next track`, `previous track`); error -1743 reports the Automation
-permission. See `Spikes/S7-Media/RESULT.md`.
+permission. See `Lab/Results/S7-Media.md`.
 
 ## Consequences
 

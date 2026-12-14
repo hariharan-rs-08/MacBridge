@@ -47,8 +47,9 @@ scripts/check-dependencies.py   # package rules from docs section 3.4
 ```
 
 For device builds, copy `Config/Signing.local.xcconfig.example` to
-`Config/Signing.local.xcconfig` and set your team. Phase 0 spikes live in
-`Spikes/`, each with a `RESULT.md`.
+`Config/Signing.local.xcconfig` and set your team. The Phase 0 spikes S1–S7
+live in one package, `Lab/` (MacBridgeLab): one command-line tool, `mblab`, three
+small apps, and each spike's result in `Lab/Results/`. See `Lab/README.md`.
 
 ## Recommended first milestone
 
