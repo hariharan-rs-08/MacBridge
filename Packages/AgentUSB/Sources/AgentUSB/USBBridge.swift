@@ -8,22 +8,35 @@ public actor USBBridge {
     /// The `usbLinkKey` for a MacBridge device ID (nil: not paired or revoked).
     public typealias KeyLookup = @Sendable (UUID) async -> Data?
 
+    /// How one pipe ended.
+    enum PipeOutcome: Sendable, Equatable {
+        /// Spliced into the bridge listener: the iPhone is using it.
+        case spliced
+        /// Authenticated, then closed after a while (the companion went to the
+        /// background or the session ended): normal, replace it.
+        case dropped
+        /// Couldn't get a working pipe (nothing listening on the iPhone, not
+        /// paired, wrong key, bridge not running): back off.
+        case failed
+    }
+
     private let keys: KeyLookup
     /// The loopback port of the bridge listener pipes are spliced into.
     private let bridgePort: @Sendable () async -> UInt16?
     private let dial: @Sendable (Int) async -> NWConnection?
     private let queue = DispatchQueue(label: "macbridge.usb")
-    private var devices: Set<Int> = []
-    private var pipes: [Int: Int] = [:]            // usbmux device -> pipes being kept
-    private var failures: [Int: Int] = [:]         // usbmux device -> failed pipes in a row
+    /// One supervisor per attached device; it owns that device's pipes.
+    private var supervisors: [Int: Task<Void, Never>] = [:]
     private var listenTask: Task<Void, Never>?
     public static let pipesPerDevice = 2
     public static let companionPort: UInt16 = 47810
+    /// An authenticated pipe closed sooner than this counts as a failure
+    /// (the iPhone refused the key), later as a normal drop.
+    static let shortLived: Duration = .seconds(2)
 
-    /// Seconds before replacing a pipe after `failures` failed in a row: 1, 2,
-    /// 4, then 8. While the companion isn't running (or isn't paired) every
-    /// dial fails; retrying each second kept about two usbmuxd connections a
-    /// second going for as long as an iPhone stayed plugged in.
+    /// Seconds before dialling again after `failures` failed pipes in a row:
+    /// 1, 2, 4, then 8. While the companion isn't running (or isn't paired)
+    /// every dial fails at once.
     public static func retryDelay(failures: Int) -> Int {
         failures <= 0 ? 1 : min(8, 1 << (failures - 1))
     }
@@ -37,80 +50,152 @@ public actor USBBridge {
         self.dial = dial ?? { device in await UsbmuxClient.connect(deviceID: device, port: USBBridge.companionPort) }
     }
 
-    /// Follows usbmuxd's attach/detach events (only while this user is at the screen, 4.17).
+    /// Follows usbmuxd's attach/detach events (only while this user is at the
+    /// screen, 4.17). If usbmuxd's connection ends, reconnects with back-off.
     public func start() {
         guard listenTask == nil else { return }
+        Log.usb.notice("USB bridge started")
         listenTask = Task { [weak self] in
-            for await event in UsbmuxClient.events() {
-                switch event {
-                case let .attached(device): await self?.attached(device)
-                case let .detached(device): await self?.detached(device)
+            var failures = 0
+            while !Task.isCancelled {
+                var heard = false
+                for await event in UsbmuxClient.events() {
+                    heard = true
+                    switch event {
+                    case let .attached(device): await self?.attached(device)
+                    case let .detached(device): await self?.detached(device)
+                    }
                 }
+                guard !Task.isCancelled else { break }
+                await self?.detachAll()
+                failures = heard ? 1 : failures + 1
+                let delay = min(30, 1 << min(failures, 5))
+                Log.usb.error("usbmuxd connection ended; reconnecting in \(delay, privacy: .public) s")
+                try? await Task.sleep(for: .seconds(delay))
             }
         }
     }
 
     public func stop() {
+        guard listenTask != nil else { return }
+        Log.usb.notice("USB bridge stopped (user session inactive)")
         listenTask?.cancel()
         listenTask = nil
-        devices = []
-        pipes = [:]
-        failures = [:]
+        detachAll()
     }
 
-    public var attachedDevices: Set<Int> { devices }
+    public var attachedDevices: Set<Int> { Set(supervisors.keys) }
 
     public func attached(_ device: Int) {
-        devices.insert(device)
-        topUp(device)
+        guard supervisors[device] == nil else { return }
+        Log.usb.notice("iPhone attached over USB (usbmuxd device \(device, privacy: .public))")
+        supervisors[device] = Task { [weak self] in await self?.supervise(device) }
     }
 
     public func detached(_ device: Int) {
-        devices.remove(device)
-        pipes[device] = nil
-        failures[device] = nil
+        guard let supervisor = supervisors.removeValue(forKey: device) else { return }
+        Log.usb.notice("iPhone detached (usbmuxd device \(device, privacy: .public))")
+        supervisor.cancel()
     }
 
-    private func topUp(_ device: Int) {
-        guard devices.contains(device) else { return }
-        while pipes[device, default: 0] < Self.pipesPerDevice {
-            pipes[device, default: 0] += 1
-            Task { await self.runPipe(device) }
-        }
+    private func detachAll() {
+        for device in supervisors.keys { detached(device) }
     }
 
-    /// One pipe: handshake, wait for GO, splice; then a new one replaces it.
-    private func runPipe(_ device: Int) async {
-        var spliced = false
-        defer {
-            pipes[device, default: 1] -= 1
-            let failed = spliced ? 0 : failures[device, default: 0] + 1
-            if devices.contains(device) { failures[device] = failed }
-            let delay = Self.retryDelay(failures: failed)
-            Task {
+    /// Keeps the device's pipes topped up, one loop per device so retries
+    /// can't multiply. While pipes keep failing it probes with a single pipe
+    /// and waits 1, 2, 4, then 8 s between dials.
+    private func supervise(_ device: Int) async {
+        await withTaskGroup(of: PipeOutcome.self) { group in
+            var running = 0
+            var failures = 0
+            while !Task.isCancelled {
+                let wanted = failures == 0 ? Self.pipesPerDevice : 1
+                while running < wanted {
+                    running += 1
+                    group.addTask { await self.runPipe(device) }
+                }
+                guard let outcome = await group.next() else { break }
+                running -= 1
+                switch outcome {
+                case .spliced:
+                    failures = 0
+                    continue                                   // replace it straight away
+                case .dropped:
+                    failures = 0
+                case .failed:
+                    failures += 1
+                }
+                let delay = Self.retryDelay(failures: failures)
+                if failures == 1 || failures == 4 {       // log the change, not every retry
+                    Log.usb.info("Device \(device, privacy: .public): USB pipes are failing; retrying every \(delay, privacy: .public) s until the companion answers")
+                }
                 try? await Task.sleep(for: .seconds(delay))
-                await self.topUp(device)
             }
+            group.cancelAll()
         }
-        guard let pipe = await dial(device) else { return }
-        guard let helloLine = await Wire.readLine(pipe), let hello = PipeHandshake.parseHello(helloLine),
-              let key = await keys(hello.deviceID) else {
-            pipe.cancel()
-            return
+    }
+
+    /// One pipe: dial, handshake, wait for GO, splice. Cancelling the task
+    /// (detach, stop) closes the pipe.
+    private func runPipe(_ device: Int) async -> PipeOutcome {
+        guard !Task.isCancelled else { return .failed }
+        guard let pipe = await dial(device) else {
+            Log.usb.debug("Device \(device, privacy: .public): dial refused (companion not listening on port \(Self.companionPort, privacy: .public))")
+            return .failed
         }
-        guard await Wire.write(pipe, PipeHandshake.auth(key: key, nonce: hello.nonce)),
-              await Wire.readLine(pipe) == "GO", let port = await bridgePort(),
-              let nwPort = NWEndpoint.Port(rawValue: port) else {
+        return await withTaskCancellationHandler {
+            await handshake(pipe, device: device)
+        } onCancel: {
             pipe.cancel()
-            return
+        }
+    }
+
+    private func handshake(_ pipe: NWConnection, device: Int) async -> PipeOutcome {
+        guard let helloLine = await Wire.readLine(pipe) else {
+            Log.usb.debug("Device \(device, privacy: .public): pipe closed before hello")
+            pipe.cancel()
+            return .failed
+        }
+        guard let hello = PipeHandshake.parseHello(helloLine) else {
+            Log.usb.error("Device \(device, privacy: .public): malformed pipe hello")
+            pipe.cancel()
+            return .failed
+        }
+        guard let key = await keys(hello.deviceID) else {
+            Log.usb.info("Device \(device, privacy: .public): companion \(hello.deviceID.uuidString, privacy: .public) isn't paired with this Mac (or was revoked)")
+            pipe.cancel()
+            return .failed
+        }
+        guard await Wire.write(pipe, PipeHandshake.auth(key: key, nonce: hello.nonce)) else {
+            pipe.cancel()
+            return .failed
+        }
+        Log.usb.debug("Device \(device, privacy: .public): pipe authenticated, waiting for GO")
+        let waiting = ContinuousClock.now
+        guard await Wire.readLine(pipe) == "GO" else {
+            pipe.cancel()
+            if ContinuousClock.now - waiting < Self.shortLived {
+                Log.usb.error("Device \(device, privacy: .public): companion closed the pipe right after AUTH (key mismatch?)")
+                return .failed
+            }
+            Log.usb.debug("Device \(device, privacy: .public): idle pipe closed by the companion")
+            return .dropped
+        }
+        guard let port = await bridgePort(), let nwPort = NWEndpoint.Port(rawValue: port) else {
+            Log.usb.error("Device \(device, privacy: .public): GO received but the agent's loopback listener isn't running")
+            pipe.cancel()
+            return .failed
         }
         let bridge = NWConnection(host: "127.0.0.1", port: nwPort, using: .tcp)
         guard await Wire.open(bridge, queue: queue) else {
+            Log.usb.error("Device \(device, privacy: .public): couldn't reach the loopback listener on port \(port, privacy: .public)")
             pipe.cancel()
-            return
+            return .failed
         }
         Wire.splice(pipe, bridge)
-        spliced = true
+        Log.usb.notice("Device \(device, privacy: .public): pipe spliced into the agent (companion \(hello.deviceID.uuidString, privacy: .public))")
+        return .spliced
     }
 }
 
@@ -119,9 +204,16 @@ public enum UsbmuxClient {
     public enum Event: Sendable { case attached(Int), detached(Int) }
 
     static func socket(queue: DispatchQueue) async -> NWConnection? {
-        guard FileManager.default.fileExists(atPath: Usbmux.socketPath) else { return nil }
+        guard FileManager.default.fileExists(atPath: Usbmux.socketPath) else {
+            Log.usb.error("usbmuxd socket \(Usbmux.socketPath, privacy: .public) is missing")
+            return nil
+        }
         let connection = NWConnection(to: .unix(path: Usbmux.socketPath), using: .tcp)
-        return await Wire.open(connection, queue: queue) ? connection : nil
+        guard await Wire.open(connection, queue: queue) else {
+            Log.usb.error("Couldn't connect to usbmuxd")
+            return nil
+        }
+        return connection
     }
 
     /// Attach and detach events for USB devices (Wi-Fi-synced ones ignored).
@@ -135,6 +227,7 @@ public enum UsbmuxClient {
                     continuation.finish()
                     return
                 }
+                Log.usb.info("Listening for USB devices through usbmuxd")
                 var buffer = Data()
                 while !Task.isCancelled, let chunk = await receive(connection) {
                     buffer.append(chunk)
@@ -160,7 +253,12 @@ public enum UsbmuxClient {
         while let chunk = await receive(connection, max: 1024) {
             buffer.append(chunk)
             if let (_, payload) = try? Usbmux.decode(&buffer), let number = Usbmux.result(in: payload) {
-                guard number == 0 else { connection.cancel(); return nil }
+                guard number == 0 else {
+                    // 3 = connection refused: nothing listening on that port on the iPhone.
+                    Log.usb.debug("usbmuxd Connect to device \(deviceID, privacy: .public) port \(port, privacy: .public) failed with result \(number, privacy: .public)")
+                    connection.cancel()
+                    return nil
+                }
                 return connection
             }
         }
