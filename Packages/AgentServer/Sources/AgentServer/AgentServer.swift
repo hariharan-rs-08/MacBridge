@@ -235,7 +235,7 @@ public final class AgentServer: @unchecked Sendable {
     public func connectedDeviceIDs() async -> Set<UUID> {
         var ids = Set<UUID>()
         for session in await sessions.all() {
-            if let id = await session.deviceID { ids.insert(id) }
+            if let id = await session.connectedDeviceID { ids.insert(id) }
         }
         return ids
     }

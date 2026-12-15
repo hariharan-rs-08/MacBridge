@@ -44,6 +44,11 @@ actor AgentSession {
     }
 
     var deviceID: UUID? { device?.id }
+    /// The device, while this session is open. `close()` sets `closed` before
+    /// it announces `.deviceDisconnected`, so a device list rebuilt for that
+    /// event no longer counts this session, even before the server drops it
+    /// from its table.
+    var connectedDeviceID: UUID? { closed ? nil : device?.id }
 
     func run() async {
         let preAuthTimeout = server.configuration.preAuthTimeout
