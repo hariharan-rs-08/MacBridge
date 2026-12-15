@@ -154,6 +154,11 @@ public final class CompanionController {
         Log.controller.notice("Launch (discovery \(self.dependencies.discovery ? "on" : "off", privacy: .public), USB \(self.dependencies.usb ? "on" : "off", privacy: .public), pairing link waiting: \(self.pendingLink != nil, privacy: .public))")
         if dependencies.discovery { startBrowsing() }
         watchCable()
+        // Listen for the Mac's USB pipes from the start, paired or not:
+        // onChange(of: scenePhase) doesn't report the first .active, so
+        // enterForeground() can't be relied on at a cold launch. Unpaired,
+        // this is what lets the Mac offer pairing over the cable.
+        if dependencies.usb { _ = await usb.start() }
         if pendingLink == nil, let saved = try? dependencies.macs.all().first {   // the store logs a failure
             Log.controller.info("Launch: paired Mac \(saved.agentID, privacy: .public) found; connecting")
             await connect(to: saved)
