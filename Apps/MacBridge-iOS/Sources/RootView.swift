@@ -12,20 +12,7 @@ struct RootView: View {
     @State private var showingAlerts = false
 
     var body: some View {
-        NavigationStack {
-            content
-                .toolbar {
-                    if controller.mac != nil {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Menu("More", systemImage: "ellipsis.circle") {
-                                Button("Automations", systemImage: "gearshape.2") { showingAutomations = true }
-                                Button("Alerts", systemImage: "bell") { showingAlerts = true }
-                                Button("Settings", systemImage: "gearshape") { showingSettings = true }
-                            }
-                        }
-                    }
-                }
-        }
+        root
         .overlay(alignment: .top) {
             if controller.localNetworkDenied { LocalNetworkBanner() }
         }
@@ -52,6 +39,23 @@ struct RootView: View {
         }
     }
 
+    /// The paired Mac's screen has a tab per dashboard page, each with its own
+    /// navigation bar; the other screens share one navigation stack.
+    @ViewBuilder
+    private var root: some View {
+        if case let .mac(screen) = controller.screen {
+            MacView(controller: controller, screen: screen, more: more) { scanning = true }
+        } else {
+            NavigationStack { content }
+        }
+    }
+
+    private var more: MoreActions {
+        MoreActions(automations: { showingAutomations = true },
+                    alerts: { showingAlerts = true },
+                    settings: { showingSettings = true })
+    }
+
     @ViewBuilder
     private var content: some View {
         switch controller.screen {
@@ -68,8 +72,8 @@ struct RootView: View {
             } done: {
                 controller.dismissProblem()
             }
-        case let .mac(screen):
-            MacView(controller: controller, screen: screen) { scanning = true }
+        case .mac:
+            EmptyView()                               // shown by `root`
         }
     }
 }

@@ -4,10 +4,30 @@ import CompanionRenderer
 import LocalAuthentication
 import SwiftUI
 
+/// The app-wide actions in the toolbar's More menu.
+struct MoreActions {
+    let automations: () -> Void
+    let alerts: () -> Void
+    let settings: () -> Void
+}
+
+struct MoreMenu: View {
+    let actions: MoreActions
+
+    var body: some View {
+        Menu("More", systemImage: "ellipsis") {
+            Button("Automations", systemImage: "gearshape.2") { actions.automations() }
+            Button("Alerts", systemImage: "bell") { actions.alerts() }
+            Button("Settings", systemImage: "gearshape") { actions.settings() }
+        }
+    }
+}
+
 /// I5–I8 for the paired Mac.
 struct MacView: View {
     let controller: CompanionController
     let screen: CompanionController.MacScreen
+    let more: MoreActions
     let scan: () -> Void
 
     private var name: String { controller.mac?.agentName ?? "Your Mac" }
@@ -15,16 +35,22 @@ struct MacView: View {
     var body: some View {
         switch screen {
         case .identityChanged:
-            identityChanged
+            NavigationStack {
+                identityChanged
+                    .toolbar { ToolbarItem(placement: .topBarTrailing) { MoreMenu(actions: more) } }
+            }
         case .removed:
-            ContentUnavailableView {
-                Label("\(name) removed this device", systemImage: "iphone.slash")
-            } description: {
-                Text("To connect again, pair from the Mac.")
-            } actions: {
-                Button("Pair Again") { Task { await controller.pairAgain(); scan() } }
-                    .buttonStyle(.borderedProminent)
-                Button("OK") { Task { await controller.pairAgain() } }
+            NavigationStack {
+                ContentUnavailableView {
+                    Label("\(name) removed this device", systemImage: "iphone.slash")
+                } description: {
+                    Text("To connect again, pair from the Mac.")
+                } actions: {
+                    Button("Pair Again") { Task { await controller.pairAgain(); scan() } }
+                        .buttonStyle(.borderedProminent)
+                    Button("OK") { Task { await controller.pairAgain() } }
+                }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { MoreMenu(actions: more) } }
             }
         default:
             dashboard
@@ -32,37 +58,39 @@ struct MacView: View {
     }
 
     private var dashboard: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                BuildExpiryBanner()
-                StatusChip(screen: screen)
-                if let notice = notice {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(notice.title).font(.headline)
-                        if let detail = notice.detail { Text(detail).foregroundStyle(.secondary) }
-                        if screen == .unreachable {
-                            Button("Try Again") { Task { await controller.retry() } }
-                                .buttonStyle(.bordered)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
-                }
-                if let error = controller.widgets.lastActionError {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .font(.callout)
-                        .foregroundStyle(.orange)
-                }
-                DashboardView(controller: controller, connected: isConnected)
-            }
-            .padding()
+        DashboardView(controller: controller, connected: isConnected, title: name, more: more) {
+            statusHeader
         }
-        .navigationTitle(name)
         .sheet(item: Binding(get: { controller.widgets.confirmationRequest },
                              set: { if $0 == nil { controller.widgets.cancelConfirmation() } })) { request in
             ConfirmActionSheet(request: request, macName: name, widgets: controller.widgets)
                 .presentationDetents([.medium])
+        }
+    }
+
+    /// Shown at the top of every dashboard tab.
+    private var statusHeader: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            BuildExpiryBanner()
+            StatusChip(screen: screen)
+            if let notice = notice {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(notice.title).font(.headline)
+                    if let detail = notice.detail { Text(detail).foregroundStyle(.secondary) }
+                    if screen == .unreachable {
+                        Button("Try Again") { Task { await controller.retry() } }
+                            .buttonStyle(.bordered)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
+            }
+            if let error = controller.widgets.lastActionError {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+            }
         }
     }
 
