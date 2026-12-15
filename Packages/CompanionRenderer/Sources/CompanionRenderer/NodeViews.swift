@@ -227,6 +227,7 @@ private struct ButtonView: View {
 
     var body: some View {
         Button {
+            Log.renderer.debug("Button dispatched \(node.action.op, privacy: .public)")
             source.perform(node.action, controlValue: nil, row: row)
         } label: {
             if let symbol = node.symbol {
@@ -275,6 +276,7 @@ private struct SliderView: View {
                 Text(node.label)
             } onEditingChanged: { editing in
                 if !editing, let value = dragging {
+                    Log.renderer.debug("Slider dispatched \(node.action.op, privacy: .public)")
                     source.perform(node.action, controlValue: .number(value), row: row)
                     dragging = nil
                 }
@@ -302,7 +304,10 @@ private struct ToggleView: View {
         }()
         Toggle(node.label, isOn: Binding(
             get: { isOn },
-            set: { source.perform(node.action, controlValue: .bool($0), row: row) }
+            set: {
+                Log.renderer.debug("Toggle dispatched \(node.action.op, privacy: .public)")
+                source.perform(node.action, controlValue: .bool($0), row: row)
+            }
         ))
         .disabled(!source.isAvailable(node.action.op))
     }
@@ -347,7 +352,10 @@ private struct PickerView: View {
         }()
         Picker(node.label, selection: Binding(
             get: { selected },
-            set: { source.perform(node.action, controlValue: .string($0), row: nil) }
+            set: {
+                Log.renderer.debug("Picker dispatched \(node.action.op, privacy: .public)")
+                source.perform(node.action, controlValue: .string($0), row: nil)
+            }
         )) {
             ForEach(options) { option in
                 Text(option["label"].map { if case let .string(s) = $0 { s } else { $0.description } } ?? option.id)

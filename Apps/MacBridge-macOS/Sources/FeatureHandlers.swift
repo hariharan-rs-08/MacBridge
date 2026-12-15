@@ -56,12 +56,16 @@ enum FeatureHandlers {
         }
         WebhookRunner.shared.configure(engine: engine, store: webhooks)
 
-        if let catalog = try? CatalogHandler(widgets: MonitoringWidgets.all + ControlWidgets.all + DeveloperWidgets.all + [AutomationWidgets.macros]) {
+        do {
+            let catalog = try CatalogHandler(widgets: MonitoringWidgets.all + ControlWidgets.all + DeveloperWidgets.all + [AutomationWidgets.macros])
             controller.register(catalog)
+        } catch {
+            Log.app.fault("The widget catalog couldn't be encoded; ui.catalog is not registered: \(String(describing: error), privacy: .public)")
         }
         controller.register(DashboardsHandler(folder: AgentPaths.applicationSupport, signer: KeychainStoreKey()) {
             [WidgetCatalog.firstDashboard(monitoring: MonitoringWidgets.all, controls: ControlWidgets.all)]
         })
+        Log.app.info("Feature handlers registered (metrics, state, controls, developer, automations, catalog, dashboards)")
         return engine
     }
 }
@@ -83,7 +87,10 @@ final class WebhookRunner {
     private func apply(engine: AutomationEngine, store: WebhookStore) {
         listener?.stop()
         listener = nil
-        guard store.settings.enabled else { return }
+        guard store.settings.enabled else {
+            Log.app.info("Webhooks are off; no listener")
+            return
+        }
         let entries = store.settings.hooks
         let listener = WebhookListener(hooks: { WebhookStore.hooks(entries) }, fire: { id in
             // A hook only starts the automation it was made for.
@@ -92,6 +99,13 @@ final class WebhookRunner {
         })
         self.listener = listener
         let port = store.settings.port
-        Task { _ = try? await listener.start(port: port) }
+        Log.app.info("Starting the webhook listener with \(entries.count, privacy: .public) hooks")
+        Task {
+            do {
+                _ = try await listener.start(port: port)
+            } catch {
+                Log.app.error("Webhook listener didn't start on port \(port, privacy: .public): \(String(describing: error), privacy: .public)")
+            }
+        }
     }
 }

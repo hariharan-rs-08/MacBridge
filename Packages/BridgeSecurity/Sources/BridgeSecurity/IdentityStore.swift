@@ -71,6 +71,21 @@ public struct KeychainIdentityStore: IdentityStore {
     }
 
     public func load(label: String) throws -> DeviceIdentity? {
+        do {
+            let identity = try loadIdentity(label: label)
+            if let identity {
+                Log.identity.info("Loaded identity \(label, privacy: .public) (key in \(identity.storage.rawValue, privacy: .public))")
+            } else {
+                Log.identity.info("No identity stored under \(label, privacy: .public)")
+            }
+            return identity
+        } catch {
+            Log.identity.error("Loading identity \(label, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            throw error
+        }
+    }
+
+    private func loadIdentity(label: String) throws -> DeviceIdentity? {
         guard let key = try privateKey(label: label) else { return nil }
         // The certificate is found through the key's public-key hash, not its
         // label: label queries proved unreliable in the file Keychain.
@@ -81,7 +96,10 @@ public struct KeychainIdentityStore: IdentityStore {
             kSecReturnRef as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]) as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }   // key without certificate: treat as absent
+        if status == errSecItemNotFound {   // key without certificate: treat as absent
+            Log.identity.error("Key \(label, privacy: .public) has no certificate; treating the identity as absent")
+            return nil
+        }
         guard status == errSecSuccess, let found = result, CFGetTypeID(found) == SecCertificateGetTypeID() else {
             throw IdentityStoreError.keychain(step: "find certificate", status: status)
         }
@@ -119,21 +137,41 @@ public struct KeychainIdentityStore: IdentityStore {
 
     public func create(label: String, commonName: String, preferSecureEnclave: Bool) throws -> DeviceIdentity {
         delete(label: label)
-        if preferSecureEnclave, let identity = try? create(label: label, commonName: commonName, storage: .secureEnclave) {
-            return identity
+        if preferSecureEnclave {
+            do {
+                let identity = try create(label: label, commonName: commonName, storage: .secureEnclave)
+                Log.identity.notice("Created identity \(label, privacy: .public) in the Secure Enclave")
+                return identity
+            } catch {
+                Log.identity.error("Secure Enclave identity \(label, privacy: .public) failed (\(String(describing: error), privacy: .public)); falling back to a software key")
+            }
         }
         delete(label: label)
-        return try create(label: label, commonName: commonName, storage: .software)
+        do {
+            let identity = try create(label: label, commonName: commonName, storage: .software)
+            Log.identity.notice("Created identity \(label, privacy: .public) with a software key")
+            return identity
+        } catch {
+            Log.identity.error("Creating identity \(label, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            throw error
+        }
     }
 
     public func delete(label: String) {
+        var statuses: [OSStatus] = []
         if let key = try? privateKey(label: label) {
-            SecItemDelete(scoped([kSecClass as String: kSecClassCertificate,
-                                  kSecAttrPublicKeyHash as String: key.publicKeyHash]) as CFDictionary)
+            statuses.append(SecItemDelete(scoped([kSecClass as String: kSecClassCertificate,
+                                                  kSecAttrPublicKeyHash as String: key.publicKeyHash]) as CFDictionary))
         }
-        SecItemDelete(scoped([kSecClass as String: kSecClassKey,
-                              kSecAttrApplicationTag as String: Data(label.utf8)]) as CFDictionary)
-        SecItemDelete(scoped([kSecClass as String: kSecClassCertificate, kSecAttrLabel as String: label]) as CFDictionary)
+        statuses.append(SecItemDelete(scoped([kSecClass as String: kSecClassKey,
+                                              kSecAttrApplicationTag as String: Data(label.utf8)]) as CFDictionary))
+        statuses.append(SecItemDelete(scoped([kSecClass as String: kSecClassCertificate, kSecAttrLabel as String: label]) as CFDictionary))
+        let failures = statuses.filter { $0 != errSecSuccess && $0 != errSecItemNotFound }
+        if failures.isEmpty {
+            if statuses.contains(errSecSuccess) { Log.identity.info("Deleted identity \(label, privacy: .public)") }
+        } else {
+            Log.identity.error("Deleting identity \(label, privacy: .public) partly failed: \(failures.map { String($0) }.joined(separator: ", "), privacy: .public)")
+        }
     }
 
     // MARK: - Private

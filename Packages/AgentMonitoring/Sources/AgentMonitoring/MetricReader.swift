@@ -14,8 +14,16 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
     private var lastNetwork: (at: TimeInterval, rx: UInt64, tx: UInt64)?
     private var lastInterfaces: [String: InterfaceCounters] = [:]
     private var lastDisk: (at: TimeInterval, read: UInt64, written: UInt64)?
+    /// Failure kinds already logged: each is logged once, not per sample.
+    private var reportedFailures: Set<String> = []
 
     public init() {}
+
+    /// Logs a reader failure the first time it happens (called under `lock`).
+    private func reportOnce(_ kind: String) {
+        guard reportedFailures.insert(kind).inserted else { return }
+        Log.monitoring.error("Metric reader failed: \(kind, privacy: .public); its metrics show as unavailable (logged once)")
+    }
 
     public func read(_ group: MetricGroup) -> [MetricValue] {
         lock.withLock {
@@ -33,6 +41,7 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
 
     private func cpu() -> [MetricValue] {
         let ticks = CPUSampler.ticks()
+        if ticks.isEmpty { reportOnce("cpu (host_processor_info)") }
         defer { lastTicks = ticks }
         guard let previous = lastTicks, previous.count == ticks.count, !ticks.isEmpty else {
             return ["cpu.total", "cpu.user", "cpu.system"].map {
@@ -52,6 +61,7 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
 
     private func memory() -> [MetricValue] {
         guard let memory = MemorySampler.read() else {
+            reportOnce("memory (host_statistics64)")
             return [MetricValue(id: "memory.used", value: nil, availability: .unsupported, source: "host_statistics64")]
         }
         let source = "host_statistics64"
@@ -70,6 +80,7 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
     private func network() -> [MetricValue] {
         // Physical interfaces only: tunnels carry the same bytes again.
         let counters = NetworkSampler.counters().filter { $0.key.hasPrefix("en") }
+        if counters.isEmpty { reportOnce("network (no en* interface counters)") }
         let rx = counters.values.reduce(0) { $0 &+ $1.rx }, tx = counters.values.reduce(0) { $0 &+ $1.tx }
         let now = ProcessInfo.processInfo.systemUptime
         defer { lastNetwork = (now, rx, tx) }
@@ -99,6 +110,8 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
                                       source: "volumeAvailableCapacityForImportantUsage"))
             let used = capacity.total > 0 ? Double(capacity.total - capacity.availableForImportantUsage) / Double(capacity.total) * 100 : 0
             values.append(MetricValue(id: "disk.usedPercent", value: .percent(used), source: "volumeTotalCapacity"))
+        } else {
+            reportOnce("disk capacity (volume resource values)")
         }
         let io = DiskSampler.ioBytes()
         let now = ProcessInfo.processInfo.systemUptime
@@ -114,6 +127,7 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
     private func power() -> [MetricValue] {
         guard let battery = PowerSampler.battery() else {
             // Desktop Macs have no battery (docs Phase 2: availability per model).
+            if reportedFailures.insert("battery").inserted { Log.monitoring.info("No internal battery; power.battery is unsupported") }
             return [MetricValue(id: "power.battery", value: nil, availability: .unsupported, source: "IOPowerSources")]
         }
         return [

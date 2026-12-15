@@ -55,6 +55,7 @@ public final class SystemNetworkProvider: NetworkProvider, @unchecked Sendable {
                 defer { self.path = path }
                 return self.path == nil
             }
+            Log.network.debug("Path update: \(String(describing: path.status), privacy: .public), interfaces [\(path.availableInterfaces.map(\.name).joined(separator: ", "), privacy: .public)]")
             if !first { self.continuation.yield() }
         }
         monitor.start(queue: DispatchQueue(label: "macbridge.networks"))
@@ -76,6 +77,7 @@ public final class SystemNetworkProvider: NetworkProvider, @unchecked Sendable {
             if let path = lock.withLock({ path }) { return path }
             try? await Task.sleep(for: .milliseconds(20))
         }
+        Log.network.error("No network path from NWPathMonitor after 1 s")
         return nil
     }
 
@@ -93,6 +95,9 @@ public final class SystemNetworkProvider: NetworkProvider, @unchecked Sendable {
                     usleep(100_000)
                     router = RoutingTable.linkLayerAddress(of: gateway)
                 }
+                if router == nil {
+                    Log.network.info("Router hardware address unreadable on \(name, privacy: .public); network fingerprint less certain")
+                }
             }
             let type: String = switch path?.availableInterfaces.first(where: { $0.name == name })?.type {
             case .wifi: "wifi"
@@ -102,6 +107,7 @@ public final class SystemNetworkProvider: NetworkProvider, @unchecked Sendable {
             return ObservedNetwork(interfaceName: name, interfaceType: type, routerAddress: router,
                                    subnet: Interfaces.ipv4Subnet(of: name) ?? "v6-only")
         }
+        Log.network.info("No default route outside tunnels: offline")
         return nil
     }
 }

@@ -13,6 +13,28 @@ permission prompts, a cable, a second Mac). Each phase adds a section.
    addresses (IPs keep only their last part).
 3. Open an issue in the repository with both files attached.
 
+## Reading the logs
+
+Both apps write every operation to the unified log under the subsystem
+`com.macbridge`. That covers listeners, connections, TLS, pairing, sessions,
+USB pipes, RPC calls, controls, automations and stores. Each area has its own
+category (`server`, `pairing`, `session`, `usb`, `rpc`, …). Keys, pairing
+codes, tokens and payloads are never logged. IP addresses are logged in
+full, because they're needed to diagnose network problems; the logs stay on
+the device.
+
+- **Xcode:** in the console, filter on `com.macbridge` or on a category.
+- **Mac, Console.app:** start streaming, then search `subsystem:com.macbridge`.
+  Turn on Action > Include Info / Debug Messages for the detail lines.
+- **iPhone:** connect it to the Mac, select it in Console.app, and use the same
+  search.
+- **Terminal (needs an admin account):**
+  `log stream --level debug --predicate 'subsystem == "com.macbridge"'`,
+  or `log show --last 10m --info --debug --predicate 'subsystem == "com.macbridge"'`
+  for the recent past. Add `AND category == "pairing"` to narrow it down.
+
+Lines starting `nw_` come from Network.framework itself, not from MacBridge.
+
 ## What the automated tests already cover
 
 - Every package: `scripts/test-all.sh` (unit tests, protocol fixtures).

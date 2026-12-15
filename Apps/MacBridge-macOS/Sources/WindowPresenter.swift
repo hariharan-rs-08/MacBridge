@@ -41,6 +41,7 @@ final class WindowPresenter {
         show("welcome", title: "Welcome to MacBridge") {
             WelcomeView(controller: self.controller) { [weak self] pairNow in
                 Onboarding.isDone = true
+                Log.ui.notice("Onboarding done (pair now: \(pairNow, privacy: .public))")
                 self?.close("welcome")
                 Task {
                     await self?.controller.start()
@@ -77,9 +78,11 @@ final class WindowPresenter {
     private func show<Content: View>(_ key: String, title: String, @ViewBuilder content: () -> Content) {
         NSApp.activate()
         if let window = windows[key] {
+            Log.ui.debug("Window \(key, privacy: .public) brought forward")
             window.makeKeyAndOrderFront(nil)
             return
         }
+        Log.ui.info("Window \(key, privacy: .public) opened")
         // Pin each screen to its ideal height. Screens set a fixed width and
         // wrap text, so without this the window's min/max content size (which
         // NSHostingController keeps in sync) flips between two heights for the
@@ -103,7 +106,11 @@ final class WindowPresenter {
 
     private func windowClosed(_ key: String) {
         windows[key] = nil
-        if key == "pairing" { controller.cancelPairing() }
+        Log.ui.debug("Window \(key, privacy: .public) closed")
+        if key == "pairing" {
+            Log.ui.info("Pairing window closed; pairing cancelled")
+            controller.cancelPairing()
+        }
     }
 
     func close(_ key: String) {

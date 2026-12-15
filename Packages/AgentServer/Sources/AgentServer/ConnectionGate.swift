@@ -29,7 +29,14 @@ actor ConnectionGate {
     }
 
     func admit(_ address: String) -> Bool {
-        guard openTotal < limits.total, open[address, default: 0] < limits.perAddress else { return false }
+        guard openTotal < limits.total else {
+            Log.server.error("Connection gate full: \(self.openTotal, privacy: .public) unauthenticated connections open (limit \(self.limits.total, privacy: .public)); refusing \(address, privacy: .public)")
+            return false
+        }
+        guard open[address, default: 0] < limits.perAddress else {
+            Log.server.info("Refusing \(address, privacy: .public): \(self.limits.perAddress, privacy: .public) unauthenticated connections already open from it")
+            return false
+        }
         open[address, default: 0] += 1
         openTotal += 1
         return true
@@ -46,6 +53,7 @@ actor ConnectionGate {
         var recent = claims[address, default: []].filter { now - $0 < 60 }
         guard recent.count < limits.claimsPerMinute else {
             claims[address] = recent
+            Log.pairing.info("pair.claim rate limit hit for \(address, privacy: .public) (\(self.limits.claimsPerMinute, privacy: .public) per minute)")
             return false
         }
         recent.append(now)

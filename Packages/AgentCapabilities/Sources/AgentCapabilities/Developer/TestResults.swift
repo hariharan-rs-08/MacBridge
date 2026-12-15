@@ -41,9 +41,19 @@ public enum TestResults {
     }
 
     public static func summary(of bundle: URL, timeout: TimeInterval = 15) async -> TestRun? {
-        guard let output = try? await ToolRunner.run("/usr/bin/xcrun", ["xcresulttool", "get", "test-results", "summary", "--path", bundle.path, "--compact"],
-                                                     timeout: timeout) else { return nil }
-        return parse(Data(output.text.utf8))
+        let output: ToolRunner.Output
+        do {
+            output = try await ToolRunner.run("/usr/bin/xcrun", ["xcresulttool", "get", "test-results", "summary", "--path", bundle.path, "--compact"],
+                                              timeout: timeout)
+        } catch {
+            Log.developer.debug("Test summary of \(bundle.path) unavailable: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+        guard let run = parse(Data(output.text.utf8)) else {
+            Log.developer.debug("Test summary of \(bundle.path) didn't decode")
+            return nil
+        }
+        return run
     }
 
     static func parse(_ data: Data) -> TestRun? {

@@ -65,6 +65,10 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
     private let sources: Sources
     public nonisolated let changes: AsyncStream<Void>
     private let changed: AsyncStream<Void>.Continuation
+    /// Last problem logged per repository path, and whether simulators were
+    /// unavailable: state refreshes often, so only changes are logged.
+    private var repoProblems: [String: String] = [:]
+    private var simulatorsUnavailable = false
 
     public init(settings: @escaping @Sendable () async -> DeveloperSettings, sources: Sources = .system) {
         self.settings = settings
@@ -87,21 +91,33 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
     }
 
     /// The Mac user changed the developer settings.
-    public func settingsChanged() { changed.yield() }
+    public func settingsChanged() {
+        Log.developer.info("Developer settings changed")
+        changed.yield()
+    }
 
     public func handle(_ request: IncomingMessage, context: RequestContext) async throws(WireError) -> any BridgeBody {
-        guard await settings().enabled else { throw WireError(code: .unsupported, message: "The developer dashboard is off on the Mac.") }
+        let op = request.header.op?.rawValue ?? "none"
+        guard await settings().enabled else {
+            Log.developer.info("\(op, privacy: .public) refused: the developer dashboard is off")
+            throw WireError(code: .unsupported, message: "The developer dashboard is off on the Mac.")
+        }
         guard let body = request.body(as: SimulatorAction.self), UUID(uuidString: body.udid) != nil else {
+            Log.developer.info("\(op, privacy: .public) refused: not a simulator UDID")
             throw WireError(code: .invalidInput, message: "Unknown simulator.")
         }
         guard let devices = await sources.simulators(), devices.contains(where: { $0.udid == body.udid }) else {
+            Log.developer.info("\(op, privacy: .public) refused: simulator \(body.udid, privacy: .public) isn't on this Mac")
             throw WireError(code: .invalidInput, message: "That simulator isn't on this Mac.")
         }
+        let started = Date()
         do throws(ToolRunner.Failure) {
             if request.header.op == .simulatorBoot { try await sources.boot(body.udid) } else { try await sources.shutdown(body.udid) }
         } catch {
+            Log.developer.error("\(op, privacy: .public) of \(body.udid, privacy: .public) failed: \(String(describing: error), privacy: .public)")
             throw WireError(code: .failed, message: "The simulator didn't respond.")
         }
+        Log.developer.info("\(op, privacy: .public) of \(body.udid, privacy: .public) ok in \(Date().timeIntervalSince(started), format: .fixed(precision: 3), privacy: .public) s")
         changed.yield()
         return Empty()
     }
@@ -117,6 +133,7 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
         let tasks = sources.tasks()
 
         var repos: [[String: ParamValue]] = []
+        var problems: [String: String] = [:]
         for path in settings.repositories.prefix(20) {
             let url = URL(fileURLWithPath: path)
             do throws(GitSummary.Problem) {
@@ -132,11 +149,28 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
                 case .failed: "couldn't be read"
                 }
                 repos.append(["id": .string(path), "label": .string(url.lastPathComponent), "status": .string(reason)])
+                problems[path] = reason
             }
         }
         values["developer.repos"] = .rows(repos)
+        for (path, reason) in problems where repoProblems[path] != reason {
+            Log.developer.error("Repository \(path) can't be summarised: \(reason, privacy: .public)")
+        }
+        for path in repoProblems.keys where problems[path] == nil {
+            Log.developer.info("Repository \(path) no longer reports a problem")
+        }
+        repoProblems = problems
 
-        if let devices = await simulators {
+        let simulatorList = await simulators
+        if (simulatorList == nil) != simulatorsUnavailable {
+            simulatorsUnavailable = simulatorList == nil
+            if simulatorsUnavailable {
+                Log.developer.error("Simulators unavailable (simctl failed; is Xcode installed?)")
+            } else {
+                Log.developer.info("Simulators available again")
+            }
+        }
+        if let devices = simulatorList {
             values["developer.simulators"] = .rows(devices.prefix(30).map {
                 ["id": .string($0.udid), "label": .string("\($0.name) · \($0.runtime)"), "state": .string($0.state),
                  "booted": .bool($0.state == "Booted")]

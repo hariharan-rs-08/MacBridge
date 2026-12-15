@@ -21,9 +21,12 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
         let system = AudioObjectID(kAudioObjectSystemObject)
         for selector in [kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDevices] {
             var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-            AudioObjectAddPropertyListenerBlock(system, &address, audioQueue) { [weak self] _, _ in
+            let status = AudioObjectAddPropertyListenerBlock(system, &address, audioQueue) { [weak self] _, _ in
                 self?.listenToDefaultDevice()
                 self?.continuation.yield()
+            }
+            if status != noErr {
+                Log.controls.error("Couldn't watch audio devices (selector \(selector, privacy: .public)): OSStatus \(status, privacy: .public)")
             }
         }
         listenToDefaultDevice()
@@ -52,7 +55,10 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
             : [1, 2].filter { Self.settable(device, kAudioDevicePropertyVolumeScalar, element: $0) }
         guard !elements.isEmpty else { throw .unsupported("This output has no software volume.") }
         for element in elements {
-            guard Self.set(device, kAudioDevicePropertyVolumeScalar, element: element, scalar) else { throw .failed("The volume couldn't be set.") }
+            guard Self.set(device, kAudioDevicePropertyVolumeScalar, element: element, scalar) else {
+                Log.controls.error("Setting the volume failed on device \(device, privacy: .public), element \(element, privacy: .public)")
+                throw .failed("The volume couldn't be set.")
+            }
         }
     }
 
@@ -61,6 +67,7 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
             throw .unsupported("This output can't be muted.")
         }
         guard Self.set(device, kAudioDevicePropertyMute, element: kAudioObjectPropertyElementMain, UInt32(muted ? 1 : 0)) else {
+            Log.controls.error("Setting mute failed on device \(device, privacy: .public)")
             throw .failed("Mute couldn't be changed.")
         }
     }
@@ -71,7 +78,10 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
         let status = AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, UInt32(MemoryLayout<AudioObjectID>.size), &value)
-        guard status == noErr else { throw .failed("The output couldn't be changed.") }
+        guard status == noErr else {
+            Log.controls.error("Changing the default output failed: OSStatus \(status, privacy: .public)")
+            throw .failed("The output couldn't be changed.")
+        }
     }
 
     /// Volume and mute changes on the current output publish state too.
@@ -82,11 +92,15 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
             return listenedDevice != device
         }
         guard changed else { return }
+        Log.controls.info("Watching volume and mute of audio device \(device, privacy: .public)")
         for (selector, element) in [(kAudioDevicePropertyVolumeScalar, kAudioObjectPropertyElementMain), (kAudioDevicePropertyVolumeScalar, AudioObjectPropertyElement(1)),
                                     (kAudioDevicePropertyMute, kAudioObjectPropertyElementMain)] {
             var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioDevicePropertyScopeOutput, mElement: element)
             guard AudioObjectHasProperty(device, &address) else { continue }
-            AudioObjectAddPropertyListenerBlock(device, &address, audioQueue) { [weak self] _, _ in self?.continuation.yield() }
+            let status = AudioObjectAddPropertyListenerBlock(device, &address, audioQueue) { [weak self] _, _ in self?.continuation.yield() }
+            if status != noErr {
+                Log.controls.error("Couldn't watch audio device \(device, privacy: .public) (selector \(selector, privacy: .public)): OSStatus \(status, privacy: .public)")
+            }
         }
     }
 
@@ -176,7 +190,10 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
     public var accessibilityTrusted: Bool { AXIsProcessTrusted() }
 
     public func press(_ key: MediaKey) throws(ControlError) {
-        guard AXIsProcessTrusted() else { throw .osPermissionRequired("Accessibility") }
+        guard AXIsProcessTrusted() else {
+            Log.controls.notice("Media key not sent: Accessibility permission missing")
+            throw .osPermissionRequired("Accessibility")
+        }
         // NX_KEYTYPE_PLAY 16, NX_KEYTYPE_NEXT 17, NX_KEYTYPE_PREVIOUS 18 (ev_keymap.h).
         let code: Int = switch key {
         case .playPause: 16
@@ -189,6 +206,7 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
                                                  modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(state << 8)),
                                                  timestamp: 0, windowNumber: 0, context: nil, subtype: 8,
                                                  data1: (code << 16) | (state << 8), data2: -1) else {
+                Log.controls.error("Couldn't create the media key event for \(key.rawValue, privacy: .public)")
                 throw .failed("The media key couldn't be sent.")
             }
             event.cgEvent?.post(tap: .cghidEventTap)
@@ -207,6 +225,7 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
         do {
             _ = try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
         } catch {
+            Log.controls.error("Opening \(bundleID) failed: \(String(describing: error), privacy: .public)")
             throw .failed("The app couldn't be opened.")
         }
     }
@@ -221,7 +240,10 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
     public func quit(bundleID: String, force: Bool) throws(ControlError) {
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
         guard !apps.isEmpty else { throw .notFound("That app isn't running.") }
-        for app in apps { _ = force ? app.forceTerminate() : app.terminate() }
+        for app in apps {
+            let asked = force ? app.forceTerminate() : app.terminate()
+            if !asked { Log.controls.error("\(force ? "Force quit" : "Quit", privacy: .public) of \(bundleID) (pid \(app.processIdentifier, privacy: .public)) was refused") }
+        }
     }
 
     // MARK: - Per-app media (Automation)
@@ -245,14 +267,24 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
             return (error == nil, (error?[NSAppleScript.errorNumber] as? Int) ?? 0)
         }
         if result.ok { return }
-        if result.code == -1743 { throw .osPermissionRequired("Automation") }
+        if result.code == -1743 {
+            Log.controls.notice("\(command.rawValue, privacy: .public) to \(bundleID, privacy: .public) refused: Automation permission missing")
+            throw .osPermissionRequired("Automation")
+        }
+        Log.controls.error("\(command.rawValue, privacy: .public) to \(bundleID, privacy: .public) failed: AppleScript error \(result.code, privacy: .public)")
         throw .failed("The app didn't respond (\(result.code)).")
     }
 
     // MARK: - Shortcuts
 
     public func shortcutNames() async -> [String] {
-        let output = (try? await Self.runTool(["list"], timeout: 15)) ?? ""
+        let output: String
+        do {
+            output = try await Self.runTool(["list"], timeout: 15)
+        } catch {
+            Log.controls.error("Listing Shortcuts failed: \(String(describing: error), privacy: .public)")
+            output = ""
+        }
         return output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
@@ -260,6 +292,7 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
         do {
             _ = try await Self.runTool(["run", name], timeout: 120)
         } catch {
+            Log.controls.error("Shortcut \(name) didn't finish: \(String(describing: error), privacy: .public)")
             throw .failed("The Shortcut didn't finish.")
         }
     }

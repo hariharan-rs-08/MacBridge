@@ -12,38 +12,72 @@ struct MenuContent: View {
         Text(statusLine)
         if controller.sharing == .untrustedNetwork {
             Text("MacBridge isn't visible here.")
-            Button("Share on This Network") { Task { await controller.trustCurrentNetwork() } }
+            Button("Share on This Network") {
+                Log.ui.info("Menu: Share on This Network")
+                Task { await controller.trustCurrentNetwork() }
+            }
         }
         if case .on = controller.sharing {
             let connected = controller.devices.filter(\.connected).count
             Text(connected == 1 ? "1 device connected" : "\(connected) devices connected")
         }
         Divider()
-        Button("Pair a Device…") { windows.showPairing() }
+        Button("Pair a Device…") {
+            Log.ui.info("Menu: Pair a Device")
+            windows.showPairing()
+        }
             .disabled(!isOn)
-        Button("Devices…") { windows.showDevices() }
+        Button("Devices…") {
+            Log.ui.info("Menu: Devices")
+            windows.showDevices()
+        }
         switch controller.sharing {
         case .on:
-            Button("Pause Sharing") { Task { await controller.pause() } }
+            Button("Pause Sharing") {
+                Log.ui.notice("Menu: Pause Sharing")
+                Task { await controller.pause() }
+            }
         case .paused, .failed, .off:
-            Button("Resume Sharing") { Task { await controller.start() } }
+            Button("Resume Sharing") {
+                Log.ui.notice("Menu: Resume Sharing")
+                Task { await controller.start() }
+            }
         case .starting, .asleep, .otherUser, .untrustedNetwork, .offline:
             EmptyView()
         }
         Divider()
-        Button("Settings…") { windows.showSettings() }
+        Button("Settings…") {
+            Log.ui.info("Menu: Settings")
+            windows.showSettings()
+        }
             .keyboardShortcut(",")
-        Button("Automations…") { windows.showAutomations() }
-        Button("Audit Log…") { windows.showAuditLog() }
-        Button("Export Diagnostics…") { Task { await exportDiagnostics() } }
+        Button("Automations…") {
+            Log.ui.info("Menu: Automations")
+            windows.showAutomations()
+        }
+        Button("Audit Log…") {
+            Log.ui.info("Menu: Audit Log")
+            windows.showAuditLog()
+        }
+        Button("Export Diagnostics…") {
+            Log.ui.info("Menu: Export Diagnostics")
+            Task { await exportDiagnostics() }
+        }
         if Updates.shared.isAvailable {
-            Button("Check for Updates…") { Updates.shared.checkNow() }
+            Button("Check for Updates…") {
+                Log.ui.info("Menu: Check for Updates")
+                Updates.shared.checkNow()
+            }
         }
         Button("About MacBridge") {
+            Log.ui.info("Menu: About")
             NSApp.activate()
             NSApp.orderFrontStandardAboutPanel(nil)
         }
-        Button("Quit MacBridge") { NSApp.terminate(nil) }
+        Button("Quit MacBridge") {
+            Log.ui.notice("Menu: Quit")
+            NSApp.terminate(nil)
+        }
             .keyboardShortcut("q")
     }
 
@@ -55,8 +89,16 @@ struct MenuContent: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "MacBridge-Mac-diagnostics.txt"
         panel.allowedContentTypes = [.plainText]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? report.write(to: url, atomically: true, encoding: .utf8)
+        guard panel.runModal() == .OK, let url = panel.url else {
+            Log.ui.info("Diagnostics export cancelled")
+            return
+        }
+        do {
+            try report.write(to: url, atomically: true, encoding: .utf8)
+            Log.ui.info("Diagnostics exported to \(url.path)")
+        } catch {
+            Log.ui.error("Diagnostics export to \(url.path) failed: \(String(describing: error), privacy: .public)")
+        }
     }
 
     private var isOn: Bool { if case .on = controller.sharing { true } else { false } }

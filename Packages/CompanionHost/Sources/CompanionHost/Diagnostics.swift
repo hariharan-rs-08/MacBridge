@@ -49,7 +49,10 @@ public enum CompanionDiagnostics {
         guard let store = try? OSLogStore(scope: .currentProcessIdentifier),
               let entries = try? store.getEntries(at: store.position(date: date),
                                                   matching: NSPredicate(format: "subsystem BEGINSWITH %@", "com.macbridge"))
-        else { return ["(log unavailable)"] }
+        else {
+            Log.controller.error("Diagnostics: the unified log couldn't be read")
+            return ["(log unavailable)"]
+        }
         let lines = entries.compactMap { $0 as? OSLogEntryLog }.suffix(limit).map {
             "\($0.date.formatted(.iso8601)) [\($0.category)] \($0.composedMessage)"
         }

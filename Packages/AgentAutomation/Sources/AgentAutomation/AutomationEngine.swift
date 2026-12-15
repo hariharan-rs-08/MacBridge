@@ -82,10 +82,15 @@ public actor AutomationEngine: StreamingOperationHandler {
         self.clock = clock
         automations = storage.loadAutomations()
         preferences = storage.loadPreferences()
+        let total = automations.count, enabled = automations.filter(\.enabled).count
+        Log.automation.info("Loaded \(total, privacy: .public) automations (\(enabled, privacy: .public) enabled)")
     }
 
     /// The router that runs steps; set by the Mac app after registering.
-    public func attach(_ invoker: any OperationInvoker) { self.invoker = invoker }
+    public func attach(_ invoker: any OperationInvoker) {
+        self.invoker = invoker
+        Log.automation.info("Automation engine attached to the router")
+    }
 
     public nonisolated var policies: [OperationPolicy] {
         [
@@ -118,27 +123,42 @@ public actor AutomationEngine: StreamingOperationHandler {
             alertSubscribers[id] = continuation
             first = NotificationHistory(alerts: alerts)
         }
+        Log.automation.info("Subscriber \(id.uuidString, privacy: .public) added to \(request.header.op?.rawValue ?? "notifications", privacy: .public)")
         continuation.onTermination = { _ in Task { await self.unsubscribe(id) } }
         return OperationStream(first: first, events: events)
     }
 
     public func handle(_ request: IncomingMessage, context: RequestContext) async throws(WireError) -> any BridgeBody {
-        guard case let .device(device) = context.principal else { throw WireError(code: .permissionNotGranted, message: "Devices only.") }
+        let op = request.header.op?.rawValue ?? "none"
+        guard case let .device(device) = context.principal else {
+            Log.automation.notice("\(op, privacy: .public) refused: not called by a device")
+            throw WireError(code: .permissionNotGranted, message: "Devices only.")
+        }
         switch request.header.op {
         case .automationsSave?:
-            guard let automation = request.body(as: Automation.self) else { throw WireError(code: .invalidInput, message: "Not an automation.") }
+            guard let automation = request.body(as: Automation.self) else {
+                Log.automation.info("automations.save rejected: body isn't an automation")
+                throw WireError(code: .invalidInput, message: "Not an automation.")
+            }
             return AutomationSaved(revision: try await save(automation, by: device.uuidString))
         case .automationsDelete?:
-            guard let ref = request.body(as: AutomationRef.self) else { throw WireError(code: .invalidInput, message: "Unknown automation.") }
+            guard let ref = request.body(as: AutomationRef.self) else {
+                Log.automation.info("automations.delete rejected: no automation reference")
+                throw WireError(code: .invalidInput, message: "Unknown automation.")
+            }
             try delete(ref.id, by: device.uuidString)
             return Empty()
         case .automationsSetEnabled?:
-            guard let ref = request.body(as: AutomationRef.self), let enabled = ref.enabled else { throw WireError(code: .invalidInput, message: "Unknown automation.") }
+            guard let ref = request.body(as: AutomationRef.self), let enabled = ref.enabled else {
+                Log.automation.info("automations.setEnabled rejected: no automation reference or state")
+                throw WireError(code: .invalidInput, message: "Unknown automation.")
+            }
             try setEnabled(ref.id, enabled, by: device.uuidString)
             return Empty()
         case .automationsRun?:
             guard let ref = request.body(as: AutomationRef.self), let automation = automations.first(where: { $0.id == ref.id }),
                   automation.enabled, automation.trigger == .manual else {
+                Log.automation.info("automations.run from \(device.uuidString, privacy: .public) rejected: unknown, disabled or not a manual automation")
                 throw WireError(code: .invalidInput, message: "That automation can't be run from a device.")
             }
             // The device is present: its own current grants authorize the steps.
@@ -147,13 +167,19 @@ public actor AutomationEngine: StreamingOperationHandler {
             if let new = request.body(as: NotificationPreferences.self) {
                 preferences = new
                 storage.savePreferences(new)
+                Log.automation.info("Notification preferences changed by \(device.uuidString, privacy: .public)")
             }
             return preferences
         case .notificationsPost?:
-            guard let body = request.body(as: PostAlert.self) else { throw WireError(code: .invalidInput, message: "Missing title.") }
+            guard let body = request.body(as: PostAlert.self) else {
+                Log.automation.info("notifications.post rejected: missing title")
+                throw WireError(code: .invalidInput, message: "Missing title.")
+            }
+            Log.automation.info("Alert posted by \(device.uuidString, privacy: .public)")
             post(AlertRecord(time: Date(), kind: "alert", title: String(body.title.prefix(120)), body: body.body.map { String($0.prefix(240)) }))
             return Empty()
         default:
+            Log.automation.error("AutomationEngine got an operation it doesn't handle: \(op, privacy: .public)")
             throw WireError(code: .unknownOperation, message: "Unknown operation.")
         }
     }
@@ -168,47 +194,70 @@ public actor AutomationEngine: StreamingOperationHandler {
     @discardableResult
     public func save(_ automation: Automation, by editor: String) async throws(WireError) -> Int {
         var automation = automation
+        let id = automation.id.uuidString
+        let isNew = !automations.contains(where: { $0.id == automation.id })
         if let existing = automations.first(where: { $0.id == automation.id }) {
             guard existing.owner == editor || editor == Automation.localOwner else {
+                Log.automation.notice("Automation \(id, privacy: .public) not saved: \(editor, privacy: .public) isn't its owner")
                 throw WireError(code: .permissionNotGranted, message: "Only its owner can change this automation.")
             }
             guard existing.revision == automation.revision else {
+                Log.automation.notice("Automation \(id, privacy: .public) not saved: revision conflict (sent \(automation.revision, privacy: .public), stored \(existing.revision, privacy: .public))")
                 throw WireError(code: .storeConflict, message: "This automation was changed elsewhere.", details: ["revision": "\(existing.revision)"])
             }
             automation.owner = existing.owner
         } else {
             automation.owner = editor
         }
-        if let problem = await problem(with: automation) { throw WireError(code: .invalidInput, message: problem) }
+        if let problem = await problem(with: automation) {
+            Log.automation.info("Automation \(id, privacy: .public) not saved: \(problem, privacy: .public)")
+            throw WireError(code: .invalidInput, message: problem)
+        }
         automation.revision += 1
         automation.disabledReason = nil
         automations.removeAll { $0.id == automation.id }
         automations.append(automation)
         automations.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         persist()
+        Log.automation.info("Automation \(id, privacy: .public) \(isNew ? "added" : "edited", privacy: .public) by \(editor, privacy: .public): revision \(automation.revision, privacy: .public), trigger \(Self.kind(of: automation.trigger), privacy: .public), \(automation.steps.count, privacy: .public) steps, \(automation.enabled ? "enabled" : "disabled", privacy: .public)")
+        if case let .schedule(time, weekdays) = automation.trigger {
+            Log.automation.debug("Automation \(id, privacy: .public) scheduled at \(time, privacy: .public) on \(weekdays.isEmpty ? "every day" : weekdays.map(String.init).joined(separator: ","), privacy: .public)")
+        }
         await audit("automations.save", automation, outcome: "ok")
         return automation.revision
     }
 
     public func delete(_ id: UUID, by editor: String) throws(WireError) {
-        guard let existing = automations.first(where: { $0.id == id }) else { throw WireError(code: .invalidInput, message: "Unknown automation.") }
+        guard let existing = automations.first(where: { $0.id == id }) else {
+            Log.automation.info("Delete of unknown automation \(id.uuidString, privacy: .public) rejected")
+            throw WireError(code: .invalidInput, message: "Unknown automation.")
+        }
         guard existing.owner == editor || editor == Automation.localOwner else {
+            Log.automation.notice("Automation \(id.uuidString, privacy: .public) not deleted: \(editor, privacy: .public) isn't its owner")
             throw WireError(code: .permissionNotGranted, message: "Only its owner can delete this automation.")
         }
-        running.removeValue(forKey: id)?.cancel()
+        if running.removeValue(forKey: id)?.cancel() != nil {
+            Log.automation.info("Cancelled the running automation \(id.uuidString, privacy: .public) (deleted)")
+        }
         automations.removeAll { $0.id == id }
         persist()
+        Log.automation.info("Automation \(id.uuidString, privacy: .public) deleted by \(editor, privacy: .public)")
     }
 
     public func setEnabled(_ id: UUID, _ enabled: Bool, by editor: String) throws(WireError) {
-        guard let index = automations.firstIndex(where: { $0.id == id }) else { throw WireError(code: .invalidInput, message: "Unknown automation.") }
+        guard let index = automations.firstIndex(where: { $0.id == id }) else {
+            Log.automation.info("Enable/disable of unknown automation \(id.uuidString, privacy: .public) rejected")
+            throw WireError(code: .invalidInput, message: "Unknown automation.")
+        }
         guard automations[index].owner == editor || editor == Automation.localOwner else {
+            Log.automation.notice("Automation \(id.uuidString, privacy: .public) not changed: \(editor, privacy: .public) isn't its owner")
             throw WireError(code: .permissionNotGranted, message: "Only its owner can change this automation.")
         }
         automations[index].enabled = enabled
         automations[index].disabledReason = nil
         if !enabled { running.removeValue(forKey: id)?.cancel() }
         persist()
+        Log.automation.info("Automation \(id.uuidString, privacy: .public) \(enabled ? "enabled" : "disabled", privacy: .public) by \(editor, privacy: .public)")
     }
 
     /// A device was removed or revoked: its automations stop (docs 6.8).
@@ -218,6 +267,7 @@ public actor AutomationEngine: StreamingOperationHandler {
             automations[index].enabled = false
             automations[index].disabledReason = "Its device was removed from this Mac."
             running.removeValue(forKey: automations[index].id)?.cancel()
+            Log.automation.notice("Automation \(self.automations[index].id.uuidString, privacy: .public) disabled: its owner \(deviceID.uuidString, privacy: .public) was removed")
             await audit("automations.disable", automations[index], outcome: "owner removed")
             changed = true
         }
@@ -225,6 +275,7 @@ public actor AutomationEngine: StreamingOperationHandler {
     }
 
     public func setPreferences(_ preferences: NotificationPreferences) {
+        Log.automation.info("Notification preferences changed on the Mac")
         self.preferences = preferences
         storage.savePreferences(preferences)
     }
@@ -274,12 +325,15 @@ public actor AutomationEngine: StreamingOperationHandler {
     @discardableResult
     func execute(_ automation: Automation, trigger: String, runAs runner: Principal? = nil, grants runnerGrants: Set<PermissionID>? = nil) async -> AutomationRun {
         var run = AutomationRun(automationID: automation.id, name: automation.name, trigger: trigger, started: Date(), outcome: "running")
+        let id = automation.id.uuidString
         guard running[automation.id] == nil else {
+            Log.automation.info("Automation \(id, privacy: .public) (\(trigger, privacy: .public)) skipped: already running")
             run.outcome = "skipped"
             run.detail = "Already running."
             return record(run)
         }
         if let failed = await failedCondition(automation) {
+            Log.automation.info("Automation \(id, privacy: .public) (\(trigger, privacy: .public)) skipped: a condition failed (\(failed))")
             run.outcome = "skipped"
             run.detail = failed
             run.finished = Date()
@@ -297,6 +351,7 @@ public actor AutomationEngine: StreamingOperationHandler {
             // not "gone" (steps that need a permission are then refused).
             grants = []
         } else {
+            Log.automation.notice("Automation \(id, privacy: .public) (\(trigger, privacy: .public)) refused: its owner is no longer paired")
             run.outcome = "refused"
             run.detail = "Its owner is no longer paired."
             run.finished = Date()
@@ -306,6 +361,7 @@ public actor AutomationEngine: StreamingOperationHandler {
         let principal = runner ?? .automation(id: automation.id, owner: UUID(uuidString: automation.owner) ?? UUID(uuidString: "00000000-0000-0000-0000-000000000000")!)
         let isLocal = automation.owner == Automation.localOwner
 
+        Log.automation.info("Automation \(id, privacy: .public) run started (trigger \(trigger, privacy: .public), \(automation.steps.count, privacy: .public) steps, \(unattended && !isLocal ? "unattended" : "attended", privacy: .public))")
         let finished = Box()
         let task = Task { [self] in
             let result = await runSteps(automation, principal: principal, grants: grants, unattended: unattended && !isLocal)
@@ -315,7 +371,9 @@ public actor AutomationEngine: StreamingOperationHandler {
         let timeout = Task { [clock] in
             try? await clock.sleep(for: Automation.maxSeconds)
             task.cancel()
-            finished.set(("cancelled", "Stopped after 5 minutes."))
+            if finished.set(("cancelled", "Stopped after 5 minutes.")) {
+                Log.automation.notice("Automation \(id, privacy: .public) stopped after \(Automation.maxSeconds, privacy: .public) s")
+            }
         }
         let (outcome, detail) = await finished.wait()
         timeout.cancel()
@@ -323,6 +381,15 @@ public actor AutomationEngine: StreamingOperationHandler {
         run.outcome = outcome
         run.detail = detail
         run.finished = Date()
+        let seconds = run.finished!.timeIntervalSince(run.started)
+        switch outcome {
+        case "succeeded":
+            Log.automation.info("Automation \(id, privacy: .public) succeeded in \(seconds, format: .fixed(precision: 3), privacy: .public) s")
+        case "failed":
+            Log.automation.error("Automation \(id, privacy: .public) failed after \(seconds, format: .fixed(precision: 3), privacy: .public) s: \(detail ?? "")")
+        default:
+            Log.automation.notice("Automation \(id, privacy: .public) ended \(outcome, privacy: .public) after \(seconds, format: .fixed(precision: 3), privacy: .public) s: \(detail ?? "")")
+        }
         if outcome != "succeeded", preferences.automationFailures {
             post(AlertRecord(time: Date(), kind: "automationFailed", title: "“\(automation.name)” didn't finish", body: detail))
         }
@@ -341,15 +408,22 @@ public actor AutomationEngine: StreamingOperationHandler {
                 continue
             }
             guard let invoker, let needed = await invoker.permission(for: step.op) else {
+                Log.automation.error("Automation \(automation.id.uuidString, privacy: .public) step \(index + 1, privacy: .public): \(step.op.rawValue, privacy: .public) isn't offered (router \(self.invoker == nil ? "not attached" : "attached", privacy: .public))")
                 return ("failed", "Step \(index + 1): \(step.op.rawValue) isn't offered any more.")
             }
             if let permission = needed {
-                guard grants.contains(permission) else { return ("refused", "Step \(index + 1) needs “\(permission.rawValue)”.") }
+                guard grants.contains(permission) else {
+                    Log.automation.notice("Automation \(automation.id.uuidString, privacy: .public) step \(index + 1, privacy: .public) (\(step.op.rawValue, privacy: .public)) refused: permission \(permission.rawValue, privacy: .public) not granted")
+                    return ("refused", "Step \(index + 1) needs “\(permission.rawValue)”.")
+                }
                 if unattended, !grants.contains(.unattended(permission)) {
+                    Log.automation.notice("Automation \(automation.id.uuidString, privacy: .public) step \(index + 1, privacy: .public) (\(step.op.rawValue, privacy: .public)) refused: no unattended grant for \(permission.rawValue, privacy: .public)")
                     return ("refused", "Step \(index + 1) needs “\(permission.rawValue)” without anyone present.")
                 }
             }
+            Log.automation.debug("Automation \(automation.id.uuidString, privacy: .public) step \(index + 1, privacy: .public): \(step.op.rawValue, privacy: .public)")
             if let error = await invoker.invoke(step.op, params: step.params, principal: principal, grants: grants) {
+                Log.automation.error("Automation \(automation.id.uuidString, privacy: .public) step \(index + 1, privacy: .public) (\(step.op.rawValue, privacy: .public)) failed: \(error.code.rawValue, privacy: .public) \(error.message, privacy: .public)")
                 return ("failed", "Step \(index + 1): \(error.message)")
             }
         }
@@ -389,6 +463,7 @@ public actor AutomationEngine: StreamingOperationHandler {
     /// Starts the schedule, interval and metric checks (every 30 s).
     public func start() {
         guard scheduler == nil else { return }
+        Log.automation.notice("Automation engine started: \(self.automations.count, privacy: .public) automations, \(self.automations.filter(\.enabled).count, privacy: .public) enabled; checking triggers every 30 s")
         let clock = self.clock
         scheduler = Task { [weak self] in
             while !Task.isCancelled {
@@ -399,8 +474,10 @@ public actor AutomationEngine: StreamingOperationHandler {
     }
 
     public func stop() {
-        scheduler?.cancel()
-        scheduler = nil
+        guard let scheduler else { return }
+        scheduler.cancel()
+        self.scheduler = nil
+        Log.automation.notice("Automation engine stopped")
     }
 
     func tick(now: Date) async {
@@ -412,12 +489,17 @@ public actor AutomationEngine: StreamingOperationHandler {
                 guard weekdays.isEmpty || weekdays.contains(weekday) else { continue }
                 if let last = lastFired[automation.id], now.timeIntervalSince(last) < 120 { continue }
                 lastFired[automation.id] = now
+                Log.automation.debug("Automation \(automation.id.uuidString, privacy: .public): schedule \(time, privacy: .public) matched (weekday \(weekday, privacy: .public))")
                 fire(automation, trigger: "schedule")
             case let .interval(minutes):
                 let last = lastFired[automation.id] ?? .distantPast
                 guard now.timeIntervalSince(last) >= Double(minutes) * 60 else { continue }
                 lastFired[automation.id] = now
-                if last != .distantPast { fire(automation, trigger: "interval") }
+                if last != .distantPast {
+                    fire(automation, trigger: "interval")
+                } else {
+                    Log.automation.debug("Automation \(automation.id.uuidString, privacy: .public): interval of \(minutes, privacy: .public) min starts now")
+                }
             case let .metricAbove(metric, value):
                 guard let current = await hooks.metric(metric) else { continue }
                 let above = current > value
@@ -442,7 +524,10 @@ public actor AutomationEngine: StreamingOperationHandler {
 
     /// A verified webhook request (`WebhookListener`).
     public func webhook(_ hookID: UUID) -> Bool {
-        guard let automation = automations.first(where: { $0.enabled && $0.trigger == .webhook(hookID: hookID) }) else { return false }
+        guard let automation = automations.first(where: { $0.enabled && $0.trigger == .webhook(hookID: hookID) }) else {
+            Log.automation.info("Webhook \(hookID.uuidString) has no enabled automation")
+            return false
+        }
         fire(automation, trigger: "webhook")
         return true
     }
@@ -450,18 +535,26 @@ public actor AutomationEngine: StreamingOperationHandler {
     /// The Mac user pressed Run in the Mac app.
     @discardableResult
     public func runFromMac(_ id: UUID) async -> AutomationRun? {
-        guard let automation = automations.first(where: { $0.id == id }) else { return nil }
+        guard let automation = automations.first(where: { $0.id == id }) else {
+            Log.automation.info("Run from the Mac of unknown automation \(id.uuidString, privacy: .public) ignored")
+            return nil
+        }
         return await execute(automation, trigger: "mac", runAs: .localUser, grants: await hooks.grants(Automation.localOwner) ?? [])
     }
 
     private func fire(_ automation: Automation, trigger: String) {
+        Log.automation.info("Automation \(automation.id.uuidString, privacy: .public) triggered (\(trigger, privacy: .public))")
         Task { await self.execute(automation, trigger: trigger) }
     }
 
     // MARK: - Alerts
 
     func post(_ alert: AlertRecord) {
-        if alert.kind == "alert", !preferences.alerts { return }
+        if alert.kind == "alert", !preferences.alerts {
+            Log.automation.debug("Alert not shown: alerts are off")
+            return
+        }
+        Log.automation.debug("Alert \(alert.kind, privacy: .public) recorded (on Mac: \(self.preferences.onMac, privacy: .public), on devices: \(self.preferences.onDevices, privacy: .public))")
         alerts.insert(alert, at: 0)
         if alerts.count > Self.maxHistory { alerts.removeLast(alerts.count - Self.maxHistory) }
         if preferences.onMac { hooks.alert(alert) }
@@ -478,6 +571,7 @@ public actor AutomationEngine: StreamingOperationHandler {
     }
 
     private func unsubscribe(_ id: UUID) {
+        Log.automation.info("Subscriber \(id.uuidString, privacy: .public) removed")
         listSubscribers[id] = nil
         historySubscribers[id] = nil
         alertSubscribers[id] = nil
@@ -486,6 +580,20 @@ public actor AutomationEngine: StreamingOperationHandler {
     private func audit(_ op: String, _ automation: Automation, outcome: String) async {
         await hooks.audit?.record(AuditEntry(time: Date(), principal: "automation:\(automation.id.uuidString)", op: OperationID(rawValue: op),
                                              outcome: outcome, detail: automation.name))
+    }
+
+    /// The trigger's kind, without its parameters (a webhook's hook ID stays out of the log).
+    static func kind(of trigger: AutomationTrigger) -> String {
+        switch trigger {
+        case .manual: "manual"
+        case .schedule: "schedule"
+        case .interval: "interval"
+        case .event: "event"
+        case .appLaunched: "appLaunched"
+        case .metricAbove: "metricAbove"
+        case .webhook: "webhook"
+        case .unknown: "unknown"
+        }
     }
 
     static func minutes(of time: String) -> Int? {
@@ -503,14 +611,17 @@ public actor AutomationEngine: StreamingOperationHandler {
         private let lock = NSLock()
         private var value: (String, String?)?
         private var waiter: CheckedContinuation<(String, String?), Never>?
-        func set(_ new: (String, String?)) {
-            let continuation: CheckedContinuation<(String, String?), Never>? = lock.withLock {
-                guard value == nil else { return nil }
+        /// True when this call set the value (it came first).
+        @discardableResult
+        func set(_ new: (String, String?)) -> Bool {
+            let (first, continuation): (Bool, CheckedContinuation<(String, String?), Never>?) = lock.withLock {
+                guard value == nil else { return (false, nil) }
                 value = new
                 defer { waiter = nil }
-                return waiter
+                return (true, waiter)
             }
             continuation?.resume(returning: new)
+            return first
         }
         func wait() async -> (String, String?) {
             await withCheckedContinuation { continuation in

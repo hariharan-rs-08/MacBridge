@@ -19,6 +19,7 @@ public struct CatalogHandler: OperationHandler {
         let version = Self.version(of: first.definition ?? "")
         catalog = WidgetCatalog(catalogVersion: version, widgets: widgets)
         encoded = try UICatalog.encoding(catalog)
+        Log.catalog.info("Widget catalog built: version \(version, privacy: .public), \(widgets.count, privacy: .public) widgets")
     }
 
     public var policies: [OperationPolicy] {
@@ -28,8 +29,10 @@ public struct CatalogHandler: OperationHandler {
     public func handle(_ request: IncomingMessage, context: RequestContext) async throws(WireError) -> any BridgeBody {
         let body = request.body(as: UICatalogRequest.self)
         if body?.cachedVersion == catalog.catalogVersion {
+            Log.catalog.debug("ui.catalog: companion's cached version \(self.catalog.catalogVersion, privacy: .public) is current")
             return UICatalog(catalogVersion: catalog.catalogVersion, definition: nil)
         }
+        Log.catalog.debug("ui.catalog: sending version \(self.catalog.catalogVersion, privacy: .public)")
         return encoded
     }
 

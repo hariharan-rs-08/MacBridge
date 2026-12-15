@@ -29,10 +29,22 @@ public struct CompanionCache: Sendable {
     private func file(_ agentID: UUID) -> URL { folder.appendingPathComponent("\(agentID.uuidString).json") }
 
     public func load(_ agentID: UUID) -> Entry? {
-        guard let data = FileManager.default.contents(atPath: file(agentID).path), data.count <= 4 << 20 else { return nil }
+        guard let data = FileManager.default.contents(atPath: file(agentID).path) else {
+            Log.cache.debug("No cache for agent \(agentID, privacy: .public)")
+            return nil
+        }
+        guard data.count <= 4 << 20 else {
+            Log.cache.error("Cache for agent \(agentID, privacy: .public) ignored: \(data.count, privacy: .public) bytes is too large")
+            return nil
+        }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(Entry.self, from: data)
+        do {
+            return try decoder.decode(Entry.self, from: data)
+        } catch {
+            Log.cache.error("Cache for agent \(agentID, privacy: .public) unreadable: \(String(describing: error), privacy: .public)")
+            return nil
+        }
     }
 
     public func update(_ agentID: UUID, _ change: (inout Entry) -> Void) {
@@ -41,12 +53,34 @@ public struct CompanionCache: Sendable {
         entry.savedAt = Date()
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(entry) else { return }
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? data.write(to: file(agentID), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        let data: Data
+        do {
+            data = try encoder.encode(entry)
+        } catch {
+            Log.cache.error("Cache for agent \(agentID, privacy: .public) not saved: encoding failed: \(String(describing: error), privacy: .public)")
+            return
+        }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            Log.cache.error("Cache folder couldn't be created: \(String(describing: error), privacy: .public)")
+        }
+        do {
+            try data.write(to: file(agentID), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            Log.cache.debug("Cache for agent \(agentID, privacy: .public) saved (\(data.count, privacy: .public) bytes)")
+        } catch {
+            Log.cache.error("Cache for agent \(agentID, privacy: .public) not saved: \(String(describing: error), privacy: .public)")
+        }
     }
 
     public func remove(_ agentID: UUID) {
-        try? FileManager.default.removeItem(at: file(agentID))
+        do {
+            try FileManager.default.removeItem(at: file(agentID))
+            Log.cache.info("Cache for agent \(agentID, privacy: .public) removed")
+        } catch CocoaError.fileNoSuchFile {
+            // Nothing cached: nothing to remove.
+        } catch {
+            Log.cache.error("Cache for agent \(agentID, privacy: .public) not removed: \(String(describing: error), privacy: .public)")
+        }
     }
 }

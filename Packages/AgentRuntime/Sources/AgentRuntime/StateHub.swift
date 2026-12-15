@@ -38,6 +38,7 @@ public actor StateHub: StreamingOperationHandler {
 
     public func add(_ provider: any StateProvider) {
         providers.append(provider)
+        Log.runtime.info("State provider added (topics: \(provider.topics.keys.sorted().joined(separator: ", "), privacy: .public))")
         let changes = provider.changes
         watchers.append(Task { [weak self] in
             for await _ in changes { await self?.publish() }
@@ -54,6 +55,7 @@ public actor StateHub: StreamingOperationHandler {
         let id = UUID()
         let (events, continuation) = AsyncStream.makeStream(of: (any BridgeBody).self, bufferingPolicy: .bufferingNewest(1))
         subscribers[id] = (topics, continuation)
+        Log.runtime.info("State subscriber \(id.uuidString, privacy: .public) added (topics: \(topics.sorted().joined(separator: ", "), privacy: .public); \(self.subscribers.count, privacy: .public) total)")
         continuation.onTermination = { _ in Task { await self.remove(id) } }
         startRefresh()
         return OperationStream(first: await snapshot(topics), events: events)
@@ -95,7 +97,9 @@ public actor StateHub: StreamingOperationHandler {
         let reader = Task { result.set(await provider.values(for: topic)) }
         let deadline = Task {
             try? await clock.sleep(for: timeout)
-            result.set([:])
+            if result.set([:]) {
+                Log.runtime.error("State provider for topic \(topic, privacy: .public) didn't answer within \(timeout, privacy: .public) s; skipped")
+            }
         }
         let values = await result.wait()
         reader.cancel()
@@ -104,7 +108,8 @@ public actor StateHub: StreamingOperationHandler {
     }
 
     private func remove(_ id: UUID) {
-        subscribers[id] = nil
+        guard subscribers.removeValue(forKey: id) != nil else { return }
+        Log.runtime.info("State subscriber \(id.uuidString, privacy: .public) removed (\(self.subscribers.count, privacy: .public) left)")
     }
 
     private var refresher: Task<Void, Never>?
@@ -126,14 +131,17 @@ public actor StateHub: StreamingOperationHandler {
         private var value: [String: StateItem]?
         private var waiter: CheckedContinuation<[String: StateItem], Never>?
 
-        func set(_ new: [String: StateItem]) {
-            let continuation: CheckedContinuation<[String: StateItem], Never>? = lock.withLock {
-                guard value == nil else { return nil }
+        /// True when this call set the value (it came first).
+        @discardableResult
+        func set(_ new: [String: StateItem]) -> Bool {
+            let (first, continuation): (Bool, CheckedContinuation<[String: StateItem], Never>?) = lock.withLock {
+                guard value == nil else { return (false, nil) }
                 value = new
                 defer { waiter = nil }
-                return waiter
+                return (true, waiter)
             }
             continuation?.resume(returning: new)
+            return first
         }
 
         func wait() async -> [String: StateItem] {

@@ -39,7 +39,10 @@ public final class DashboardsModel {
     /// Shows the cached dashboards for a Mac before the connection is up.
     public func showCached(for agentID: UUID) {
         self.agentID = agentID
-        if dashboards.isEmpty, let entry = cache.load(agentID) { dashboards = entry.dashboards }
+        if dashboards.isEmpty, let entry = cache.load(agentID) {
+            Log.dashboards.info("Showing \(entry.dashboards.count, privacy: .public) cached dashboard(s)")
+            dashboards = entry.dashboards
+        }
     }
 
     public func connected(to session: CompanionSession, agentID: UUID) {
@@ -47,6 +50,7 @@ public final class DashboardsModel {
         self.session = session
         self.agentID = agentID
         listTask?.cancel()
+        Log.dashboards.info("Following dashboards.list")
         listTask = Task { [weak self] in
             for await message in await session.subscribe(.dashboardsList, Empty()) {
                 guard let list = message.body(as: DashboardList.self) else { continue }
@@ -68,6 +72,7 @@ public final class DashboardsModel {
     }
 
     func received(_ list: [Dashboard]) {
+        Log.dashboards.debug("Received \(list.count, privacy: .public) dashboard(s)")
         dashboards = list
         if let agentID { cache.update(agentID) { $0.dashboards = list } }
     }
@@ -144,6 +149,7 @@ public final class DashboardsModel {
         guard let selected, let session else { return }
         do throws(CompanionSession.RequestError) {
             _ = try await session.request(.dashboardsDelete, DashboardDelete(id: selected.id, revision: selected.revision), as: Empty.self)
+            Log.dashboards.info("Dashboard \(selected.id, privacy: .public) deleted")
             selectedDashboardID = nil
             selectedPage = 0
         } catch {
@@ -156,12 +162,18 @@ public final class DashboardsModel {
         guard let selected else { return nil }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try? encoder.encode(DashboardExport(dashboard: selected))
+        do {
+            return try encoder.encode(DashboardExport(dashboard: selected))
+        } catch {
+            Log.dashboards.error("Export failed: \(String(describing: error), privacy: .public)")
+            return nil
+        }
     }
 
     @discardableResult
     public func importDashboard(_ data: Data) async -> Bool {
         guard let dashboard = DashboardExport.importing(data) else {
+            Log.dashboards.error("Import rejected: not a MacBridge dashboard (\(data.count, privacy: .public) bytes)")
             notice = "That file isn't a MacBridge dashboard."
             return false
         }
@@ -184,11 +196,13 @@ public final class DashboardsModel {
     @discardableResult
     private func save(_ dashboard: Dashboard) async -> Bool {
         guard let session else {
+            Log.dashboards.info("Save of dashboard \(dashboard.id, privacy: .public) skipped: not connected")
             notice = "Connect to the Mac to change dashboards."
             return false
         }
         do throws(CompanionSession.RequestError) {
             let saved = try await session.request(.dashboardsSave, dashboard, as: DashboardSaved.self)
+            Log.dashboards.info("Dashboard \(dashboard.id, privacy: .public) saved (revision \(saved.revision, privacy: .public))")
             if let index = dashboards.firstIndex(where: { $0.id == dashboard.id }) {
                 dashboards[index].revision = saved.revision
             } else {
@@ -204,6 +218,7 @@ public final class DashboardsModel {
     }
 
     private func show(_ error: CompanionSession.RequestError) {
+        Log.dashboards.error("Dashboard change failed: \(String(describing: error), privacy: .public)")
         switch error {
         case let .refused(wire):
             notice = wire.message
@@ -215,7 +230,12 @@ public final class DashboardsModel {
     }
 
     private func reload(_ session: CompanionSession) async {
-        if let list = try? await session.request(.dashboardsList, Empty(), as: DashboardList.self) { received(list.dashboards) }
+        do throws(CompanionSession.RequestError) {
+            let list = try await session.request(.dashboardsList, Empty(), as: DashboardList.self)
+            received(list.dashboards)
+        } catch {
+            Log.dashboards.error("Reload after a conflict failed: \(String(describing: error), privacy: .public)")
+        }
     }
 
     static func clean(_ name: String, or fallback: String) -> String {

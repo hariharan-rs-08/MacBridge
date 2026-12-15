@@ -51,15 +51,18 @@ public actor OperationRouter {
             handlers[policy.op] = handler
             policies[policy.op] = policy
         }
+        Log.rpc.debug("Registered handler for [\(handler.policies.map(\.op.rawValue).joined(separator: ", "), privacy: .public)]")
     }
 
     public func setAllowedWhileLocked(_ allowed: Bool, for op: OperationID) {
+        Log.rpc.info("\(op.rawValue, privacy: .public) allowed while locked: \(allowed, privacy: .public)")
         lockedOverrides[op] = allowed
     }
 
     /// The Mac user's "allowed while locked" switch for a permission (2.4):
     /// applies to every registered operation that needs it.
     public func setAllowedWhileLocked(_ allowed: Bool, forPermission permission: PermissionID) {
+        Log.rpc.debug("Operations needing \(permission.rawValue, privacy: .public) allowed while locked: \(allowed, privacy: .public)")
         for (op, policy) in policies where policy.permission == permission { lockedOverrides[op] = allowed }
     }
 
@@ -108,6 +111,28 @@ public actor OperationRouter {
 
     /// The pipeline for any principal (devices, automations).
     public func route(_ request: IncomingMessage, principal who: Principal, grants: Set<PermissionID>, instanceID: UUID) async -> Outcome {
+        let started = ContinuousClock.now
+        let outcome = await pipeline(request, principal: who, grants: grants, instanceID: instanceID)
+        let elapsed = started.duration(to: .now)
+        let ms = Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
+        let op = request.header.op?.rawValue ?? "?"
+        let caller: String = switch who {
+        case let .device(id): "device \(id.uuidString)"
+        case let .automation(id, _): "automation \(id.uuidString)"
+        case .localUser: "local user"
+        }
+        switch outcome {
+        case .body:
+            Log.rpc.debug("\(op, privacy: .public) from \(caller, privacy: .public): ok in \(ms, format: .fixed(precision: 1), privacy: .public) ms")
+        case .stream:
+            Log.rpc.debug("\(op, privacy: .public) from \(caller, privacy: .public): subscribed in \(ms, format: .fixed(precision: 1), privacy: .public) ms")
+        case let .error(error):
+            Log.rpc.error("\(op, privacy: .public) from \(caller, privacy: .public) failed: \(error.code.rawValue, privacy: .public) in \(ms, format: .fixed(precision: 1), privacy: .public) ms")
+        }
+        return outcome
+    }
+
+    private func pipeline(_ request: IncomingMessage, principal who: Principal, grants: Set<PermissionID>, instanceID: UUID) async -> Outcome {
         let header = request.header
         guard let op = header.op, let policy = policies[op], let handler = handlers[op] else {
             return .error(WireError(code: .unknownOperation, message: "This Mac doesn't offer that."))
@@ -257,6 +282,7 @@ extension OperationRouter: OperationInvoker {
         do {
             message = try registry.decode(BridgeJSON.encode(Envelope.request(op, ActionParams(params), idem: UUID())))
         } catch {
+            Log.rpc.error("Automation step \(op.rawValue, privacy: .public) has settings that don't decode: \(String(describing: error), privacy: .public)")
             return WireError(code: .invalidInput, message: "The step's settings don't fit \(op.rawValue).")
         }
         switch await route(message, principal: principal, grants: grants, instanceID: UUID()) {

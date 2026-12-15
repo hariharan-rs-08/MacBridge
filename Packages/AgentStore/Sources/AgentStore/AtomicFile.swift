@@ -10,6 +10,15 @@ public enum StoreIOError: Error, Sendable, Equatable {
 /// the old file or the new one, never half of either. Files are 0600, folders 0700.
 public enum AtomicFile {
     public static func write(_ data: Data, to url: URL) throws(StoreIOError) {
+        do {
+            try writeUnlogged(data, to: url)
+        } catch {
+            Log.store.error("Atomic write to \(url.path) failed: \(String(describing: error), privacy: .public)")
+            throw error
+        }
+    }
+
+    private static func writeUnlogged(_ data: Data, to url: URL) throws(StoreIOError) {
         let folder = url.deletingLastPathComponent()
         try makeFolder(folder)
         let temporary = folder.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")

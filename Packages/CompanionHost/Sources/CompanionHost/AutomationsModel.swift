@@ -26,6 +26,7 @@ public final class AutomationsModel {
         guard self.session !== session else { return }
         self.session = session
         self.deviceID = deviceID
+        Log.automations.info("Following automations, history and alerts")
         tasks.forEach { $0.cancel() }
         tasks = [
             Task { [weak self] in
@@ -61,6 +62,7 @@ public final class AutomationsModel {
 
     func received(_ list: [AlertRecord], announce: Bool) {
         let new = list.filter { !seenAlerts.contains($0.id) }
+        if announce, !new.isEmpty { Log.automations.info("\(new.count, privacy: .public) new alert(s)") }
         seenAlerts.formUnion(list.map(\.id))
         alerts = list
         if announce { new.reversed().forEach { onNewAlert?($0) } }
@@ -73,14 +75,21 @@ public final class AutomationsModel {
         guard let session else { return }
         do throws(CompanionSession.RequestError) {
             let run = try await session.request(.automationsRun, AutomationRef(id: automation.id), as: AutomationRun.self)
+            Log.automations.info("Automation \(automation.id, privacy: .public) run: \(run.outcome, privacy: .public)")
             lastResult = run.outcome == "succeeded" ? "“\(automation.name)” ran." : "“\(automation.name)”: \(run.detail ?? run.outcome)"
         } catch {
+            Log.automations.error("Automation \(automation.id, privacy: .public) run failed: \(String(describing: error), privacy: .public)")
             if case let .refused(wire) = error { lastResult = wire.message } else { lastResult = "The Mac didn't answer." }
         }
     }
 
     public func setEnabled(_ automation: Automation, _ enabled: Bool) async {
         guard let session else { return }
-        _ = try? await session.request(.automationsSetEnabled, AutomationRef(id: automation.id, enabled: enabled), as: Empty.self)
+        do throws(CompanionSession.RequestError) {
+            _ = try await session.request(.automationsSetEnabled, AutomationRef(id: automation.id, enabled: enabled), as: Empty.self)
+            Log.automations.info("Automation \(automation.id, privacy: .public) \(enabled ? "enabled" : "disabled", privacy: .public)")
+        } catch {
+            Log.automations.error("Automation \(automation.id, privacy: .public) enable/disable failed: \(String(describing: error), privacy: .public)")
+        }
     }
 }

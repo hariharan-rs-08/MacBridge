@@ -36,10 +36,12 @@ public final class BridgeFramer: NWProtocolFramerImplementation {
             }
             guard parsed, let length else { return FrameCodec.headerSize }
             guard length > 0 else {
+                Log.transport.error("Inbound empty frame; failing the connection")
                 framer.markFailed(error: Self.emptyFrame)
                 return 0
             }
             guard length <= limit.maxPayload else {
+                Log.transport.error("Inbound frame of \(length, privacy: .public) bytes exceeds the \(self.limit.maxPayload, privacy: .public)-byte limit; failing the connection")
                 framer.markFailed(error: Self.frameTooLarge)
                 return 0
             }
@@ -54,13 +56,16 @@ public final class BridgeFramer: NWProtocolFramerImplementation {
                              messageLength: Int, isComplete: Bool) {
         if message[Self.raiseLimitKey] as? Bool == true {
             limit = .postAuth
+            Log.transport.debug("Inbound frame limit raised to \(FrameLimit.postAuth.maxPayload, privacy: .public) bytes")
             return
         }
         guard messageLength > 0 else {
+            Log.transport.error("Outbound empty frame; failing the connection")
             framer.markFailed(error: Self.emptyFrame)
             return
         }
         guard messageLength <= FrameLimit.postAuth.maxPayload else {
+            Log.transport.error("Outbound frame of \(messageLength, privacy: .public) bytes exceeds the limit; failing the connection")
             framer.markFailed(error: Self.frameTooLarge)
             return
         }
@@ -69,6 +74,7 @@ public final class BridgeFramer: NWProtocolFramerImplementation {
         do {
             try framer.writeOutputNoCopy(length: messageLength)
         } catch {
+            Log.transport.error("Writing a frame failed: \(String(describing: error), privacy: .public)")
             framer.markFailed(error: error as? NWError ?? .posix(.EIO))
         }
     }

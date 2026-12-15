@@ -40,8 +40,10 @@ enum LoginItem {
     static func set(_ enabled: Bool) {
         do {
             if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            Log.app.info("Open at login \(enabled ? "on" : "off", privacy: .public)")
         } catch {
             // Shown in Settings later; not worth interrupting onboarding.
+            Log.app.error("Couldn't turn open at login \(enabled ? "on" : "off", privacy: .public): \(String(describing: error), privacy: .public)")
         }
     }
 }
@@ -81,6 +83,7 @@ struct PairingView: View {
                     Button(copied ? "Copied" : "Copy Pairing Link") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(window.link, forType: .string)
+                        Log.ui.info("Pairing link copied")
                         copied = true
                     }
                     Spacer()
@@ -88,11 +91,15 @@ struct PairingView: View {
                 }
             } else if let problem = controller.pairingProblem {
                 Text(problem)
-                Button("Try Again") { Task { await controller.beginPairing() } }
+                Button("Try Again") {
+                    Log.ui.info("Pairing: Try Again")
+                    Task { await controller.beginPairing() }
+                }
             } else {
                 Text("This code has expired, or was used.")
                 Button("New Code") {
                     copied = false
+                    Log.ui.info("Pairing: New Code")
                     Task { await controller.beginPairing() }
                 }
                 .keyboardShortcut(.defaultAction)
@@ -128,11 +135,13 @@ struct ApprovalView: View {
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
             HStack {
                 Button("Codes Don't Match") {
+                    Log.ui.notice("Pairing approval \(approval.id.uuidString, privacy: .public): codes don't match")
                     Task { await controller.reject(approval.id) }
                     close()
                 }
                 Spacer()
                 Button("Allow") {
+                    Log.ui.notice("Pairing approval \(approval.id.uuidString, privacy: .public): allowed")
                     Task { await controller.approve(approval.id) }
                     close()
                 }
@@ -157,11 +166,13 @@ struct DevicesView: View {
         VStack(alignment: .leading, spacing: 12) {
             if controller.identityRenewed {
                 notice("This Mac's identity was renewed because its hardware changed. Pair your devices again.") {
+                    Log.ui.info("Identity renewal acknowledged")
                     controller.acknowledgeIdentityRenewal()
                 }
             }
             if let problem = controller.storeProblem {
                 notice("\(problem) Pair your devices again.") {
+                    Log.ui.notice("Store problem acknowledged; starting a fresh device list")
                     Task { await controller.startFreshDeviceList() }
                 }
             }
@@ -180,7 +191,10 @@ struct DevicesView: View {
         .confirmationDialog("Remove “\(confirmRemove?.record.name ?? "")”?", isPresented: .init(
             get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } })) {
             Button("Remove", role: .destructive) {
-                if let row = confirmRemove { Task { await controller.remove(row.id) } }
+                if let row = confirmRemove {
+                    Log.ui.notice("Device \(row.id.uuidString, privacy: .public) removed (revoked) from Devices")
+                    Task { await controller.remove(row.id) }
+                }
             }
         } message: {
             Text("It disconnects now and must be paired again to come back.")
@@ -230,11 +244,13 @@ struct GrantRequestView: View {
             Text("You can change this later in Devices.").foregroundStyle(.secondary)
             HStack {
                 Button("Deny") {
+                    Log.ui.notice("Permission request \(request.id.uuidString, privacy: .public) for \(request.permission.rawValue, privacy: .public) denied")
                     Task { await controller.answer(request, allow: false) }
                     close()
                 }
                 Spacer()
                 Button("Allow") {
+                    Log.ui.notice("Permission request \(request.id.uuidString, privacy: .public) for \(request.permission.rawValue, privacy: .public) allowed")
                     Task { await controller.answer(request, allow: true) }
                     close()
                 }
@@ -292,7 +308,10 @@ struct DeviceRowView: View {
                 ForEach(PermissionGroups.all, id: \.0) { permission, title in
                     Toggle(title, isOn: Binding(
                         get: { row.record.grants.contains(permission) },
-                        set: { granted in Task { await controller.setGrant(permission, granted, for: row.id) } }))
+                        set: { granted in
+                            Log.ui.notice("Device \(row.id.uuidString, privacy: .public): \(permission.rawValue, privacy: .public) \(granted ? "granted" : "revoked", privacy: .public)")
+                            Task { await controller.setGrant(permission, granted, for: row.id) }
+                        }))
                 }
             }
             HStack {

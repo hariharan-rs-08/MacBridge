@@ -68,12 +68,27 @@ public actor ControlsHandler: OperationHandler, StateProvider {
     // MARK: - Commands
 
     public func handle(_ request: IncomingMessage, context: RequestContext) async throws(WireError) -> any BridgeBody {
-        guard let op = request.header.op else { throw WireError(code: .invalidInput, message: "Missing operation.") }
+        guard let op = request.header.op else {
+            Log.controls.error("Control request without an operation")
+            throw WireError(code: .invalidInput, message: "Missing operation.")
+        }
+        let device = context.deviceID?.uuidString ?? "local"
+        let started = Date()
         do throws(ControlError) {
             try await run(op, request)
         } catch {
+            let seconds = Date().timeIntervalSince(started)
+            switch error {
+            case let .osPermissionRequired(permission):
+                Log.controls.notice("\(op.rawValue, privacy: .public) from \(device, privacy: .public) refused: macOS \(permission, privacy: .public) permission missing")
+            case let .failed(text):
+                Log.controls.error("\(op.rawValue, privacy: .public) from \(device, privacy: .public) failed after \(seconds, format: .fixed(precision: 3), privacy: .public) s: \(text, privacy: .public)")
+            case let .notFound(text), let .unsupported(text):
+                Log.controls.info("\(op.rawValue, privacy: .public) from \(device, privacy: .public) not done: \(text, privacy: .public)")
+            }
             throw Self.wire(error)
         }
+        Log.controls.info("\(op.rawValue, privacy: .public) from \(device, privacy: .public) ok in \(Date().timeIntervalSince(started), format: .fixed(precision: 3), privacy: .public) s")
         publish()
         return Empty()
     }
@@ -85,6 +100,7 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             guard await settings().launchableApps.contains(body.bundleID) else {
                 throw .notFound("This app isn't in the list of apps devices may open. Add it in MacBridge Settings on the Mac.")
             }
+            Log.controls.debug("Launching \(body.bundleID)")
             try await controls.launch(bundleID: body.bundleID)
         case .processesQuit:
             guard let body = request.body(as: QuitApp.self), ControlSettings.isBundleID(body.bundleID) else { throw .failed("invalid app") }
@@ -92,32 +108,39 @@ public actor ControlsHandler: OperationHandler, StateProvider {
                 throw .unsupported("This app can't be quit from a device.")
             }
             guard controls.runningApps().contains(where: { $0.bundleID == body.bundleID }) else { throw .notFound("That app isn't running.") }
+            Log.controls.debug("Quitting \(body.bundleID) (force: \(body.force ?? false, privacy: .public))")
             try controls.quit(bundleID: body.bundleID, force: body.force ?? false)
         case .audioSetVolume:
             guard let body = request.body(as: SetVolume.self), body.value.isFinite, (0...100).contains(body.value) else {
                 throw .failed("Volume must be 0–100.")
             }
+            Log.controls.debug("Setting volume to \(body.value, privacy: .public)")
             try controls.setVolume(body.value)
         case .audioSetMute:
             guard let body = request.body(as: SetMute.self) else { throw .failed("invalid mute") }
+            Log.controls.debug("Setting mute to \(body.muted, privacy: .public)")
             try controls.setMute(body.muted)
         case .audioSetOutput:
             guard let body = request.body(as: SetOutput.self), !body.id.isEmpty, body.id.count <= 200 else { throw .failed("invalid output") }
             guard controls.audioState().outputs.contains(where: { $0.id == body.id }) else { throw .notFound("That output isn't available.") }
+            Log.controls.debug("Switching audio output to \(body.id)")
             try controls.setOutput(body.id)
         case .mediaKey:
             guard let body = request.body(as: MediaKeyPress.self), let key = MediaKey(rawValue: body.key) else { throw .failed("unknown key") }
+            Log.controls.debug("Pressing media key \(key.rawValue, privacy: .public)")
             try controls.press(key)
         case .mediaAppCommand:
             guard let body = request.body(as: MediaAppCommand.self), Self.mediaApps[body.app] != nil,
                   let command = MediaKey(rawValue: body.command) else { throw .failed("unknown app or command") }
             guard controls.isInstalled(bundleID: body.app) else { throw .unsupported("\(Self.mediaApps[body.app]!) isn't installed.") }
+            Log.controls.debug("Sending \(command.rawValue, privacy: .public) to \(body.app, privacy: .public)")
             try await controls.mediaAppCommand(bundleID: body.app, command: command)
         case .shortcutsRun:
             guard let body = request.body(as: RunShortcut.self), !body.name.isEmpty, body.name.count <= 200 else { throw .failed("invalid name") }
             guard await settings().shortcuts.contains(body.name) else {
                 throw .notFound("This Shortcut isn't in the list devices may run. Add it in MacBridge Settings on the Mac.")
             }
+            Log.controls.debug("Running Shortcut \(body.name)")
             try await controls.runShortcut(body.name)
         default:
             throw .unsupported("unknown operation")
@@ -139,7 +162,10 @@ public actor ControlsHandler: OperationHandler, StateProvider {
     // MARK: - State
 
     /// The Mac's settings changed (apps or Shortcuts lists).
-    public func settingsChanged() { changed.yield() }
+    public func settingsChanged() {
+        Log.controls.info("Control settings changed")
+        changed.yield()
+    }
 
     private func publish() { changed.yield() }
 

@@ -89,7 +89,9 @@ public final class AgentServer: @unchecked Sendable {
         let listener = try makeListener(requiredInterface: configuration.requiredInterface, port: configuration.port,
                                         advertise: configuration.advertise)
         self.listener = listener
-        return try await run(listener)
+        let scope = configuration.requiredInterface?.name ?? "every interface"
+        Log.server.info("Starting network listener on \(scope, privacy: .public), port \(self.configuration.port, privacy: .public), advertise \(self.configuration.advertise, privacy: .public)")
+        return try await run(listener, role: "network")
     }
 
     /// A second listener on 127.0.0.1 for USB pipes (ADR-016, docs 7.4):
@@ -100,7 +102,8 @@ public final class AgentServer: @unchecked Sendable {
         if let port = loopbackListener?.port?.rawValue { return port }
         let listener = try makeListener(localHost: "127.0.0.1", port: 0, advertise: false)
         loopbackListener = listener
-        return try await run(listener)
+        Log.server.info("Starting loopback (USB) listener on 127.0.0.1")
+        return try await run(listener, role: "loopback")
     }
 
     public var loopbackPort: UInt16? { loopbackListener?.port?.rawValue }
@@ -123,21 +126,35 @@ public final class AgentServer: @unchecked Sendable {
             let advert = ServiceAdvert(agentID: configuration.agentID, protocolMin: ProtocolVersion.supported.lowerBound,
                                        protocolMax: ProtocolVersion.supported.upperBound)
             listener.service = NWListener.Service(name: configuration.agentName, type: BridgeService.type, txtRecord: advert.txtRecord)
+            listener.serviceRegistrationUpdateHandler = { change in
+                switch change {
+                case let .add(endpoint):
+                    Log.discovery.notice("Bonjour service \(BridgeService.type, privacy: .public) registered: \(String(describing: endpoint))")
+                case let .remove(endpoint):
+                    Log.discovery.info("Bonjour service \(BridgeService.type, privacy: .public) removed: \(String(describing: endpoint))")
+                @unknown default:
+                    break
+                }
+            }
         }
         listener.newConnectionHandler = { [weak self] connection in
             guard let self else { connection.cancel(); return }
             // Refused before TLS: addresses outside FR-02, and too many
             // unauthenticated connections (docs 6.11).
+            let endpoint = String(describing: connection.endpoint)
             guard let address = Self.address(of: connection), AddressPolicy.acceptsInbound(address) else {
+                Log.server.info("Refused connection from \(endpoint, privacy: .public): address outside the allowed ranges")
                 connection.cancel()
                 return
             }
             Task {
                 guard await self.gate.admit(address) else {
+                    Log.server.info("Refused connection from \(endpoint, privacy: .public): too many unauthenticated connections")
                     connection.cancel()
                     return
                 }
                 let session = AgentSession(server: self, connection: connection, address: address, queue: self.queue)
+                Log.server.info("Inbound connection from \(endpoint, privacy: .public) (session \(session.id.uuidString, privacy: .public))")
                 await self.sessions.add(session)
                 await session.run()
                 await self.sessions.remove(session.id)
@@ -146,13 +163,27 @@ public final class AgentServer: @unchecked Sendable {
         return listener
     }
 
-    private func run(_ listener: NWListener) async throws -> UInt16 {
+    private func run(_ listener: NWListener, role: String) async throws -> UInt16 {
         try await withCheckedThrowingContinuation { continuation in
             let once = Once()
             listener.stateUpdateHandler = { state in
                 switch state {
-                case .ready: once.run { continuation.resume(returning: listener.port?.rawValue ?? 0) }
-                case let .failed(error): once.run { continuation.resume(throwing: error) }
+                case .ready:
+                    Log.server.notice("\(role, privacy: .public) listener ready on port \(listener.port?.rawValue ?? 0, privacy: .public)")
+                    once.run { continuation.resume(returning: listener.port?.rawValue ?? 0) }
+                case let .failed(error):
+                    if MacBrowser.isPolicyDenied(error) {
+                        Log.discovery.error("Bonjour advertising denied by policy (Local Network)")
+                    }
+                    Log.server.error("\(role, privacy: .public) listener failed: \(String(describing: error), privacy: .public)")
+                    once.run { continuation.resume(throwing: error) }
+                case let .waiting(error):
+                    if MacBrowser.isPolicyDenied(error) {
+                        Log.discovery.error("Bonjour advertising denied by policy (Local Network)")
+                    }
+                    Log.server.error("\(role, privacy: .public) listener waiting: \(String(describing: error), privacy: .public)")
+                case .cancelled:
+                    Log.server.notice("\(role, privacy: .public) listener stopped")
                 default: break
                 }
             }
@@ -162,6 +193,7 @@ public final class AgentServer: @unchecked Sendable {
 
     /// Planned stop: every session gets a goodbye first (FR-01).
     public func stop(_ reason: GoodbyeReason = .restarting) async {
+        Log.server.notice("Server stopping (\(reason.rawValue, privacy: .public))")
         listener?.cancel()
         listener = nil
         loopbackListener?.cancel()
@@ -175,9 +207,12 @@ public final class AgentServer: @unchecked Sendable {
     /// it can't open new ones (FR-03).
     public func revoke(_ deviceID: UUID) async {
         await devices.revoke(deviceID)
+        var closed = 0
         for session in await sessions.all() where await session.deviceID == deviceID {
             await session.close(goodbye: .revoked)
+            closed += 1
         }
+        Log.server.notice("Device \(deviceID.uuidString, privacy: .public) revoked; closed \(closed, privacy: .public) sessions")
     }
 
     static func address(of connection: NWConnection) -> String? {
@@ -202,9 +237,12 @@ public final class AgentServer: @unchecked Sendable {
     /// A device's grants changed: its sessions restart so the companion gets
     /// the new capability list and resubscribes with the new grants.
     public func refreshSessions(for deviceID: UUID) async {
+        var closed = 0
         for session in await sessions.all() where await session.deviceID == deviceID {
             await session.close(goodbye: .restarting)
+            closed += 1
         }
+        Log.server.info("Grants changed for device \(deviceID.uuidString, privacy: .public); restarted \(closed, privacy: .public) sessions")
     }
 
     public func authenticatedSessionCount() async -> Int {

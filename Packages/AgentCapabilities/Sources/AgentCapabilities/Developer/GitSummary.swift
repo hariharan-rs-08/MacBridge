@@ -55,15 +55,20 @@ public enum GitSummary {
             config = try await ToolRunner.run(git, hardened(repo) + ["config", "--local", "--list", "--name-only"],
                                               environment: environment, timeout: timeout, outputLimit: 65_536)
         } catch {
+            Log.developer.debug("git config failed for \(repo.path) (\(String(describing: error), privacy: .public)): not a repository")
             throw .notARepository
         }
-        if let key = config.text.split(separator: "\n").map(String.init).first(where: risky) { throw .unsafeConfig(key) }
+        if let key = config.text.split(separator: "\n").map(String.init).first(where: risky) {
+            Log.developer.debug("Repository \(repo.path) not read: its config sets \(key, privacy: .public), which could run programs")
+            throw .unsafeConfig(key)
+        }
 
         let status: ToolRunner.Output
         do {
             status = try await ToolRunner.run(git, hardened(repo) + ["status", "--porcelain=v2", "--branch", "--no-renames"],
                                               environment: environment, timeout: timeout)
         } catch {
+            Log.developer.debug("git status failed for \(repo.path): \(String(describing: error), privacy: .public)")
             throw .failed
         }
         var summary = parse(status: status.text)

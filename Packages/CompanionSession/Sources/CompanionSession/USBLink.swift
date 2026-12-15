@@ -41,7 +41,13 @@ public actor USBLink {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port) ?? .any)
         parameters.allowLocalEndpointReuse = true
-        guard let listener = try? NWListener(using: parameters) else { return nil }
+        let listener: NWListener
+        do {
+            listener = try NWListener(using: parameters)
+        } catch {
+            Log.usb.error("USB listener couldn't be created on 127.0.0.1:\(port, privacy: .public): \(String(describing: error), privacy: .public)")
+            return nil
+        }
         self.listener = listener
         listener.newConnectionHandler = { [weak self] connection in
             Task { await self?.accept(connection) }
@@ -57,7 +63,13 @@ public actor USBLink {
                     }
                 }
                 guard first else { return }
-                if case .ready = state { continuation.resume(returning: listener.port?.rawValue) } else { continuation.resume(returning: nil) }
+                if case .ready = state {
+                    Log.usb.notice("USB listener ready on 127.0.0.1:\(listener.port?.rawValue ?? 0, privacy: .public)")
+                    continuation.resume(returning: listener.port?.rawValue)
+                } else {
+                    Log.usb.error("USB listener on 127.0.0.1:\(port, privacy: .public) didn't start: \(String(describing: state), privacy: .public)")
+                    continuation.resume(returning: nil)
+                }
             }
             listener.start(queue: queue)
         }
@@ -65,6 +77,10 @@ public actor USBLink {
 
     /// Background: no listener, no pipes (docs 7.4 lifecycle).
     public func stop() {
+        if listener != nil || !pipes.isEmpty {
+            let count = pipes.count
+            Log.usb.notice("USB listener stopped; closed \(count, privacy: .public) pipe(s)")
+        }
         listener?.cancel()
         listener = nil
         pipes.forEach { $0.cancel() }
@@ -73,19 +89,28 @@ public actor USBLink {
     }
 
     private func accept(_ pipe: NWConnection) async {
+        let remote = String(describing: pipe.endpoint)
         guard pipes.count < Self.maxPipes, let pairing = pairing() else {
+            let reason = pipes.count >= Self.maxPipes ? "already \(Self.maxPipes) pipes" : "not paired"
+            Log.usb.info("USB pipe from \(remote, privacy: .public) rejected: \(reason, privacy: .public)")
             pipe.cancel()
             return
         }
-        guard await Lines.open(pipe, queue: queue) else { return }
+        guard await Lines.open(pipe, queue: queue) else {
+            Log.usb.error("USB pipe from \(remote, privacy: .public) didn't open")
+            return
+        }
         var nonce = Data(count: 32)
         _ = nonce.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }
         let hello = "MacBridge-USB 1 \(pairing.deviceID.uuidString) \(nonce.map { String(format: "%02x", $0) }.joined())\n"
         guard await Lines.write(pipe, hello), let auth = await Lines.readLine(pipe), Self.verify(auth, key: pairing.key, nonce: nonce) else {
+            Log.usb.error("USB pipe from \(remote, privacy: .public) rejected: no valid AUTH from the Mac (wrong key, other Mac, or closed)")
             pipe.cancel()
             return
         }
         pipes.append(pipe)
+        let count = pipes.count
+        Log.usb.notice("USB pipe authenticated (\(count, privacy: .public) ready)")
         changed.yield(true)
     }
 
@@ -100,14 +125,19 @@ public actor USBLink {
     /// connects its TLS client to the returned port and then reports the
     /// client's own local port with `admit`.
     public func prepareSplice() async -> Splice? {
-        guard !pipes.isEmpty else { return nil }
+        guard !pipes.isEmpty else {
+            Log.usb.debug("No USB pipe: using Wi-Fi")
+            return nil
+        }
         let pipe = pipes.removeFirst()
         if pipes.isEmpty { changed.yield(false) }
         let splice = Splice(pipe: pipe, queue: queue)
         guard await splice.listen() else {
+            Log.usb.error("USB splice listener didn't start; dropping the pipe")
             pipe.cancel()
             return nil
         }
+        Log.usb.info("USB splice ready on 127.0.0.1:\(splice.port, privacy: .public)")
         return splice
     }
 
@@ -130,7 +160,13 @@ public actor USBLink {
         func listen() async -> Bool {
             let parameters = NWParameters.tcp
             parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
-            guard let listener = try? NWListener(using: parameters) else { return false }
+            let listener: NWListener
+            do {
+                listener = try NWListener(using: parameters)
+            } catch {
+                Log.usb.error("USB splice listener couldn't be created: \(String(describing: error), privacy: .public)")
+                return false
+            }
             self.listener = listener
             listener.newConnectionHandler = { [weak self] connection in self?.arrived(connection) }
             let ready: Bool = await withCheckedContinuation { continuation in
@@ -175,22 +211,30 @@ public actor USBLink {
             listener?.cancel()               // single use
             listener = nil
             guard case let .hostPort(_, port)? = connection.endpoint as NWEndpoint?, port.rawValue == lock.withLock({ expected }) else {
+                let expected = lock.withLock { self.expected } ?? 0
+                Log.usb.error("USB splice rejected \(String(describing: connection.endpoint), privacy: .public): expected client port \(expected, privacy: .public)")
                 connection.cancel()
                 pipe.cancel()
                 return
             }
             connection.start(queue: queue)
             pipe.send(content: Data("GO\n".utf8), completion: .contentProcessed { [pipe] error in
-                if error != nil { pipe.cancel(); connection.cancel(); return }
+                if let error {
+                    Log.usb.error("USB splice: couldn't send GO to the Mac: \(String(describing: error), privacy: .public)")
+                    pipe.cancel(); connection.cancel(); return
+                }
+                Log.usb.info("USB splice connected: TLS client <-> pipe")
                 Lines.splice(pipe, connection)
             })
         }
 
         func close() {
-            lock.withLock {
+            let unused: Bool = lock.withLock {
+                defer { listener = nil }
                 listener?.cancel()
-                listener = nil
+                return listener != nil
             }
+            if unused { Log.usb.debug("USB splice port \(self.port, privacy: .public) closed unused after 10 s") }
         }
     }
 }
@@ -267,6 +311,8 @@ enum Lines {
                     pump(source, target)
                 })
             } else if complete || error != nil {
+                let why = error.map { String(describing: $0) } ?? "closed"
+                Log.usb.debug("USB splice ended: \(why, privacy: .public)")
                 source.cancel()
                 target.cancel()
             } else {

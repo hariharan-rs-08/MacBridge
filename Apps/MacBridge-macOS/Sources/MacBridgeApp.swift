@@ -35,18 +35,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var watcher: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Log.app.notice("MacBridge \(AppDelegate.version, privacy: .public) launched")
         Updates.shared.start()
         let engine = FeatureHandlers.register(with: controller, controls: controlSettings, developer: developerSettings, webhooks: webhooks)
         automations = engine
         windows.automations = (engine, webhooks)
         startUSB()
         if let index = CommandLine.arguments.firstIndex(of: "--self-check"), index + 1 < CommandLine.arguments.count {
+            Log.app.notice("Running the self-check")
             Task { await SelfCheck.run(writingTo: CommandLine.arguments[index + 1]) }
             return
         }
         if Onboarding.isDone {
+            Log.app.info("Onboarding already done; starting the agent")
             Task { await controller.start() }
         } else {
+            Log.app.notice("First launch: showing the welcome window")
             windows.showWelcome()
         }
         watcher = Task { [weak self] in await self?.watchForApprovals() }
@@ -60,18 +64,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usb = bridge
         Task { await bridge.start() }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { _ in
+            Log.app.info("User session became inactive; stopping USB")
             Task { await bridge.stop() }
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { _ in
+            Log.app.info("User session became active; starting USB")
             Task { await bridge.start() }
         }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        Log.app.notice("MacBridge terminating; shutting the agent down")
         let controller = controller
         let done = DispatchSemaphore(value: 0)
         Task { await controller.shutDown(); done.signal() }
-        _ = done.wait(timeout: .now() + 1)
+        if done.wait(timeout: .now() + 1) == .timedOut {
+            Log.app.error("Agent shutdown didn't finish within 1 s; quitting anyway")
+        }
     }
 
     /// A pairing request brings the approval window forward (UX M4), and a

@@ -43,13 +43,27 @@ public final class WebhookListener: @unchecked Sendable {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port) ?? .any)
         parameters.allowLocalEndpointReuse = true
-        let listener = try NWListener(using: parameters)
+        Log.webhook.info("Webhook listener starting on 127.0.0.1:\(port, privacy: .public)")
+        let listener: NWListener
+        do {
+            listener = try NWListener(using: parameters)
+        } catch {
+            Log.webhook.error("Webhook listener couldn't be created: \(String(describing: error), privacy: .public)")
+            throw error
+        }
         self.listener = listener
         listener.newConnectionHandler = { [weak self] connection in self?.serve(connection) }
         return try await withCheckedThrowingContinuation { continuation in
             let once = NSLock()
             nonisolated(unsafe) var done = false
             listener.stateUpdateHandler = { state in
+                switch state {
+                case .ready: Log.webhook.notice("Webhook listener ready on 127.0.0.1:\(listener.port?.rawValue ?? 0, privacy: .public)")
+                case let .failed(error): Log.webhook.error("Webhook listener failed: \(String(describing: error), privacy: .public)")
+                case let .waiting(error): Log.webhook.info("Webhook listener waiting: \(String(describing: error), privacy: .public)")
+                case .cancelled: Log.webhook.info("Webhook listener cancelled")
+                default: break
+                }
                 let first = once.withLock { () -> Bool in
                     switch state {
                     case .ready, .failed: defer { done = true }; return !done
@@ -64,6 +78,7 @@ public final class WebhookListener: @unchecked Sendable {
     }
 
     public func stop() {
+        if listener != nil { Log.webhook.notice("Webhook listener stopping") }
         listener?.cancel()
         listener = nil
     }
@@ -82,6 +97,7 @@ public final class WebhookListener: @unchecked Sendable {
             var buffer = buffer
             if let data { buffer.append(data) }
             if buffer.count > Self.maxBody + 8192 {
+                Log.webhook.notice("Webhook request rejected (413): over \(buffer.count, privacy: .public) bytes before the body was complete")
                 self.respond(connection, 413, "Too large")
                 return
             }
@@ -91,12 +107,23 @@ public final class WebhookListener: @unchecked Sendable {
                     switch verdict {
                     case let .accepted(id):
                         let fired = await self.fire(id)
+                        if fired {
+                            Log.webhook.info("Webhook request accepted for hook \(id.uuidString); automation triggered")
+                        } else {
+                            Log.webhook.notice("Webhook request for hook \(id.uuidString) verified, but no enabled automation uses it (404)")
+                        }
                         self.respond(connection, fired ? 204 : 404, fired ? "" : "No enabled automation")
                     case let .refused(status, reason):
+                        Log.webhook.notice("Webhook request rejected (\(status, privacy: .public)): \(reason, privacy: .public)")
                         self.respond(connection, status, reason)
                     }
                 }
             } else if complete || error != nil {
+                if let error {
+                    Log.webhook.notice("Webhook request rejected (400): connection error \(String(describing: error), privacy: .public)")
+                } else {
+                    Log.webhook.notice("Webhook request rejected (400): incomplete or malformed HTTP")
+                }
                 self.respond(connection, 400, "Bad request")
             } else {
                 self.receive(connection, buffer: buffer)

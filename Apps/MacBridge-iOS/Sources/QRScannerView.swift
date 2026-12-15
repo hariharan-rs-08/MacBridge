@@ -35,10 +35,12 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { granted in
                 Task { @MainActor [weak self] in
+                    Log.ui.info("Camera access \(granted ? "granted" : "denied", privacy: .public)")
                     granted ? self?.configure() : self?.onError?("Camera access was denied.")
                 }
             }
         default:
+            Log.ui.error("Camera access is off (\(String(describing: AVCaptureDevice.authorizationStatus(for: .video).rawValue), privacy: .public))")
             onError?("Camera access is off. Allow it in Settings > Privacy & Security > Camera.")
         }
     }
@@ -47,11 +49,17 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         guard let camera = AVCaptureDevice.default(for: .video),
               let input = try? AVCaptureDeviceInput(device: camera),
               session.canAddInput(input)
-        else { onError?("No camera available."); return }
+        else {
+            Log.ui.error("Scanner: no camera available")
+            onError?("No camera available."); return
+        }
         session.addInput(input)
 
         let output = AVCaptureMetadataOutput()
-        guard session.canAddOutput(output) else { onError?("Can't read QR codes on this device."); return }
+        guard session.canAddOutput(output) else {
+            Log.ui.error("Scanner: can't add the QR metadata output")
+            onError?("Can't read QR codes on this device."); return
+        }
         session.addOutput(output)
         output.setMetadataObjectsDelegate(self, queue: .main)
         output.metadataObjectTypes = [.qr]
@@ -64,6 +72,7 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
 
         let session = self.session
         sessionQueue.async { session.startRunning() }
+        Log.ui.info("Scanner started")
     }
 
     override func viewDidLayoutSubviews() {
@@ -86,6 +95,7 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         // The delegate queue is .main (set above).
         MainActor.assumeIsolated {
             guard !reported, let value else { return }
+            Log.ui.info("QR code read (\(value.count, privacy: .public) characters)")
             reported = true
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             onCode?(value)

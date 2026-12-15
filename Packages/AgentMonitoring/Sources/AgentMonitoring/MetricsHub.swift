@@ -21,7 +21,7 @@ public actor MetricsHub: StreamingOperationHandler {
 
     private let reader: any MetricReader
     /// Instruments: each group's sample shows as an interval (roadmap Phase 2).
-    private static let signposter = OSSignposter(subsystem: "com.macbridge.agent", category: "metrics")
+    private static let signposter = OSSignposter(logger: Log.monitoring)
     private let clock: any BridgeClock
     private var subscribers: [UUID: Subscriber] = [:]
     private var samplers: [MetricGroup: (interval: TimeInterval, task: Task<Void, Never>)] = [:]
@@ -49,6 +49,7 @@ public actor MetricsHub: StreamingOperationHandler {
             lastValues[group] = read
             values += read
         }
+        Log.monitoring.debug("metrics.snapshot: \(Self.names(groups), privacy: .public), \(values.count, privacy: .public) values")
         return MetricsSnapshot(capturedAt: Date(), values: values)
     }
 
@@ -65,6 +66,7 @@ public actor MetricsHub: StreamingOperationHandler {
             for value in values { subscriber.latest[value.id] = value }
         }
         subscribers[id] = subscriber
+        Log.monitoring.info("Metrics subscriber \(id.uuidString, privacy: .public) added: \(Self.names(groups), privacy: .public), profile \(profile.rawValue, privacy: .public) (\(self.subscribers.count, privacy: .public) total)")
         continuation.onTermination = { _ in
             Task { await self.remove(id) }
         }
@@ -86,11 +88,20 @@ public actor MetricsHub: StreamingOperationHandler {
 
     private func remove(_ id: UUID) {
         subscribers[id] = nil
+        Log.monitoring.info("Metrics subscriber \(id.uuidString, privacy: .public) removed (\(self.subscribers.count, privacy: .public) left)")
         reschedule()
     }
 
     /// Starts, retimes or stops the per-group samplers to match subscribers.
     private func reschedule() {
+        let wasSampling = !samplers.isEmpty
+        defer {
+            if !wasSampling, !samplers.isEmpty {
+                Log.monitoring.notice("Metrics hub started sampling")
+            } else if wasSampling, samplers.isEmpty {
+                Log.monitoring.notice("Metrics hub stopped sampling (no subscribers)")
+            }
+        }
         var wanted: [MetricGroup: TimeInterval] = [:]
         for subscriber in subscribers.values {
             for group in subscriber.groups {
@@ -101,6 +112,7 @@ public actor MetricsHub: StreamingOperationHandler {
         for (group, sampler) in samplers where wanted[group] != sampler.interval {
             sampler.task.cancel()
             samplers[group] = nil
+            Log.monitoring.info("Sampler \(group.rawValue, privacy: .public) stopped (was every \(sampler.interval, privacy: .public) s)")
         }
         for (group, interval) in wanted where samplers[group] == nil {
             let clock = self.clock
@@ -112,6 +124,7 @@ public actor MetricsHub: StreamingOperationHandler {
                 }
             }
             samplers[group] = (interval, task)
+            Log.monitoring.info("Sampler \(group.rawValue, privacy: .public) started, every \(interval, privacy: .public) s")
         }
     }
 
@@ -133,7 +146,14 @@ public actor MetricsHub: StreamingOperationHandler {
 
     private static func groups(in request: IncomingMessage) throws(WireError) -> Set<MetricGroup> {
         let groups = Set(request.body(as: MetricsSubscription.self)?.groups.filter { $0 != .unknown } ?? [])
-        guard !groups.isEmpty else { throw WireError(code: .invalidInput, message: "Choose at least one metric group.") }
+        guard !groups.isEmpty else {
+            Log.monitoring.info("Metrics request rejected: no known metric group")
+            throw WireError(code: .invalidInput, message: "Choose at least one metric group.")
+        }
         return groups
+    }
+
+    private static func names(_ groups: Set<MetricGroup>) -> String {
+        groups.map(\.rawValue).sorted().joined(separator: ",")
     }
 }

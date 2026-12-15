@@ -56,6 +56,7 @@ public final class LiveWidgets: WidgetDataSource {
         guard report == nil, let entry = cache?.load(agentID), let definition = entry.catalogDefinition else { return }
         report = CatalogLoader.load(Data(definition.utf8), rendererLevel: CompanionRendererModule.rendererLevel)
         cachedVersion = entry.catalogVersion
+        Log.widgets.info("Showing the cached catalog (version \(entry.catalogVersion ?? -1, privacy: .public), \(self.report?.widgets.count ?? 0, privacy: .public) widgets)")
     }
 
     /// The validated widget for a dashboard entry, by catalog ID.
@@ -83,14 +84,21 @@ public final class LiveWidgets: WidgetDataSource {
                                             availableOperations: availableOperations)
                 cachedVersion = report?.catalogError == nil ? answer.catalogVersion : nil
                 problem = report?.catalogError
+                if let catalogError = report?.catalogError {
+                    Log.widgets.error("Catalog version \(answer.catalogVersion, privacy: .public) rejected: \(catalogError, privacy: .public)")
+                } else {
+                    Log.widgets.info("Catalog version \(answer.catalogVersion, privacy: .public) loaded: \(self.report?.widgets.count ?? 0, privacy: .public) widgets")
+                }
                 if report?.catalogError == nil, let agentID {
                     cache?.update(agentID) { $0.catalogVersion = answer.catalogVersion; $0.catalogDefinition = definition }
                 }
             } else if let current = report, current.catalogVersion != nil {
                 // Unchanged: re-check the cached definitions against today's capabilities.
+                Log.widgets.info("Catalog unchanged (cached version still current)")
                 report = current
             }
         } catch {
+            Log.widgets.error("Couldn't load the catalog: \(String(describing: error), privacy: .public)")
             problem = "Couldn't load widgets from the Mac."
         }
         let groups = Set(boundMetrics.compactMap(MetricGroup.init(metricID:)))
@@ -101,6 +109,7 @@ public final class LiveWidgets: WidgetDataSource {
 
     /// Forget everything (another Mac, or forgotten).
     public func reset() {
+        Log.widgets.debug("Widgets reset")
         agentID = nil
         metricsTask?.cancel()
         metricsTask = nil
@@ -161,6 +170,8 @@ public final class LiveWidgets: WidgetDataSource {
     private func subscribeState(_ session: CompanionSession, _ topics: Set<String>) {
         stateTask?.cancel()
         subscribedTopics = topics
+        let topicList = topics.sorted().joined(separator: ", ")
+        Log.widgets.info("State subscription: [\(topicList, privacy: .public)]")
         guard !topics.isEmpty else { return }
         stateTask = Task { [weak self] in
             let stream = await session.subscribe(.stateSubscribe, StateSubscription(topics: topics.sorted()))
@@ -206,6 +217,8 @@ public final class LiveWidgets: WidgetDataSource {
         metricsTask?.cancel()
         let groups = Set(boundMetrics.compactMap(MetricGroup.init(metricID:)))
         subscribedGroups = groups
+        let groupList = groups.map(\.rawValue).sorted().joined(separator: ", ")
+        Log.widgets.info("Metrics subscription: [\(groupList, privacy: .public)]")
         guard !groups.isEmpty else { return }
         metricsTask = Task { [weak self] in
             let stream = await session.subscribe(.metricsSubscribe,
@@ -264,8 +277,12 @@ public final class LiveWidgets: WidgetDataSource {
     public func isPending(_ operation: String) -> Bool { pending.contains(operation) }
 
     public func perform(_ action: ActionRef, controlValue: ParamValue?, row: Row?) {
-        guard session != nil, isAvailable(action.op) else { return }
+        guard session != nil, isAvailable(action.op) else {
+            Log.widgets.info("Action \(action.op, privacy: .public) ignored: \(self.session == nil ? "not connected" : "not available on this Mac", privacy: .public)")
+            return
+        }
         if needsConfirmation.contains(action.op) {
+            Log.widgets.info("Action \(action.op, privacy: .public) needs confirmation")
             confirmationRequest = ConfirmationRequest(action: action, value: controlValue, row: row,
                                                       title: Self.confirmationTitle(action, row))
             return
@@ -277,10 +294,14 @@ public final class LiveWidgets: WidgetDataSource {
     public func confirm() {
         guard let request = confirmationRequest else { return }
         confirmationRequest = nil
+        Log.widgets.info("Action \(request.action.op, privacy: .public) confirmed")
         send(request.action, controlValue: request.value, row: request.row, confirmed: true)
     }
 
-    public func cancelConfirmation() { confirmationRequest = nil }
+    public func cancelConfirmation() {
+        if let op = confirmationRequest?.action.op { Log.widgets.info("Action \(op, privacy: .public) not confirmed") }
+        confirmationRequest = nil
+    }
 
     static func confirmationTitle(_ action: ActionRef, _ row: Row?) -> String {
         let name: String? = if case let .string(label)? = row?["label"] { label } else { nil }
@@ -293,6 +314,7 @@ public final class LiveWidgets: WidgetDataSource {
     private func send(_ action: ActionRef, controlValue: ParamValue?, row: Row?, confirmed: Bool) {
         guard let session else { return }
         guard !pending.contains(action.op) else {
+            Log.widgets.debug("Action \(action.op, privacy: .public) queued behind one in flight")
             queued[action.op] = (action, controlValue, row, confirmed)
             return
         }
@@ -300,11 +322,15 @@ public final class LiveWidgets: WidgetDataSource {
         var values = action.resolvedParams(controlValue: controlValue, row: row)
         if confirmed { values["confirmed"] = .bool(true) }
         let params = ActionParams(values)
+        let op = action.op
+        Log.widgets.info("Action \(op, privacy: .public) sent")
         Task {
             do throws(CompanionSession.RequestError) {
                 try await session.call(OperationID(rawValue: action.op), params, idem: UUID())
+                Log.widgets.info("Action \(op, privacy: .public) succeeded")
                 self.lastActionError = nil
             } catch {
+                Log.widgets.error("Action \(op, privacy: .public) failed: \(String(describing: error), privacy: .public)")
                 if case let .refused(wire) = error { self.lastActionError = wire.message } else { self.lastActionError = "The Mac didn't answer." }
             }
             self.finished(action.op)

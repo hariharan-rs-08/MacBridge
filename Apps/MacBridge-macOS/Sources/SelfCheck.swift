@@ -28,9 +28,16 @@ enum SelfCheck {
         report["footprintMB"] = "\(ProcessCost.footprint >> 20)"
         // Read-only: no pairing window (pairing would trust the network).
         report["pairingHosts"] = "\(dependencies.addresses().count)"
+        let summary = ["sharing", "keyStorage", "devices", "storeProblem", "networkTrusted", "footprintMB", "pairingHosts"]
+            .map { "\($0)=\(report[$0] ?? "?")" }.joined(separator: " ")
+        Log.app.notice("Self-check result: \(summary, privacy: .public)")
         await controller.shutDown()
-        if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
-            try? data.write(to: URL(fileURLWithPath: path))
+        do {
+            let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
+            try data.write(to: URL(fileURLWithPath: path))
+            Log.app.info("Self-check report written to \(path)")
+        } catch {
+            Log.app.error("Self-check report couldn't be written to \(path): \(String(describing: error), privacy: .public)")
         }
         NSApp.terminate(nil)
     }

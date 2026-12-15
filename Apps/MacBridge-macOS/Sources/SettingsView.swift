@@ -34,6 +34,7 @@ struct SettingsView: View {
                                 if editing == network.fingerprint {
                                     TextField("Name", text: $newLabel)
                                         .onSubmit {
+                                            Log.ui.info("Trusted network renamed to \(newLabel)")
                                             controller.renameTrustedNetwork(network.fingerprint, to: newLabel)
                                             editing = nil
                                         }
@@ -51,6 +52,7 @@ struct SettingsView: View {
                                 editing = network.fingerprint
                             }
                             Button("Remove", role: .destructive) {
+                                Log.ui.notice("Trusted network \(network.label) removed")
                                 Task { await controller.removeTrustedNetwork(network.fingerprint) }
                             }
                         }
@@ -67,7 +69,10 @@ struct SettingsView: View {
             Section {
                 Toggle("Share on every network", isOn: Binding(
                     get: { controller.trust?.shareOnEveryNetwork ?? false },
-                    set: { on in Task { await controller.setShareOnEveryNetwork(on) } }))
+                    set: { on in
+                        Log.ui.notice("Share on every network \(on ? "on" : "off", privacy: .public)")
+                        Task { await controller.setShareOnEveryNetwork(on) }
+                    }))
             } footer: {
                 Text("Not recommended: on public networks other people could try to connect. Paired devices still need their keys.")
             }
@@ -116,7 +121,10 @@ struct ControlsSettingsView: View {
             Section {
                 ForEach(PermissionGroups.all, id: \.0) { permission, title in
                     Toggle(title, isOn: Binding(get: { controller.allowedWhileLocked(permission) },
-                                                set: { on in Task { await controller.setAllowedWhileLocked(permission, on) } }))
+                                                set: { on in
+                                                    Log.ui.info("\(permission.rawValue, privacy: .public) allowed while locked: \(on, privacy: .public)")
+                                                    Task { await controller.setAllowedWhileLocked(permission, on) }
+                                                }))
                 }
             } header: {
                 Text("Allowed while this Mac is locked")

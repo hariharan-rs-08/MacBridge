@@ -17,6 +17,8 @@ public enum ToolRunner {
 
     public static func run(_ executable: String, _ arguments: [String], environment: [String: String] = [:],
                            timeout: TimeInterval, outputLimit: Int = 1 << 20) async throws(Failure) -> Output {
+        let started = Date()
+        let tool = URL(fileURLWithPath: executable).lastPathComponent
         let result: Result<Output, Failure> = await withCheckedContinuation { continuation in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: executable)
@@ -48,6 +50,17 @@ public enum ToolRunner {
                 if process.isRunning { process.terminate() }
                 finish(.failure(.timedOut))
             }
+        }
+        let seconds = Date().timeIntervalSince(started)
+        switch result {
+        case let .success(output):
+            Log.developer.debug("Tool \(tool, privacy: .public) (\(arguments.joined(separator: " "))) exited 0 in \(seconds, format: .fixed(precision: 3), privacy: .public) s, \(output.text.utf8.count, privacy: .public) bytes")
+        case .failure(.failed(let status)):
+            Log.developer.info("Tool \(tool, privacy: .public) (\(arguments.joined(separator: " "))) exited \(status, privacy: .public) in \(seconds, format: .fixed(precision: 3), privacy: .public) s")
+        case .failure(.timedOut):
+            Log.developer.error("Tool \(tool, privacy: .public) (\(arguments.joined(separator: " "))) timed out after \(timeout, privacy: .public) s")
+        case .failure(.couldNotStart):
+            Log.developer.error("Tool \(tool, privacy: .public) couldn't start (\(executable))")
         }
         return try result.get()
     }

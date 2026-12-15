@@ -17,11 +17,17 @@ final class ControlSettingsStore {
 
     init(folder: URL = AgentPaths.applicationSupport, key: any StoreKeyProvider = KeychainStoreKey()) {
         store = VersionedStore(name: "controls", folder: folder, schemaVersion: 1, signer: key)
-        settings = (try? store.load()?.value) ?? ControlSettings(launchableApps: Self.firstApps, shortcuts: [])
+        do {
+            settings = try store.load()?.value ?? ControlSettings(launchableApps: Self.firstApps, shortcuts: [])
+        } catch {
+            Log.app.error("Control settings couldn't be loaded; using the defaults: \(String(describing: error), privacy: .public)")
+            settings = ControlSettings(launchableApps: Self.firstApps, shortcuts: [])
+        }
     }
 
     func setLaunchableApps(_ apps: [String]) {
         settings.launchableApps = apps
+        Log.app.info("Apps devices may open: \(apps.count, privacy: .public)")
         save()
     }
 
@@ -29,11 +35,16 @@ final class ControlSettingsStore {
         settings.shortcuts.removeAll { $0 == name }
         if allowed { settings.shortcuts.append(name) }
         settings.shortcuts.sort()
+        Log.app.info("Shortcut \(name) \(allowed ? "allowed" : "no longer allowed", privacy: .public) (\(self.settings.shortcuts.count, privacy: .public) allowed)")
         save()
     }
 
     private func save() {
-        try? store.save(settings, revision: Int(Date().timeIntervalSince1970))
+        do {
+            try store.save(settings, revision: Int(Date().timeIntervalSince1970))
+        } catch {
+            Log.app.error("Control settings couldn't be saved: \(String(describing: error), privacy: .public)")
+        }
         onChange?()
     }
 }

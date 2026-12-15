@@ -212,8 +212,10 @@ struct SettingsView: View {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("MacBridge-iPhone-diagnostics.txt")
         do {
             try report.write(to: url, atomically: true, encoding: .utf8)
+            Log.ui.info("Diagnostics prepared (\(report.count, privacy: .public) characters)")
             return url
         } catch {
+            Log.ui.error("Diagnostics couldn't be written: \(String(describing: error), privacy: .public)")
             return nil
         }
     }
@@ -250,9 +252,11 @@ struct ConfirmActionSheet: View {
         let context = LAContext()
         do {
             if try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: request.title) {
+                Log.ui.info("Device owner confirmed \(request.action.op, privacy: .public)")
                 widgets.confirm()
             }
         } catch {
+            Log.ui.error("Device owner authentication failed: \(String(describing: error), privacy: .public)")
             // No passcode set at all: the sheet itself is the confirmation.
             if (error as? LAError)?.code == .passcodeNotSet { widgets.confirm() } else { failed = true }
         }

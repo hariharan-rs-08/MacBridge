@@ -56,6 +56,17 @@ public struct PairingPayload: Sendable, Equatable {
     }
 
     public static func parse(_ text: String) throws(Refusal) -> PairingPayload {
+        do {
+            let payload = try parseLink(text)
+            Log.pairing.info("Pairing link accepted: agent \(payload.agentID.uuidString, privacy: .public), \(payload.hosts.count, privacy: .public) hosts, port \(payload.port, privacy: .public)")
+            return payload
+        } catch {
+            Log.pairing.error("Pairing link refused: \(error.logDescription, privacy: .public)")
+            throw error
+        }
+    }
+
+    private static func parseLink(_ text: String) throws(Refusal) -> PairingPayload {
         guard text.utf8.count <= 2048,
               let components = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
               components.scheme?.lowercased() == scheme, components.host?.lowercased() == "pair",
@@ -105,5 +116,19 @@ public struct PairingPayload: Sendable, Equatable {
             .trimmingCharacters(in: .whitespaces)
         let short = String(cleaned.prefix(maxNameLength))
         return short.isEmpty ? "Mac" : short
+    }
+}
+
+extension PairingPayload.Refusal {
+    /// The refusal without any value taken from the link (field names only).
+    var logDescription: String {
+        switch self {
+        case .notAPairingLink: "not a pairing link"
+        case .unsupportedVersion: "unsupported version"
+        case let .missing(field): "missing \(field)"
+        case let .invalid(detail): "invalid \(detail)"
+        case .addressNotAllowed: "address not allowed"
+        case .tooManyHosts: "too many hosts"
+        }
     }
 }

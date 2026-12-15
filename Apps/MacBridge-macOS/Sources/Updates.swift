@@ -14,9 +14,16 @@ final class Updates {
     func start() {
         let info = Bundle.main.infoDictionary ?? [:]
         guard let feed = info["SUFeedURL"] as? String, !feed.isEmpty, feed.hasPrefix("https://"),
-              let key = info["SUPublicEDKey"] as? String, !key.isEmpty else { return }
+              let key = info["SUPublicEDKey"] as? String, !key.isEmpty else {
+            Log.updates.info("Updates off: this build has no HTTPS appcast URL or update key")
+            return
+        }
         controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        Log.updates.notice("Sparkle updater started")
     }
 
-    func checkNow() { controller?.checkForUpdates(nil) }
+    func checkNow() {
+        Log.updates.info("Checking for updates (\(self.controller == nil ? "updater off" : "updater on", privacy: .public))")
+        controller?.checkForUpdates(nil)
+    }
 }

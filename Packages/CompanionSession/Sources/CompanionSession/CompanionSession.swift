@@ -89,6 +89,7 @@ public actor CompanionSession {
     // MARK: - Commands from the app
 
     public func start() {
+        Log.session.notice("Session start: agent \(self.mac.agentID, privacy: .public), \(self.mac.hosts.count, privacy: .public) address(es) on port \(self.mac.port, privacy: .public), USB \(self.usb != nil ? "on" : "off", privacy: .public)")
         watchUSB()
         handle(.start(hasPairedMac: true))
     }
@@ -105,25 +106,47 @@ public actor CompanionSession {
     }
 
     private func usbChanged(_ available: Bool) {
+        let state = String(describing: machine.state)
         switch machine.state {
         case .connected(.wifi) where available, .connected(.usb) where !available:
+            Log.session.notice("USB \(available ? "available" : "gone", privacy: .public) while \(state, privacy: .public): switching transport")
             handle(.goodbye(.transportSwitch))
         case .reconnecting where available, .failed(.unreachable) where available, .macUnavailable where available:
+            Log.session.info("USB available while \(state, privacy: .public): trying now")
             handle(.networkChanged)
         default:
-            break
+            Log.session.debug("USB \(available ? "available" : "gone", privacy: .public) while \(state, privacy: .public): no change")
         }
     }
-    public func disconnect() { handle(.userDisconnected) }
-    public func enterBackground() { handle(.backgrounded) }
-    public func enterForeground() { handle(.foregrounded) }
-    public func networkChanged() { handle(.networkChanged) }
-    public func retry() { handle(.userRetry) }
+    public func disconnect() {
+        Log.session.info("Disconnect requested")
+        handle(.userDisconnected)
+    }
+    public func enterBackground() {
+        Log.session.info("App went to the background")
+        handle(.backgrounded)
+    }
+    public func enterForeground() {
+        Log.session.info("App came to the foreground")
+        handle(.foregrounded)
+    }
+    public func networkChanged() {
+        Log.session.info("Network path changed")
+        handle(.networkChanged)
+    }
+    public func retry() {
+        Log.session.info("Retry requested by the user")
+        handle(.userRetry)
+    }
 
     /// Bonjour saw this Mac (or lost it). Seeing it skips any wait (docs 4.6).
     public func discovered(_ endpoint: NWEndpoint?) {
         let wasUnknown = discoveredEndpoint == nil
         discoveredEndpoint = endpoint
+        if wasUnknown != (endpoint == nil) {
+            let seen = endpoint.map { "sees the Mac at \($0)" } ?? "lost the Mac"
+            Log.session.info("Bonjour \(seen, privacy: .public)")
+        }
         guard endpoint != nil, wasUnknown else { return }
         switch machine.state {
         case .reconnecting: handle(.networkChanged)
@@ -159,8 +182,13 @@ public actor CompanionSession {
         generation += 1
         heartbeatTask?.cancel()
         heartbeatTask = nil
+        Log.session.notice("Forgetting this Mac (connected: \(connected, privacy: .public))")
         if connected, let rpc {
-            _ = try? await rpc.request(.deviceForget, Empty(), timeout: settings.requestTimeout)
+            do {
+                _ = try await rpc.request(.deviceForget, Empty(), timeout: settings.requestTimeout)
+            } catch {
+                Log.session.error("device.forget wasn't confirmed by the Mac: \(String(describing: error), privacy: .public)")
+            }
         }
         if case .connected = machine.state { handle(.userDisconnected) }
         closeConnection(goodbye: nil)
@@ -191,6 +219,7 @@ public actor CompanionSession {
         let id = UUID()
         let (stream, continuation) = AsyncStream.makeStream(of: IncomingMessage.self, bufferingPolicy: .bufferingNewest(8))
         subscriptions[id] = Subscription(op: op, body: body, continuation: continuation)
+        Log.session.debug("Subscribe \(op.rawValue, privacy: .public) (\(id, privacy: .public))")
         continuation.onTermination = { _ in
             Task { await self.unsubscribe(id) }
         }
@@ -199,10 +228,19 @@ public actor CompanionSession {
     }
 
     private func unsubscribe(_ id: UUID) {
-        guard subscriptions.removeValue(forKey: id) != nil else { return }
+        guard let removed = subscriptions.removeValue(forKey: id) else { return }
+        Log.session.debug("Unsubscribe \(removed.op.rawValue, privacy: .public) (\(id, privacy: .public))")
         guard let wire = streamOwners.first(where: { $0.value == id })?.key else { return }
         streamOwners[wire] = nil
-        if let rpc { Task { try? await rpc.send(Envelope<Empty>.cancel(wire)) } }
+        if let rpc {
+            Task {
+                do {
+                    try await rpc.send(Envelope<Empty>.cancel(wire))
+                } catch {
+                    Log.session.debug("Couldn't send the cancel for \(removed.op.rawValue, privacy: .public): \(String(describing: error), privacy: .public)")
+                }
+            }
+        }
     }
 
     private func open(subscription id: UUID) {
@@ -223,9 +261,14 @@ public actor CompanionSession {
     }
 
     private func subscriptionAnswered(_ id: UUID, wire: UUID, _ answer: IncomingMessage?, _ generation: Int) {
+        if answer == nil, generation == self.generation, let op = subscriptions[id]?.op {
+            // No answer (timed out or the connection closed): it opens again on the next reconnect.
+            Log.session.error("Subscription \(op.rawValue, privacy: .public) got no answer; it stays closed until the next reconnect")
+        }
         guard generation == self.generation, let subscription = subscriptions[id], let answer else { return }
         subscription.continuation.yield(answer)
-        if answer.header.error != nil {
+        if let refusal = answer.header.error {
+            Log.session.error("Subscription \(subscription.op.rawValue, privacy: .public) refused: \(refusal.code.rawValue, privacy: .public)")
             // Refused (no permission, unknown operation): the caller sees why.
             streamOwners[wire] = nil
             subscriptions[id] = nil
@@ -234,6 +277,8 @@ public actor CompanionSession {
     }
 
     private func resubscribeAll() {
+        let count = subscriptions.count
+        Log.session.info("Resubscribing \(count, privacy: .public) subscription(s)")
         streamOwners = [:]
         for id in subscriptions.keys { open(subscription: id) }
     }
@@ -244,10 +289,21 @@ public actor CompanionSession {
         let before = machine.state
         let effects = machine.handle(event, now: clock.now)
         if machine.state != before {
+            Self.logTransition(from: before, to: machine.state, on: event)
             stateContinuation.yield(machine.state)
         }
         for effect in effects { perform(effect) }
         if case .connected = machine.state, heartbeatTask == nil { startHeartbeats() }
+    }
+
+    private static func logTransition(from before: ConnectionState, to after: ConnectionState, on event: ConnectionEvent) {
+        let line = "\(before) -> \(after) (on \(event))"
+        switch after {
+        case .connected, .failed, .identityChanged, .unpaired, .macUnavailable, .suspended:
+            Log.session.notice("State: \(line, privacy: .public)")
+        default:
+            Log.session.info("State: \(line, privacy: .public)")
+        }
     }
 
     private func perform(_ effect: ConnectionEffect) {
@@ -259,8 +315,9 @@ public actor CompanionSession {
             Task { await self.sendHello(generation) }
         case .raiseFrameLimit:
             let rpc = rpc
-            Task { try? await rpc?.raiseLimit() }
+            Task { try? await rpc?.raiseLimit() }   // FramedRPC logs a failure
         case let .scheduleRetry(delay):
+            Log.session.info("Retrying in \(delay, privacy: .public) s")
             retryTask?.cancel()
             retryTask = Task { [clock] in
                 try? await clock.sleep(for: delay)
@@ -271,6 +328,7 @@ public actor CompanionSession {
             retryTask?.cancel()
             retryTask = nil
         case let .startSlowProbe(interval):
+            Log.session.info("Mac unavailable: probing every \(interval, privacy: .public) s")
             probeTask?.cancel()
             probeTask = Task { [clock] in
                 try? await clock.sleep(for: interval)
@@ -281,6 +339,7 @@ public actor CompanionSession {
             probeTask?.cancel()
             probeTask = nil
         case let .closeConnection(reason):
+            Log.session.info("Closing the connection (goodbye: \(reason.map { String(describing: $0) } ?? "none", privacy: .public))")
             closeConnection(goodbye: reason)
         case .resubscribe:
             resubscribeAll()
@@ -300,9 +359,13 @@ public actor CompanionSession {
         let endpoints = (discoveredEndpoint.map { [$0] } ?? [])
             + mac.hosts.map { NWEndpoint.hostPort(host: NWEndpoint.Host($0), port: NWEndpoint.Port(rawValue: mac.port)!) }
         let endpoint = endpoints[hostIndex % max(endpoints.count, 1)]
+        let attempt = hostIndex % max(endpoints.count, 1) + 1
+        let endpointCount = endpoints.count
         let observer = PinObserver()
+        let agentPin = mac.agentPin
         let parameters = BridgeTLS.clientParameters(identity: identity.identity, agentPin: mac.agentPin, queue: queue) {
             if let pin = $0 { observer.set(pin) }
+            if let pin = $0, pin != agentPin { Log.session.error("TLS: the Mac presented a different key than the pinned one") }
         }
         let queue = self.queue
         let timeout = settings.connectTimeout
@@ -310,6 +373,7 @@ public actor CompanionSession {
         Task {
             // docs 7.6: USB first when the link has an authenticated pipe.
             if let usb, let splice = await usb.prepareSplice(), let port = NWEndpoint.Port(rawValue: splice.port) {
+                Log.session.info("Connecting over USB (splice port \(splice.port, privacy: .public))")
                 let connection = NWConnection(to: .hostPort(host: "127.0.0.1", port: port), using: parameters)
                 let opening = Task { await Connector.open(connection, queue: queue, timeout: timeout) }
                 // The splice accepts only this client: tell it our local port.
@@ -320,10 +384,14 @@ public actor CompanionSession {
                     }
                     try? await Task.sleep(for: .milliseconds(10))
                 }
+                if connection.currentPath?.localEndpoint == nil {
+                    Log.session.error("USB: the TLS client's local port never appeared; the splice can't admit it")
+                }
                 let outcome = await opening.value
                 await self.connectionOpened(outcome, connection, observer, generation, kind: .usb)
                 return
             }
+            Log.session.info("Connecting over Wi-Fi to \(String(describing: endpoint), privacy: .public) (address \(attempt, privacy: .public) of \(endpointCount, privacy: .public))")
             let connection = NWConnection(to: endpoint, using: parameters)
             let outcome = await Connector.open(connection, queue: queue, timeout: timeout)
             await self.connectionOpened(outcome, connection, observer, generation, kind: .wifi)
@@ -333,18 +401,22 @@ public actor CompanionSession {
     private func connectionOpened(_ outcome: Connector.Outcome, _ connection: NWConnection, _ observer: PinObserver, _ generation: Int,
                                   kind: TransportKind) async {
         guard generation == self.generation else {
+            Log.session.debug("Ignoring a \(kind.rawValue, privacy: .public) connection from an older attempt")
             connection.cancel()
             return
         }
         guard outcome == .ready else {
             if let seen = observer.get(SPKIPin.self), seen != mac.agentPin {
+                Log.session.error("Connect over \(kind.rawValue, privacy: .public) failed: the Mac's key doesn't match the pinned key")
                 handle(.agentKeyMismatch)
             } else {
+                Log.session.error("Connect over \(kind.rawValue, privacy: .public) to \(String(describing: connection.endpoint), privacy: .public) failed; the next attempt tries the next address")
                 hostIndex += 1            // try the next address next time
                 handle(.transportFailed)
             }
             return
         }
+        Log.session.notice("Transport up over \(kind.rawValue, privacy: .public) (\(String(describing: connection.endpoint), privacy: .public)); sending hello")
         let rpc = FramedRPC(
             framed: NWFramedConnection(connection: connection, queue: queue),
             registry: registry,
@@ -364,11 +436,13 @@ public actor CompanionSession {
         do {
             message = try await rpc.request(.sessionHello, hello, timeout: settings.requestTimeout)
         } catch {
+            Log.session.error("Hello failed: \(String(describing: error), privacy: .public)")
             if generation == self.generation { handle(.connectionLost) }
             return
         }
         guard generation == self.generation else { return }
         if let error = message.header.error {
+            Log.session.error("The Mac refused the hello: \(error.code.rawValue, privacy: .public)")
             switch error.code {
             case .deviceUnknown, .deviceRevoked: handle(.deviceUnknownOrRevoked)
             case .versionUnsupported:
@@ -379,9 +453,11 @@ public actor CompanionSession {
             return
         }
         guard let welcome = message.body(as: Welcome.self), welcome.agentID == mac.agentID else {
+            Log.session.error("Hello answered with no welcome or a different agent ID; dropping the connection")
             handle(.connectionLost)
             return
         }
+        Log.session.notice("Hello accepted: Mac app \(welcome.agentVersion, privacy: .public), protocol \(welcome.protocolVersion, privacy: .public), \(welcome.capabilities.count, privacy: .public) capabilities")
         self.welcome = welcome
         lastReceived = clock.now
         handle(.helloAccepted)
@@ -396,7 +472,10 @@ public actor CompanionSession {
                 agentClockOffset = agentTime.timeIntervalSinceNow
             }
         case .goodbye:
-            if let goodbye = message.body(as: Goodbye.self) { handle(.goodbye(goodbye.reason)) }
+            if let goodbye = message.body(as: Goodbye.self) {
+                Log.session.notice("The Mac said goodbye: \(String(describing: goodbye.reason), privacy: .public)")
+                handle(.goodbye(goodbye.reason))
+            }
         case .event:
             if let wire = message.header.stream, let owner = streamOwners[wire] {
                 subscriptions[owner]?.continuation.yield(message)
@@ -408,6 +487,7 @@ public actor CompanionSession {
 
     private func ended(_ generation: Int) {
         guard generation == self.generation else { return }
+        Log.session.notice("Connection lost (closed or failed)")
         handle(.connectionLost)
     }
 
@@ -438,10 +518,16 @@ public actor CompanionSession {
     private func heartbeatTick(_ generation: Int) async -> Bool {
         guard generation == self.generation, let rpc else { return false }
         if clock.now - lastReceived > settings.heartbeatTimeout {
+            let silence = settings.heartbeatTimeout
+            Log.session.error("Nothing from the Mac for \(silence, privacy: .public) s: connection lost")
             handle(.connectionLost)
             return false
         }
-        try? await rpc.send(Envelope.heartbeat())
+        do {
+            try await rpc.send(Envelope.heartbeat())
+        } catch {
+            Log.session.debug("Heartbeat send failed: \(String(describing: error), privacy: .public)")
+        }
         return true
     }
 }

@@ -19,8 +19,18 @@ public enum Simulators {
     static let xcrun = "/usr/bin/xcrun"
 
     public static func list(timeout: TimeInterval = 10) async -> [SimulatorDevice]? {
-        guard let output = try? await ToolRunner.run(xcrun, ["simctl", "list", "devices", "--json"], timeout: timeout) else { return nil }
-        return parse(Data(output.text.utf8))
+        let output: ToolRunner.Output
+        do {
+            output = try await ToolRunner.run(xcrun, ["simctl", "list", "devices", "--json"], timeout: timeout)
+        } catch {
+            Log.developer.debug("Simulator list unavailable: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+        guard let devices = parse(Data(output.text.utf8)) else {
+            Log.developer.error("simctl's device list didn't decode")
+            return nil
+        }
+        return devices
     }
 
     static func parse(_ data: Data) -> [SimulatorDevice]? {

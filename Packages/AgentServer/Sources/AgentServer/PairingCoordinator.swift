@@ -88,10 +88,14 @@ public actor PairingCoordinator {
     public func open() -> PairingCode {
         let code = PairingCode.random()
         window = .open(code: code, openedAt: clock.now, wrong: 0)
+        Log.pairing.notice("Pairing window opened (code valid \(Int(self.settings.codeLifetime), privacy: .public) s)")
         return code
     }
 
-    public func close() { window = .closed }
+    public func close() {
+        if case .open = window { Log.pairing.info("Pairing window closed") }
+        window = .closed
+    }
 
     public var isOpen: Bool {
         guard case let .open(_, openedAt, _) = window else { return false }
@@ -100,17 +104,23 @@ public actor PairingCoordinator {
 
     /// A `pair.claim` from a device whose key (from TLS) is `devicePin`.
     public func claim(_ request: PairClaim, devicePin: SPKIPin) throws(PairingFailure) -> PendingApproval {
-        guard case let .open(code, openedAt, wrong) = window else { throw .noWindow }
+        guard case let .open(code, openedAt, wrong) = window else {
+            Log.pairing.error("pair.claim refused: no pairing window is open")
+            throw .noWindow
+        }
         if clock.now - openedAt > settings.codeLifetime {
             window = .closed
+            Log.pairing.notice("Pairing window expired; pair.claim refused")
             throw .codeExpired
         }
         guard let given = PairingCode(text: request.code), given.matches(code) else {
             if wrong + 1 >= settings.maxWrongCodes {
                 window = .closed
+                Log.pairing.error("Pairing window closed after \(wrong + 1, privacy: .public) wrong codes")
                 throw .tooManyAttempts
             }
             window = .open(code: code, openedAt: openedAt, wrong: wrong + 1)
+            Log.pairing.error("pair.claim refused: wrong code (\(wrong + 1, privacy: .public) of \(self.settings.maxWrongCodes, privacy: .public))")
             throw .codeInvalid
         }
         window = .closed   // single use
@@ -125,6 +135,7 @@ public actor PairingCoordinator {
         )
         claims[devicePin] = Claim(approval: approval, request: request)
         let id = approval.id
+        Log.pairing.notice("pair.claim accepted; waiting for approval \(id.uuidString, privacy: .public) of \(approval.deviceName) (\(approval.platform) \(approval.model))")
         let timeout = settings.approvalTimeout
         Task { [clock] in
             try? await clock.sleep(for: timeout)
@@ -137,13 +148,22 @@ public actor PairingCoordinator {
     /// The Mac user confirmed the codes match. Creates the device record.
     @discardableResult
     public func approve(_ id: UUID) async -> Bool {
-        guard let (pin, claim) = claims.first(where: { $0.value.approval.id == id }), claim.decision == nil else { return false }
+        guard let (pin, claim) = claims.first(where: { $0.value.approval.id == id }), claim.decision == nil else {
+            Log.pairing.info("Approve ignored: approval \(id.uuidString, privacy: .public) is unknown or already decided")
+            return false
+        }
         var key = [UInt8](repeating: 0, count: 32)
-        _ = SecRandomCopyBytes(kSecRandomDefault, key.count, &key)
+        let status = SecRandomCopyBytes(kSecRandomDefault, key.count, &key)
+        guard status == errSecSuccess else {
+            // Never pair with a predictable (all-zero) USB link key.
+            Log.pairing.fault("SecRandomCopyBytes failed (\(status, privacy: .public)) making the USB link key; approval not completed")
+            return false
+        }
         let record = DeviceRecord(id: UUID(), pin: pin, name: claim.approval.deviceName, platform: claim.approval.platform,
                                   model: claim.approval.model, pairedAt: Date(), grants: settings.defaultGrants,
                                   usbLinkKey: Data(key))
         await registry.add(record)
+        Log.pairing.notice("Approval \(id.uuidString, privacy: .public) approved: device \(record.id.uuidString, privacy: .public) paired with \(record.grants.count, privacy: .public) grants")
         decide(id, .approved(PairResult(agentID: agentID, deviceID: record.id, grants: record.grants, usbLinkKey: record.usbLinkKey)))
         return true
     }
@@ -151,14 +171,21 @@ public actor PairingCoordinator {
     /// The Mac user said the codes don't match (or cancelled).
     @discardableResult
     public func reject(_ id: UUID) -> Bool {
-        guard claims.contains(where: { $0.value.approval.id == id && $0.value.decision == nil }) else { return false }
+        guard claims.contains(where: { $0.value.approval.id == id && $0.value.decision == nil }) else {
+            Log.pairing.info("Reject ignored: approval \(id.uuidString, privacy: .public) is unknown or already decided")
+            return false
+        }
+        Log.pairing.notice("Approval \(id.uuidString, privacy: .public) rejected on the Mac")
         decide(id, .failed(.rejected))
         return true
     }
 
     /// Answers `pair.result`: waits for the decision on this device's claim.
     public func result(for devicePin: SPKIPin) async throws -> PairResult {
-        guard let claim = claims[devicePin] else { throw PairingFailure.noClaim }
+        guard let claim = claims[devicePin] else {
+            Log.pairing.error("pair.result refused: no accepted claim from this device")
+            throw PairingFailure.noClaim
+        }
         if let decision = claim.decision {
             claims[devicePin] = nil
             return try Self.unwrap(decision)
@@ -171,6 +198,9 @@ public actor PairingCoordinator {
     private func decide(_ id: UUID, _ decision: Decision) {
         guard let pin = claims.first(where: { $0.value.approval.id == id })?.key,
               var claim = claims[pin], claim.decision == nil else { return }
+        if case .failed(.timedOut) = decision {
+            Log.pairing.notice("Approval \(id.uuidString, privacy: .public) timed out: nobody answered on the Mac")
+        }
         claim.decision = decision
         let waiters = claim.waiters
         claim.waiters = []

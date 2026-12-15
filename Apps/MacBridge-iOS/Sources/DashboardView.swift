@@ -73,10 +73,20 @@ struct DashboardView: View {
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
-            guard case let .success(url) = result else { return }
+            guard case let .success(url) = result else {
+                if case let .failure(error) = result {
+                    Log.ui.error("Dashboard import: no file picked: \(String(describing: error), privacy: .public)")
+                }
+                return
+            }
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
-            if let data = try? Data(contentsOf: url) { Task { await model.importDashboard(data) } }
+            do {
+                let data = try Data(contentsOf: url)
+                Task { await model.importDashboard(data) }
+            } catch {
+                Log.ui.error("Dashboard import: the file couldn't be read: \(String(describing: error), privacy: .public)")
+            }
         }
         .sheet(item: Binding(get: { exportFile.map(ExportItem.init) }, set: { if $0 == nil { exportFile = nil } })) { item in
             ShareLink("Share Dashboard", item: item.url).padding()
@@ -190,7 +200,13 @@ struct DashboardView: View {
         guard let data = model.exportSelected() else { return nil }
         let name = (model.selected?.name ?? "Dashboard").replacingOccurrences(of: "/", with: "-")
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(name).macbridge-dashboard.json")
-        return (try? data.write(to: url)) != nil ? url : nil
+        do {
+            try data.write(to: url)
+            return url
+        } catch {
+            Log.ui.error("Dashboard export couldn't be written: \(String(describing: error), privacy: .public)")
+            return nil
+        }
     }
 }
 

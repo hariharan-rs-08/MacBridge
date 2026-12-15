@@ -93,11 +93,16 @@ enum LocalAlerts {
     static func show(_ alert: AlertRecord) {
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            guard granted else { return }
+            guard granted else {
+                Log.ui.info("Alert \(alert.id, privacy: .public) not shown: notifications not allowed")
+                return
+            }
             let content = UNMutableNotificationContent()
             content.title = alert.title
             if let body = alert.body { content.body = body }
-            center.add(UNNotificationRequest(identifier: alert.id.uuidString, content: content, trigger: nil))
+            center.add(UNNotificationRequest(identifier: alert.id.uuidString, content: content, trigger: nil)) { error in
+                if let error { Log.ui.error("Alert notification failed: \(String(describing: error), privacy: .public)") }
+            }
         }
     }
 }

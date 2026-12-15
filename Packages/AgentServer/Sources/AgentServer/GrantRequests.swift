@@ -35,17 +35,26 @@ public actor GrantRequests: OperationHandler {
 
     public func handle(_ request: IncomingMessage, context: RequestContext) async throws(WireError) -> any BridgeBody {
         guard let body = request.body(as: GrantRequest.self), Self.requestable.contains(body.permission), let device = context.deviceID else {
+            Log.rpc.error("grants.request refused: unknown or unrequestable permission")
             throw WireError(code: .invalidInput, message: "Unknown permission.")
         }
-        guard !context.grants.contains(body.permission) else { return Empty() }
+        guard !context.grants.contains(body.permission) else {
+            Log.rpc.info("grants.request for \(body.permission.rawValue, privacy: .public) from \(device.uuidString, privacy: .public): already granted")
+            return Empty()
+        }
         expire()
         let mine = pending.values.filter { $0.deviceID == device }
-        if mine.contains(where: { $0.permission == body.permission }) { return Empty() }
+        if mine.contains(where: { $0.permission == body.permission }) {
+            Log.rpc.info("grants.request for \(body.permission.rawValue, privacy: .public) from \(device.uuidString, privacy: .public): already waiting")
+            return Empty()
+        }
         guard mine.count < 3 else {
+            Log.rpc.error("grants.request from \(device.uuidString, privacy: .public) refused: \(mine.count, privacy: .public) requests already waiting")
             throw WireError(code: .rateLimited, message: "Wait for the Mac to answer your other requests.", retryable: true)
         }
         let event = GrantRequestEvent(id: UUID(), deviceID: device, permission: body.permission, expiresAt: clock.now + 600)
         pending[event.id] = event
+        Log.rpc.notice("Device \(device.uuidString, privacy: .public) asks for \(body.permission.rawValue, privacy: .public) (request \(event.id.uuidString, privacy: .public))")
         onRequest(event)
         return Empty()
     }

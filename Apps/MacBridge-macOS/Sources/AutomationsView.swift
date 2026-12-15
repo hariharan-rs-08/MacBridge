@@ -35,14 +35,20 @@ struct AutomationsView: View {
                             var linked = saved
                             linked.trigger = .webhook(hookID: entry.id)
                             linked.revision += 1
-                            try? await engine.save(linked, by: Automation.localOwner)
+                            do {
+                                try await engine.save(linked, by: Automation.localOwner)
+                            } catch {
+                                Log.ui.error("Couldn't link the new webhook to automation \(saved.id.uuidString, privacy: .public): \(String(describing: error), privacy: .public)")
+                            }
                             shownSecret = (entry.id, secret)
                         }
                         editing = nil
                         await reload()
                     } catch let error as WireError {
+                        Log.ui.error("Saving automation \(saved.id.uuidString, privacy: .public) failed: \(error.message, privacy: .public)")
                         problem = error.message
                     } catch {
+                        Log.ui.error("Saving automation \(saved.id.uuidString, privacy: .public) failed: \(String(describing: error), privacy: .public)")
                         problem = "\(error)"
                     }
                 }
@@ -61,7 +67,14 @@ struct AutomationsView: View {
             List(automations) { automation in
                 HStack {
                     Toggle("", isOn: Binding(get: { automation.enabled }, set: { on in
-                        Task { try? await engine.setEnabled(automation.id, on, by: Automation.localOwner); await reload() }
+                        Task {
+                            do {
+                                try await engine.setEnabled(automation.id, on, by: Automation.localOwner)
+                            } catch {
+                                Log.ui.error("Couldn't \(on ? "enable" : "disable", privacy: .public) automation \(automation.id.uuidString, privacy: .public): \(String(describing: error), privacy: .public)")
+                            }
+                            await reload()
+                        }
                     })).labelsHidden()
                     VStack(alignment: .leading) {
                         Text(automation.name).font(.headline)
@@ -69,11 +82,18 @@ struct AutomationsView: View {
                         if let reason = automation.disabledReason { Text(reason).font(.caption).foregroundStyle(.orange) }
                     }
                     Spacer()
-                    Button("Run") { Task { _ = await engine.runFromMac(automation.id); await reload() } }
+                    Button("Run") {
+                        Log.ui.info("Run automation \(automation.id.uuidString, privacy: .public) from the Mac")
+                        Task { _ = await engine.runFromMac(automation.id); await reload() }
+                    }
                     Button("Edit") { editing = automation }
                     Button("Delete", role: .destructive) {
                         Task {
-                            try? await engine.delete(automation.id, by: Automation.localOwner)
+                            do {
+                                try await engine.delete(automation.id, by: Automation.localOwner)
+                            } catch {
+                                Log.ui.error("Couldn't delete automation \(automation.id.uuidString, privacy: .public): \(String(describing: error), privacy: .public)")
+                            }
                             for hook in webhooks.settings.hooks where hook.automationID == automation.id { webhooks.remove(hook.id) }
                             await reload()
                         }

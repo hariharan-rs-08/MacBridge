@@ -67,9 +67,13 @@ public struct VersionedStore<Value: Codable & Sendable>: Sendable {
 
     /// `nil` when there is no file yet.
     public func load() throws(StoreLoadProblem) -> Loaded? {
-        guard let bytes = FileManager.default.contents(atPath: url.path) else { return nil }
+        guard let bytes = FileManager.default.contents(atPath: url.path) else {
+            Log.store.debug("Store \(self.name, privacy: .public): no file yet")
+            return nil
+        }
         guard let newline = bytes.firstIndex(of: 0x0A),
               let header = try? JSONDecoder().decode(Header.self, from: bytes[..<newline]) else {
+            Log.store.error("Store \(self.name, privacy: .public): file has no valid header (corrupt); quarantining it")
             moveToQuarantine()
             throw .unreadable("not a MacBridge store file")
         }
@@ -77,14 +81,19 @@ public struct VersionedStore<Value: Codable & Sendable>: Sendable {
         if data.last == 0x0A { data.removeLast() }
 
         if header.schemaVersion > schemaVersion {
+            Log.store.error("Store \(self.name, privacy: .public): written by a newer app (schema \(header.schemaVersion, privacy: .public), this app supports \(self.schemaVersion, privacy: .public)); left untouched")
             throw .newerSchema(found: header.schemaVersion, supported: schemaVersion)
         }
         if let signer {
             let key: SymmetricKey
-            do { key = try signer.key() } catch { throw .key(error) }
+            do { key = try signer.key() } catch {
+                Log.store.error("Store \(self.name, privacy: .public): signing key unavailable on load: \(String(describing: error), privacy: .public)")
+                throw .key(error)
+            }
             guard let signature = header.signature.flatMap(Self.base64URLDecode),
                   HMAC<SHA256>.isValidAuthenticationCode(signature, authenticating: signed(header.schemaVersion, header.revision, data), using: key)
             else {
+                Log.store.error("Store \(self.name, privacy: .public): signature invalid (edited or signed with another key); quarantining it")
                 moveToQuarantine()
                 throw .signatureInvalid
             }
@@ -92,24 +101,37 @@ public struct VersionedStore<Value: Codable & Sendable>: Sendable {
         var migratedFrom: Int?
         if header.schemaVersion < schemaVersion {
             migratedFrom = header.schemaVersion
+            Log.store.notice("Store \(self.name, privacy: .public): migrating from schema \(header.schemaVersion, privacy: .public) to \(self.schemaVersion, privacy: .public)")
             backUp(bytes, version: header.schemaVersion)
             for version in header.schemaVersion..<schemaVersion {
                 guard let step = migrations[version] else {
+                    Log.store.error("Store \(self.name, privacy: .public): no migration from schema \(version, privacy: .public)")
                     throw .migrationFailed(from: version, "no migration from version \(version)")
                 }
-                do { data = try step(data) } catch { throw .migrationFailed(from: version, "\(error)") }
+                do { data = try step(data) } catch {
+                    Log.store.error("Store \(self.name, privacy: .public): migration from schema \(version, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+                    throw .migrationFailed(from: version, "\(error)")
+                }
             }
         }
         let value: Value
         do {
             value = try Self.decoder.decode(Value.self, from: data)
         } catch {
+            Log.store.error("Store \(self.name, privacy: .public): data doesn't decode\(migratedFrom == nil ? "; quarantining it" : " after migration", privacy: .public): \(String(describing: error), privacy: .public)")
             if migratedFrom == nil { moveToQuarantine() }
             throw .unreadable("\(error)")
         }
-        if migratedFrom != nil {
+        if let migratedFrom {
             // Rewrite in the current schema so the migration runs once.
-            try? write(value, revision: header.revision + 1)
+            do {
+                try write(value, revision: header.revision + 1)
+                Log.store.notice("Store \(self.name, privacy: .public): migrated from schema \(migratedFrom, privacy: .public) and rewritten")
+            } catch {
+                Log.store.error("Store \(self.name, privacy: .public): couldn't rewrite after migration (it will run again next load): \(String(describing: error), privacy: .public)")
+            }
+        } else {
+            Log.store.debug("Store \(self.name, privacy: .public): loaded revision \(header.revision, privacy: .public)")
         }
         return Loaded(value: value, revision: header.revision, migratedFrom: migratedFrom)
     }
@@ -120,9 +142,16 @@ public struct VersionedStore<Value: Codable & Sendable>: Sendable {
            let newline = bytes.firstIndex(of: 0x0A),
            let header = try? JSONDecoder().decode(Header.self, from: bytes[..<newline]),
            header.schemaVersion > schemaVersion {
+            Log.store.error("Store \(self.name, privacy: .public): save refused; the file on disk is from a newer app (schema \(header.schemaVersion, privacy: .public))")
             throw .refusedNewerSchema
         }
-        try write(value, revision: revision)
+        do {
+            try write(value, revision: revision)
+            Log.store.debug("Store \(self.name, privacy: .public): saved revision \(revision, privacy: .public)")
+        } catch {
+            Log.store.error("Store \(self.name, privacy: .public): save of revision \(revision, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            throw error
+        }
     }
 
     private func write(_ value: Value, revision: Int) throws(StoreSaveError) {
@@ -163,15 +192,29 @@ public struct VersionedStore<Value: Codable & Sendable>: Sendable {
 
     private func backUp(_ bytes: Data, version: Int) {
         let stamp = Self.stamp()
-        try? AtomicFile.write(bytes, to: backups.appendingPathComponent("\(name).v\(version).\(stamp).json"))
+        do {
+            try AtomicFile.write(bytes, to: backups.appendingPathComponent("\(name).v\(version).\(stamp).json"))
+            Log.store.info("Store \(self.name, privacy: .public): backed up the schema \(version, privacy: .public) file before migrating")
+        } catch {
+            Log.store.error("Store \(self.name, privacy: .public): backup before migration failed: \(String(describing: error), privacy: .public)")
+        }
         let old = backupFiles()
-        for file in old.dropLast(keepBackups) { try? FileManager.default.removeItem(at: file) }
+        for file in old.dropLast(keepBackups) {
+            do { try FileManager.default.removeItem(at: file) } catch {
+                Log.store.error("Store \(self.name, privacy: .public): couldn't prune old backup \(file.path): \(String(describing: error), privacy: .public)")
+            }
+        }
     }
 
     private func moveToQuarantine() {
         try? AtomicFile.makeFolder(quarantine)
         let target = quarantine.appendingPathComponent("\(name).\(Self.stamp()).json")
-        try? FileManager.default.moveItem(at: url, to: target)
+        do {
+            try FileManager.default.moveItem(at: url, to: target)
+            Log.store.notice("Store \(self.name, privacy: .public): moved the unusable file to \(target.path)")
+        } catch {
+            Log.store.error("Store \(self.name, privacy: .public): couldn't quarantine the unusable file: \(String(describing: error), privacy: .public)")
+        }
     }
 
     private static func stamp() -> String {

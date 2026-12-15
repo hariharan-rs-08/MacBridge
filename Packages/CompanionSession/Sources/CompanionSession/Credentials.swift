@@ -38,8 +38,12 @@ public struct KeychainPairedMacStore: PairedMacStore {
         query[kSecMatchLimit as String] = kSecMatchLimitAll
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return [] }
+        if status == errSecItemNotFound {
+            Log.credentials.info("Keychain: no paired Mac")
+            return []
+        }
         guard status == errSecSuccess, let items = result as? [[String: Any]] else {
+            Log.credentials.error("Keychain: listing paired Macs failed (OSStatus \(status, privacy: .public))")
             throw .keychain(step: "list", status: status)
         }
         let accounts = items.compactMap { $0[kSecAttrAccount as String] as? String }
@@ -52,33 +56,53 @@ public struct KeychainPairedMacStore: PairedMacStore {
             var data: CFTypeRef?
             guard SecItemCopyMatching(one as CFDictionary, &data) == errSecSuccess, let data = data as? Data,
                   let mac = try? Self.decoder.decode(PairedMac.self, from: data) else {
+                Log.credentials.error("Keychain: skipped an unreadable paired-Mac item (agent \(account, privacy: .public))")
                 continue   // a damaged item is skipped, not fatal: the user can pair that Mac again
             }
             macs.append(mac)
         }
+        let count = macs.count
+        Log.credentials.info("Keychain: loaded \(count, privacy: .public) paired Mac(s)")
         return macs.sorted { $0.agentName < $1.agentName }
     }
 
     public func save(_ mac: PairedMac) throws(CredentialError) {
         let data: Data
-        do { data = try Self.encoder.encode(mac) } catch { throw .corrupt }
+        do { data = try Self.encoder.encode(mac) } catch {
+            Log.credentials.error("Keychain: couldn't encode the paired Mac: \(String(describing: error), privacy: .public)")
+            throw .corrupt
+        }
         var match = base()
         match[kSecAttrAccount as String] = mac.agentID.uuidString
         let update = SecItemUpdate(match as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if update == errSecSuccess { return }
-        guard update == errSecItemNotFound else { throw .keychain(step: "update", status: update) }
+        if update == errSecSuccess {
+            Log.credentials.info("Keychain: updated paired Mac \(mac.agentID, privacy: .public)")
+            return
+        }
+        guard update == errSecItemNotFound else {
+            Log.credentials.error("Keychain: updating paired Mac failed (OSStatus \(update, privacy: .public))")
+            throw .keychain(step: "update", status: update)
+        }
         var add = match
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let status = SecItemAdd(add as CFDictionary, nil)
-        guard status == errSecSuccess else { throw .keychain(step: "add", status: status) }
+        guard status == errSecSuccess else {
+            Log.credentials.error("Keychain: saving paired Mac failed (OSStatus \(status, privacy: .public))")
+            throw .keychain(step: "add", status: status)
+        }
+        Log.credentials.info("Keychain: saved paired Mac \(mac.agentID, privacy: .public)")
     }
 
     public func delete(agentID: UUID) throws(CredentialError) {
         var match = base()
         match[kSecAttrAccount as String] = agentID.uuidString
         let status = SecItemDelete(match as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw .keychain(step: "delete", status: status) }
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            Log.credentials.error("Keychain: deleting paired Mac \(agentID, privacy: .public) failed (OSStatus \(status, privacy: .public))")
+            throw .keychain(step: "delete", status: status)
+        }
+        Log.credentials.info("Keychain: deleted paired Mac \(agentID, privacy: .public) (\(status == errSecSuccess ? "removed" : "wasn't stored", privacy: .public))")
     }
 
     private func base() -> [String: Any] {
@@ -119,18 +143,30 @@ public struct DeviceIdentityProvider: Sendable {
     }
 
     public func loadOrCreate(commonName: String) async throws -> DeviceIdentity {
-        if let existing = try store.load(label: label) { return existing }
+        if let existing = try store.load(label: label) {
+            Log.credentials.info("Device identity loaded (\(existing.storage.rawValue, privacy: .public))")
+            return existing
+        }
+        Log.credentials.notice("No device identity yet: creating one")
         let identity = try store.create(label: label, commonName: commonName, preferSecureEnclave: true)
-        guard identity.storage == .secureEnclave else { return identity }
-        if await TLSSelfTest.clientAuthenticationWorks(with: identity.identity, serverStore: store, label: label + ".selftest") {
+        guard identity.storage == .secureEnclave else {
+            Log.credentials.notice("Device identity created (\(identity.storage.rawValue, privacy: .public))")
             return identity
         }
+        if await TLSSelfTest.clientAuthenticationWorks(with: identity.identity, serverStore: store, label: label + ".selftest") {
+            Log.credentials.notice("Device identity created in the Secure Enclave; TLS self-test passed")
+            return identity
+        }
+        Log.credentials.error("Secure Enclave key failed the TLS client-auth self-test: using a software key")
         store.delete(label: label)
         return try store.create(label: label, commonName: commonName, preferSecureEnclave: false)
     }
 
     /// "Remove all data": a new identity is created next time, so every Mac must pair again.
-    public func reset() { store.delete(label: label) }
+    public func reset() {
+        Log.credentials.notice("Device identity deleted (reset)")
+        store.delete(label: label)
+    }
 }
 
 /// A mutual-TLS handshake over loopback between `client` and a temporary
@@ -138,7 +174,11 @@ public struct DeviceIdentityProvider: Sendable {
 /// verify message? (The open question of spike S1.)
 public enum TLSSelfTest {
     public static func clientAuthenticationWorks(with client: SecIdentity, serverStore: any IdentityStore, label: String) async -> Bool {
-        guard let server = try? serverStore.create(label: label, commonName: "MacBridge self-test", preferSecureEnclave: false) else {
+        let server: DeviceIdentity
+        do {
+            server = try serverStore.create(label: label, commonName: "MacBridge self-test", preferSecureEnclave: false)
+        } catch {
+            Log.credentials.error("TLS self-test: couldn't create the server identity: \(String(describing: error), privacy: .public)")
             return false
         }
         defer { serverStore.delete(label: label) }
@@ -150,7 +190,13 @@ public enum TLSSelfTest {
     public static func handshake(client: SecIdentity, server: SecIdentity, serverPin: SPKIPin, timeout: TimeInterval = 5) async -> Bool {
         let queue = DispatchQueue(label: "macbridge.selftest")
         let parameters = BridgeTLS.serverParameters(identity: server, queue: queue)
-        guard let listener = try? NWListener(using: parameters, on: .any) else { return false }
+        let listener: NWListener
+        do {
+            listener = try NWListener(using: parameters, on: .any)
+        } catch {
+            Log.credentials.error("TLS self-test: loopback listener couldn't be created: \(String(describing: error), privacy: .public)")
+            return false
+        }
         listener.newConnectionHandler = { connection in
             let framed = NWFramedConnection(connection: connection, queue: queue)
             Task {
@@ -171,10 +217,17 @@ public enum TLSSelfTest {
             listener.start(queue: queue)
         }
         defer { listener.cancel() }
-        guard let port, let nwPort = NWEndpoint.Port(rawValue: port) else { return false }
+        guard let port, let nwPort = NWEndpoint.Port(rawValue: port) else {
+            Log.credentials.error("TLS self-test: loopback listener didn't start")
+            return false
+        }
+        Log.credentials.debug("TLS self-test: loopback listener on port \(port, privacy: .public)")
         let connection = NWConnection(host: "127.0.0.1", port: nwPort,
                                       using: BridgeTLS.clientParameters(identity: client, agentPin: serverPin, queue: queue))
-        guard await Connector.open(connection, queue: queue, timeout: timeout) == .ready else { return false }
+        guard await Connector.open(connection, queue: queue, timeout: timeout) == .ready else {
+            Log.credentials.error("TLS self-test: handshake didn't complete")
+            return false
+        }
         // TLS 1.3: the client reports ready before the server has checked its
         // certificate, so only an answer proves the server accepted it (S1).
         let framed = NWFramedConnection(connection: connection, queue: queue)
@@ -193,6 +246,7 @@ public enum TLSSelfTest {
             }
             let result = await group.next() ?? false
             group.cancelAll()
+            Log.credentials.info("TLS self-test: \(result ? "the server accepted the client certificate" : "no echo (client certificate refused or timed out)", privacy: .public)")
             return result
         }
     }
