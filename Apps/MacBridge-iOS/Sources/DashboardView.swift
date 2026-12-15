@@ -201,8 +201,8 @@ struct DashboardView<Header: View>: View {
         }
     }
 
-    /// Leading: the dashboards menu. Trailing: page and widget tools while
-    /// editing, Edit/Done, then the app's More menu on its own.
+    /// Leading: the dashboards menu. Trailing, each group on its own: page
+    /// and widget tools (icons), Edit/Done, then the app's More menu.
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
@@ -227,16 +227,24 @@ struct DashboardView<Header: View>: View {
             }
             .disabled(!connected)
         }
-        if model.editing {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Menu("Page", systemImage: "doc.on.doc") {
-                    Button("Add Page…") { naming = NamePrompt(title: "New page", text: "") { await model.addPage(named: $0) } }
-                    Button("Rename Page…") { naming = NamePrompt(title: "Rename page", text: model.page?.name ?? "") { await model.renamePage(to: $0) } }
-                    Button("Delete Page", role: .destructive) { Task { await model.deletePage() } }
-                        .disabled((model.selected?.pages.count ?? 0) < 2)
+        // Pages and widgets: always available, grouped as icons on their own.
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Menu("Page", systemImage: "doc.on.doc") {
+                Button("Add Page…", systemImage: "plus.rectangle.on.rectangle") {
+                    naming = NamePrompt(title: "New page", text: "") { await model.addPage(named: $0) }
                 }
-                Button("Add Widget", systemImage: "plus") { addingWidget = true }
+                Button("Rename Page…", systemImage: "pencil") {
+                    naming = NamePrompt(title: "Rename page", text: model.page?.name ?? "") { await model.renamePage(to: $0) }
+                }
+                Button("Delete Page", systemImage: "trash", role: .destructive) { Task { await model.deletePage() } }
+                    .disabled((model.selected?.pages.count ?? 0) < 2)
             }
+            .disabled(!connected || model.selected == nil)
+            Button("Add Widget", systemImage: "plus") { addingWidget = true }
+                .disabled(!connected || model.selected == nil)
+        }
+        if #available(iOS 26.0, *) {
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
         }
         ToolbarItem(placement: .topBarTrailing) {
             Button(model.editing ? "Done" : "Edit") { model.editing.toggle() }
