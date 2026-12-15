@@ -15,9 +15,18 @@ public actor USBBridge {
     private let queue = DispatchQueue(label: "macbridge.usb")
     private var devices: Set<Int> = []
     private var pipes: [Int: Int] = [:]            // usbmux device -> pipes being kept
+    private var failures: [Int: Int] = [:]         // usbmux device -> failed pipes in a row
     private var listenTask: Task<Void, Never>?
     public static let pipesPerDevice = 2
     public static let companionPort: UInt16 = 47810
+
+    /// Seconds before replacing a pipe after `failures` failed in a row: 1, 2,
+    /// 4, then 8. While the companion isn't running (or isn't paired) every
+    /// dial fails; retrying each second kept about two usbmuxd connections a
+    /// second going for as long as an iPhone stayed plugged in.
+    public static func retryDelay(failures: Int) -> Int {
+        failures <= 0 ? 1 : min(8, 1 << (failures - 1))
+    }
 
     /// - Parameter dial: opens a raw pipe to the iPhone's port (usbmuxd
     ///   `Connect`); tests pass a loopback dialler.
@@ -46,6 +55,7 @@ public actor USBBridge {
         listenTask = nil
         devices = []
         pipes = [:]
+        failures = [:]
     }
 
     public var attachedDevices: Set<Int> { devices }
@@ -58,6 +68,7 @@ public actor USBBridge {
     public func detached(_ device: Int) {
         devices.remove(device)
         pipes[device] = nil
+        failures[device] = nil
     }
 
     private func topUp(_ device: Int) {
@@ -70,10 +81,14 @@ public actor USBBridge {
 
     /// One pipe: handshake, wait for GO, splice; then a new one replaces it.
     private func runPipe(_ device: Int) async {
+        var spliced = false
         defer {
             pipes[device, default: 1] -= 1
+            let failed = spliced ? 0 : failures[device, default: 0] + 1
+            if devices.contains(device) { failures[device] = failed }
+            let delay = Self.retryDelay(failures: failed)
             Task {
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .seconds(delay))
                 await self.topUp(device)
             }
         }
@@ -95,6 +110,7 @@ public actor USBBridge {
             return
         }
         Wire.splice(pipe, bridge)
+        spliced = true
     }
 }
 

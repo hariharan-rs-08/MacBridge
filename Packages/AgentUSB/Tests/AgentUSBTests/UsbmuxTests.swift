@@ -40,4 +40,9 @@ struct UsbmuxTests {
         #expect(PipeHandshake.parseHello("MacBridge-USB 2 \(device.uuidString) 00") == nil)
         #expect(PipeHandshake.parseHello("MacBridge-USB 1 nope abcd") == nil)
     }
+
+    @Test func failedPipesBackOff() {
+        #expect((0...6).map { USBBridge.retryDelay(failures: $0) } == [1, 1, 2, 4, 8, 8, 8],
+                "1 s while pipes work, then 1, 2, 4 and at most 8 s while dials keep failing")
+    }
 }
