@@ -63,12 +63,6 @@ struct MenuContent: View {
             Log.ui.info("Menu: Export Diagnostics")
             Task { await exportDiagnostics() }
         }
-        if Updates.shared.isAvailable {
-            Button("Check for Updates…") {
-                Log.ui.info("Menu: Check for Updates")
-                Updates.shared.checkNow()
-            }
-        }
         Button("About MacBridge") {
             Log.ui.info("Menu: About")
             NSApp.activate()

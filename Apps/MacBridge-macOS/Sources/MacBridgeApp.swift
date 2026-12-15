@@ -36,7 +36,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.app.notice("MacBridge \(AppDelegate.version, privacy: .public) launched")
-        Updates.shared.start()
         let engine = FeatureHandlers.register(with: controller, controls: controlSettings, developer: developerSettings, webhooks: webhooks)
         automations = engine
         windows.automations = (engine, webhooks)

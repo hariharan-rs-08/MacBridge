@@ -83,7 +83,7 @@ items that were waiting for a decision; each can be changed after testing.
 | Companion key storage | Secure Enclave when TLS client authentication accepts it (checked once at first launch), otherwise a software key, this device only |
 | Mac signing | Apple Development for local builds; a scripted Developer ID sign, notarize and staple step runs when a Developer ID certificate is present |
 | iOS install channel | Development builds installed from Xcode or `devicectl`; the app warns 14 days before the profile expires |
-| Mac updates | Sparkle 2, pinned, Mac app only, appcast on GitHub Releases; on once Developer ID signing exists |
+| Mac updates | No in-app updater (Sparkle dropped 2026-12-15): a new version is a notarized zip on GitHub Releases that the user installs over the old app; settings and pairings stay, as they live outside the app bundle |
 | VPN, internet access, iCloud alerts (6b), installing the companion over USB | Not in scope |
 | S1/S3/S4 device runs, S5 accessibility | Built on the written fallbacks; the device checks are in the [test guide](13-Test-Guide.md) |
 | Apps devices may open, at first | Safari, Music, Notes, Mail and Calendar when installed; the Mac user edits the list in Settings |
@@ -99,7 +99,6 @@ items that were waiting for a decision; each can be changed after testing.
 ## 10.3 Open decisions
 
 - Signing team for Developer ID and device builds (blocks the Developer ID part of the key-storage spike, R-29).
-- Whether Sparkle is the Mac update mechanism.
 - Whether a user-managed VPN (Tailscale) becomes a supported, documented setup.
 - iOS signing and install channel (Ad Hoc, in-house, internal TestFlight, or Xcode builds), and who renews builds (R-24, R-25).
 - Whether the Mac app should also install companion builds over USB.

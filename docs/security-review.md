@@ -35,5 +35,4 @@ Tick each item for every release; link the evidence.
 
 ## Distribution
 - [ ] Developer ID signature, hardened runtime, notarized and stapled (`scripts/release-mac.sh`)
-- [ ] Sparkle feed is HTTPS with an EdDSA key; off in development builds
 - [ ] Public repository scanned for team IDs, personal paths and secrets before each push

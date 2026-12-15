@@ -34,7 +34,7 @@ broad Apple Events, and running `xcrun`, `git` and `shortcuts`.
 ## Decision
 
 - **Structure:** option 1. The agent's code lives in `Agent*` packages with no dependency on the app target, so moving it into a helper later is a packaging change.
-- **Distribution:** Developer ID with notarization and hardened runtime. Entitlement: `com.apple.security.automation.apple-events`. Updates through Sparkle 2 with EdDSA-signed appcasts.
+- **Distribution:** Developer ID with notarization and hardened runtime. Entitlement: `com.apple.security.automation.apple-events`. No in-app updater: new versions are installed from the notarized zip on GitHub Releases (Sparkle dropped 2026-12-15, decision log).
 - **iOS distribution:** not the App Store. The signing and install channel is an open decision ([10.3](../10-Risks-and-Decision-Log.md#103-open-decisions)). Builds expire and are installed outside the store (R-24, R-25), so the companion is kept thin and features ship with the Mac app ([ADR-020](ADR-020-Agent-Driven-Companion.md)).
 - **OS baseline:** macOS 15 Sequoia or later; iOS and iPadOS 18 or later. iOS 18 runs on the same iPhones as iOS 17 (XS/XR and later), and every supported Mac applies Local Network privacy, so there is one code path. Both provide the Observation framework (`@Observable`), current Swift Charts and `SMAppService`.
 

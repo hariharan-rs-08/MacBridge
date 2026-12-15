@@ -193,7 +193,6 @@ never appear in `Package.swift`):
 | Package | Used by | Why |
 |---|---|---|
 | swift-certificates (brings swift-asn1 and swift-crypto) | BridgeSecurity | Self-signed X.509 certificates (ADR-013) |
-| Sparkle 2 | Mac app target only | Updates (ADR-015) |
 
 - Versions are pinned exactly and `Package.resolved` is committed.
 - A new dependency needs a decision-log entry with licence, maintenance status and the reason no Apple framework fits.
@@ -240,7 +239,7 @@ See [ADR-015](adr/ADR-015-Mac-App-Structure-and-Distribution.md).
 - No local HTTP settings page: settings are native SwiftUI windows, so there is no localhost web surface to protect.
 - The iOS/iPadOS app is distributed outside the App Store; the signing and install channel is an open decision ([10.3](10-Risks-and-Decision-Log.md#103-open-decisions)). It changes rarely, because features ship with the Mac app ([ADR-020](adr/ADR-020-Agent-Driven-Companion.md)).
 - The iOS/iPadOS app connects on demand and shows foreground live state.
-- Updates on the Mac use Sparkle with EdDSA-signed appcasts (proposed).
+- Mac updates: no in-app updater; a new version replaces the app from the notarized zip on GitHub Releases (ADR-015).
 
 ## 3.8 Architectural quality attributes
 

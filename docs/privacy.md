@@ -9,8 +9,7 @@ MacBridge connects your iPhone or iPad to your own Mac on your own network
   allowed, dashboards, automations and alerts.
 - Nothing to the internet. Optional webhooks listen on this Mac only
   (127.0.0.1) and are off by default.
-- Mac updates (when signed builds exist) check one appcast address over
-  HTTPS; development builds never check.
+- The Mac app never checks for updates or contacts an update server.
 
 ## What is stored, and where
 

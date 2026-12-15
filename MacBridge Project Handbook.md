@@ -74,7 +74,7 @@ All phases are built and pushed. The full local test run and the device tests co
 | 5 | Developer dashboard: test results, simulators, repositories, builds | Built |
 | 6 | Automations, macros, webhooks, alerts | Built |
 | 7 | USB through usbmuxd | Built |
-| 8 | Release and install scripts, Sparkle, localization, guides | Built |
+| 8 | Release and install scripts, localization, guides | Built |
 | Next | Full automated run, then device checks from `docs/13-Test-Guide.md` | To plan |
 
 ## Before you start
@@ -116,9 +116,6 @@ brew install xcodegen gh
    MACBRIDGE_BUNDLE_PREFIX = com.yourname.macbridge
    // Optional exact IDs; default: <prefix>.mac and <prefix>.ios
    // MACBRIDGE_BUNDLE_ID_MAC = com.yourname.macbridge
-   // Optional, release builds only (Sparkle updates)
-   // MACBRIDGE_APPCAST_URL = https://…/appcast.xml
-   // MACBRIDGE_UPDATE_KEY = <EdDSA public key>
    ```
 3. ### Generate the Xcode project
 
@@ -240,7 +237,7 @@ MACBRIDGE_KEYCHAIN_TESTS=1 scripts/test-all.sh
 ## Release
 
 ```
-# Mac: archive → Developer ID → notarize → staple → appcast entry → draft release
+# Mac: archive → Developer ID → notarize → staple → draft release
 # Without a Developer ID certificate it stops after a development zip.
 NOTARY_PROFILE=MacBridge scripts/release-mac.sh
 
@@ -248,7 +245,7 @@ NOTARY_PROFILE=MacBridge scripts/release-mac.sh
 scripts/profile-mac.sh build/mac/Build/Products/Debug/MacBridge.app 120
 ```
 
-Store the notarization credentials once with `xcrun notarytool store-credentials MacBridge`. Sparkle updates stay off until `MACBRIDGE_APPCAST_URL` and `MACBRIDGE_UPDATE_KEY` are set for release builds.
+Store the notarization credentials once with `xcrun notarytool store-credentials MacBridge`. There's no in-app updater: users install a new version by replacing the app with the one from the release.
 
 ## The lab: MacBridgeLab
 

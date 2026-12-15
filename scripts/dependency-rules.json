@@ -64,8 +64,7 @@
         "ServiceManagement",
         "UniformTypeIdentifiers",
         "UserNotifications",
-        "Security",
-        "Sparkle"
+        "Security"
       ]
     },
     "Apps/MacBridge-iOS": {

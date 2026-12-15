@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Builds a release of the Mac app (roadmap Phase 8):
 #   archive -> Developer ID signing with the hardened runtime -> notarization
-#   -> stapling -> zip -> Sparkle appcast entry -> GitHub release draft.
+#   -> stapling -> zip -> GitHub release draft. There is no in-app updater:
+#   users install a new version by replacing the app (decision log).
 # Without a "Developer ID Application" certificate in the Keychain it stops
 # after the archive and says so (development-signed zip only).
 #
 # Needs (for the full path): a notarytool keychain profile named by
-#   NOTARY_PROFILE (xcrun notarytool store-credentials), Sparkle's
-#   sign_update on PATH or in SPARKLE_BIN, and gh for the draft release.
+#   NOTARY_PROFILE (xcrun notarytool store-credentials), and gh for the
+#   draft release.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -49,24 +50,6 @@ xcrun notarytool submit "$ZIP" --keychain-profile "${NOTARY_PROFILE:-MacBridge}"
 xcrun stapler staple "$APP"
 ditto -c -k --keepParent "$APP" "$ZIP"
 spctl --assess --type execute -v "$APP"
-
-echo "==> Sparkle appcast entry"
-SIGN="${SPARKLE_BIN:+$SPARKLE_BIN/}sign_update"
-if command -v "$SIGN" >/dev/null; then
-  SIGNATURE=$("$SIGN" "$ZIP")
-  LENGTH=$(stat -f%z "$ZIP")
-  cat > "$OUT/appcast-item.xml" <<XML
-<item>
-  <title>MacBridge $VERSION</title>
-  <sparkle:version>$VERSION</sparkle:version>
-  <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-  <enclosure url="https://github.com/hariharan-rs-08/MacBridge/releases/download/v$VERSION/MacBridge-$VERSION.zip" length="$LENGTH" type="application/octet-stream" $SIGNATURE/>
-</item>
-XML
-  echo "Wrote $OUT/appcast-item.xml (add it to appcast.xml)"
-else
-  echo "sign_update not found: skipped the appcast entry."
-fi
 
 echo "==> GitHub release draft"
 if command -v gh >/dev/null; then

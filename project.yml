@@ -24,10 +24,6 @@ settings:
     CODE_SIGN_STYLE: Automatic
 
 packages:
-  # Mac updates (decision log): exact pin, Mac app only, inert without signing keys.
-  Sparkle:
-    url: https://github.com/sparkle-project/Sparkle
-    exactVersion: 2.6.4
   BridgeProtocol: { path: Packages/BridgeProtocol }
   BridgeCore: { path: Packages/BridgeCore }
   BridgeSecurity: { path: Packages/BridgeSecurity }
@@ -64,10 +60,6 @@ targets:
         NSLocalNetworkUsageDescription: MacBridge lets your paired iPhone and iPad connect to this Mac on networks you trust.
         NSBonjourServices: [_macbridge._tcp]
         NSAppleEventsUsageDescription: MacBridge controls playback in apps such as Music when you ask it to from your iPhone.
-        # Sparkle: empty until Developer ID signing and update keys exist.
-        SUFeedURL: $(MACBRIDGE_APPCAST_URL)
-        SUPublicEDKey: $(MACBRIDGE_UPDATE_KEY)
-        SUEnableAutomaticChecks: false
     entitlements:
       path: Apps/MacBridge-macOS/MacBridge-macOS.entitlements
       properties:
@@ -84,7 +76,6 @@ targets:
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
     dependencies:
-      - package: Sparkle
       - package: AgentServer
       - package: AgentHost
       - package: AgentMonitoring

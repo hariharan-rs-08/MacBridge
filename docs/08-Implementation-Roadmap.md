@@ -302,9 +302,9 @@ Exit criteria:
 
 **Status (14 Dec 2026): built**, pending the final test pass:
 string catalogs for both apps (English base); `scripts/release-mac.sh`
-(archive, Developer ID export, notarize, staple, appcast entry, draft
-release; development zip without a certificate); Sparkle 2.6.4 in the
-Mac app, inert until an appcast URL and EdDSA key are set;
+(archive, Developer ID export, notarize, staple, draft release;
+development zip without a certificate); no in-app updater (Sparkle was
+added, then dropped on 2026-12-15);
 `scripts/install-ios.sh` and the build-expiry warning;
 `scripts/profile-mac.sh` (Instruments); user guide, privacy notes and
 the security review checklist. Profiling runs and the recovery and
@@ -314,7 +314,7 @@ upgrade checks belong to the final test pass.
 - Memory, CPU, energy and network profiling.
 - Crash and recovery testing.
 - Migration and upgrade tests.
-- Mac: signing, notarization, Sparkle updates.
+- Mac: signing, notarization; new versions installed from GitHub Releases.
 - iOS: signing and installs through the chosen channel; build-expiry warning in the app; renewal routine.
 - Permission texts, privacy notes and user documentation.
 - Security review and release checklist.

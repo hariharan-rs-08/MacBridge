@@ -8,7 +8,7 @@
 
 MacBridge is not distributed through the App Store (ADR-015). Every iOS
 build has to be signed, distributed and installed outside the store,
-and builds expire. The Mac app updates itself easily with Sparkle.
+and builds expire. The Mac app is easy to replace with a new version.
 
 Product decision: the iOS/iPadOS app receives only minimal changes.
 Major changes and new features are delivered through the Mac agent.

@@ -133,7 +133,7 @@ encoding and rendering. Record baselines before optimizing.
 - macOS runner: `swift test` for every package, XcodeGen, simulator build of the iOS app, Mac app build.
 - Package-dependency check (3.4 rules), reading `Package.swift` and source `import` lines; third-party allowlist.
 - Protocol fixture check: a change to wire models without new fixtures fails.
-- Release workflow: archive, sign, notarize, staple, produce the Sparkle appcast.
+- Release workflow: archive, sign, notarize, staple, draft the GitHub release.
 
 ## 9.8 Definition of done
 

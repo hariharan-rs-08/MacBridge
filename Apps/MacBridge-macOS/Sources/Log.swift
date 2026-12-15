@@ -9,5 +9,4 @@ enum Log {
     static let app = Logger(subsystem: "com.macbridge", category: "app")
     /// Windows, menu actions and choices made in the app's screens.
     static let ui = Logger(subsystem: "com.macbridge", category: "ui")
-    static let updates = Logger(subsystem: "com.macbridge", category: "updates")
 }
