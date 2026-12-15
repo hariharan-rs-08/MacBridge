@@ -172,13 +172,13 @@ public final class AgentServer: @unchecked Sendable {
                     Log.server.notice("\(role, privacy: .public) listener ready on port \(listener.port?.rawValue ?? 0, privacy: .public)")
                     once.run { continuation.resume(returning: listener.port?.rawValue ?? 0) }
                 case let .failed(error):
-                    if MacBrowser.isPolicyDenied(error) {
+                    if Self.isLocalNetworkDenied(error) {
                         Log.discovery.error("Bonjour advertising denied by policy (Local Network)")
                     }
                     Log.server.error("\(role, privacy: .public) listener failed: \(String(describing: error), privacy: .public)")
                     once.run { continuation.resume(throwing: error) }
                 case let .waiting(error):
-                    if MacBrowser.isPolicyDenied(error) {
+                    if Self.isLocalNetworkDenied(error) {
                         Log.discovery.error("Bonjour advertising denied by policy (Local Network)")
                     }
                     Log.server.error("\(role, privacy: .public) listener waiting: \(String(describing: error), privacy: .public)")
@@ -213,6 +213,12 @@ public final class AgentServer: @unchecked Sendable {
             closed += 1
         }
         Log.server.notice("Device \(deviceID.uuidString, privacy: .public) revoked; closed \(closed, privacy: .public) sessions")
+    }
+
+    /// `kDNSServiceErr_PolicyDenied`: Local Network permission is off.
+    static func isLocalNetworkDenied(_ error: NWError) -> Bool {
+        if case let .dns(code) = error { return code == -65570 }
+        return false
     }
 
     static func address(of connection: NWConnection) -> String? {
