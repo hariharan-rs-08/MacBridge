@@ -1,3 +1,4 @@
+import BridgeSecurity
 import CryptoKit
 import Foundation
 import Network
@@ -21,19 +22,37 @@ public actor USBLink {
         }
     }
 
+    /// A Mac on the cable that offered to pair (this iPhone isn't paired).
+    public struct MacOnCable: Sendable, Equatable {
+        public var agentID: UUID
+        public var name: String
+        public init(agentID: UUID, name: String) {
+            self.agentID = agentID
+            self.name = name
+        }
+    }
+
     private let pairing: @Sendable () -> Pairing?
     private let queue = DispatchQueue(label: "macbridge.usblink")
     private var listener: NWListener?
     private var pipes: [NWConnection] = []
+    /// Unpaired: pipes from a Mac that offered to pair, waiting for the user.
+    private var pairingPipes: [(pipe: NWConnection, mac: MacOnCable)] = []
     public nonisolated let changes: AsyncStream<Bool>
     private let changed: AsyncStream<Bool>.Continuation
+    /// The Mac on the cable that can pair now, or nil.
+    public nonisolated let macsOnCable: AsyncStream<MacOnCable?>
+    private let macOnCableChanged: AsyncStream<MacOnCable?>.Continuation
 
     public init(pairing: @escaping @Sendable () -> Pairing?) {
         self.pairing = pairing
         (changes, changed) = AsyncStream.makeStream(of: Bool.self, bufferingPolicy: .bufferingNewest(1))
+        (macsOnCable, macOnCableChanged) = AsyncStream.makeStream(of: MacOnCable?.self, bufferingPolicy: .bufferingNewest(1))
     }
 
     public var hasPipe: Bool { !pipes.isEmpty }
+    /// Pipes from a Mac offering to pair, waiting for the user's tap.
+    public var pairingOfferCount: Int { pairingPipes.count }
 
     /// Listens on loopback (call when the app comes to the foreground).
     public func start(port: UInt16 = USBLink.port) async -> UInt16? {
@@ -86,13 +105,17 @@ public actor USBLink {
         pipes.forEach { $0.cancel() }
         pipes = []
         changed.yield(false)
+        clearPairingOffers()
     }
 
     private func accept(_ pipe: NWConnection) async {
         let remote = String(describing: pipe.endpoint)
-        guard pipes.count < Self.maxPipes, let pairing = pairing() else {
-            let reason = pipes.count >= Self.maxPipes ? "already \(Self.maxPipes) pipes" : "not paired"
-            Log.usb.info("USB pipe from \(remote, privacy: .public) rejected: \(reason, privacy: .public)")
+        guard let pairing = pairing() else {
+            await acceptForPairing(pipe)
+            return
+        }
+        guard pipes.count < Self.maxPipes else {
+            Log.usb.info("USB pipe from \(remote, privacy: .public) rejected: already \(Self.maxPipes, privacy: .public) pipes")
             pipe.cancel()
             return
         }
@@ -112,6 +135,90 @@ public actor USBLink {
         let count = pipes.count
         Log.usb.notice("USB pipe authenticated (\(count, privacy: .public) ready)")
         changed.yield(true)
+    }
+
+    // MARK: Pairing over the cable (docs 7.4, USB pairing)
+
+    /// Unpaired: ask the Mac who it is and keep the pipe for the user's tap.
+    private func acceptForPairing(_ pipe: NWConnection) async {
+        guard pairingPipes.count < Self.maxPipes else {
+            Log.usb.debug("USB pairing pipe rejected: already \(Self.maxPipes, privacy: .public) waiting")
+            pipe.cancel()
+            return
+        }
+        guard await Lines.open(pipe, queue: queue),
+              await Lines.write(pipe, "MacBridge-USB 1 PAIR\n"),
+              let line = await Lines.readLine(pipe, timeout: 5, queue: queue),
+              let mac = Self.parseMac(line) else {
+            Log.usb.info("USB pipe from an unpaired companion: the Mac didn't identify itself (pairing over USB not offered)")
+            pipe.cancel()
+            return
+        }
+        guard pairing() == nil else {            // paired meanwhile
+            pipe.cancel()
+            return
+        }
+        pairingPipes.append((pipe, mac))
+        Log.usb.notice("Mac \(mac.agentID.uuidString, privacy: .public) on the cable offers pairing")
+        macOnCableChanged.yield(mac)
+    }
+
+    /// `MAC <agentID> <base64 name>`.
+    static func parseMac(_ line: String) -> MacOnCable? {
+        let parts = line.split(separator: " ")
+        guard parts.count == 3, parts[0] == "MAC", let id = UUID(uuidString: String(parts[1])),
+              let nameData = Data(base64Encoded: String(parts[2])), nameData.count <= 256 else { return nil }
+        let name = String(decoding: nameData, as: UTF8.self)
+            .unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
+            .map(String.init).joined()
+        return MacOnCable(agentID: id, name: name.isEmpty ? "Mac" : String(name.prefix(64)))
+    }
+
+    /// The user tapped Pair over USB: ask the Mac for a pairing link and get a
+    /// splice for the pairing's TLS client. Nil when the cable is gone or the
+    /// Mac refused.
+    public func requestPairing() async -> (PairingPayload, Splice)? {
+        while !pairingPipes.isEmpty {
+            let (pipe, mac) = pairingPipes.removeFirst()
+            macOnCableChanged.yield(pairingPipes.first?.mac)
+            guard await Lines.write(pipe, "OFFER?\n"),
+                  let line = await Lines.readLine(pipe, limit: 2048, timeout: 10, queue: queue),
+                  line.hasPrefix("OFFER ") else {
+                Log.usb.error("USB pairing: no offer from the Mac on this pipe; trying the next")
+                pipe.cancel()
+                continue
+            }
+            let payload: PairingPayload
+            do {
+                payload = try PairingPayload.parseUSBOffer(String(line.dropFirst("OFFER ".count)))
+            } catch {
+                pipe.cancel()
+                continue
+            }
+            guard payload.agentID == mac.agentID else {
+                Log.usb.error("USB pairing: the offer names a different Mac than the pipe; refused")
+                pipe.cancel()
+                continue
+            }
+            let splice = Splice(pipe: pipe, queue: queue)
+            guard await splice.listen() else {
+                Log.usb.error("USB pairing: the splice listener didn't start")
+                pipe.cancel()
+                return nil
+            }
+            Log.usb.notice("USB pairing: offer received; splice ready on port \(splice.port, privacy: .public)")
+            return (payload, splice)
+        }
+        Log.usb.error("USB pairing: no pipe from a Mac is waiting (cable unplugged or the Mac stopped)")
+        return nil
+    }
+
+    /// Paired, unplugged or in the background: drop the pairing pipes.
+    public func clearPairingOffers() {
+        guard !pairingPipes.isEmpty else { return }
+        pairingPipes.forEach { $0.pipe.cancel() }
+        pairingPipes = []
+        macOnCableChanged.yield(nil)
     }
 
     /// Constant-time check of the Mac's `AUTH <hex>` line.
@@ -187,6 +294,26 @@ public actor USBLink {
             port = listener.port?.rawValue ?? 0
             queue.asyncAfter(deadline: .now() + 10) { [weak self] in self?.close() }     // unused splices don't linger
             return ready && port != 0
+        }
+
+        /// Opens a TLS client through this splice: connects to the splice
+        /// port and admits the client's own local port.
+        func connect(using parameters: NWParameters, queue: DispatchQueue,
+                            timeout: TimeInterval) async -> (NWConnection, Connector.Outcome) {
+            let connection = NWConnection(to: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port) ?? .any),
+                                          using: parameters)
+            let opening = Task { await Connector.open(connection, queue: queue, timeout: timeout) }
+            for _ in 0..<300 {
+                if case let .hostPort(_, local)? = connection.currentPath?.localEndpoint {
+                    admit(clientPort: local.rawValue)
+                    break
+                }
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            if connection.currentPath?.localEndpoint == nil {
+                Log.usb.error("Splice: the TLS client's local port never appeared; it can't be admitted")
+            }
+            return (connection, await opening.value)
         }
 
         /// The app's TLS client is using `clientPort`.
@@ -277,6 +404,28 @@ enum Lines {
             bytes.append(value)
         }
         return nil
+    }
+
+    /// `readLine` that gives up (and closes the connection) after `timeout`.
+    static func readLine(_ connection: NWConnection, limit: Int = 200, timeout: TimeInterval,
+                         queue: DispatchQueue) async -> String? {
+        let finished = Finished()
+        queue.asyncAfter(deadline: .now() + timeout) {
+            if !finished.isSet {
+                Log.usb.debug("Line read timed out after \(timeout, privacy: .public) s; closing the pipe")
+                connection.cancel()
+            }
+        }
+        let line = await readLine(connection, limit: limit)
+        finished.set()
+        return line
+    }
+
+    final class Finished: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        var isSet: Bool { lock.withLock { value } }
+        func set() { lock.withLock { value = true } }
     }
 
     static func write(_ connection: NWConnection, _ text: String) async -> Bool {

@@ -4,6 +4,8 @@ import SwiftUI
 
 struct RootView: View {
     let controller: CompanionController
+    /// `-demo` screenshots ignore `macbridge://` so the sample screen stays put.
+    var acceptsExternalLinks = true
     @State private var scanning = false
     @State private var showingSettings = false
     @State private var showingAutomations = false
@@ -29,6 +31,7 @@ struct RootView: View {
         }
         .sheet(isPresented: $scanning) {
             ScanSheet { text in
+                Log.ui.info("Pairing code received from the scanner or paste (\(text.count, privacy: .public) characters)")
                 scanning = false
                 controller.handleScanned(text)
             }
@@ -39,13 +42,23 @@ struct RootView: View {
         .sheet(isPresented: $showingAutomations) { AutomationsScreen(model: controller.automations) }
         .sheet(isPresented: $showingAlerts) { AlertsScreen(model: controller.automations) }
         .onAppear { controller.automations.onNewAlert = { LocalAlerts.show($0) } }
+        .onOpenURL { url in
+            guard acceptsExternalLinks else {
+                Log.app.info("Ignored an opened URL (demo mode)")
+                return
+            }
+            Log.app.info("Opened URL with scheme \(url.scheme ?? "none", privacy: .public)")
+            controller.open(url)
+        }
     }
 
     @ViewBuilder
     private var content: some View {
         switch controller.screen {
         case .welcome:
-            WelcomeView(nearby: controller.nearby.map(\.name)) { scanning = true }
+            WelcomeView(nearby: controller.nearby.map(\.name), macOnCable: controller.macOnCable?.name,
+                        scan: { scanning = true }, paste: { controller.handleScanned($0) },
+                        pairOverUSB: { controller.pairOverUSB() })
         case let .pairing(phase):
             PairingProgressView(phase: phase) { controller.cancelPairing() }
         case let .pairingProblem(problem):
@@ -64,7 +77,11 @@ struct RootView: View {
 /// I1.
 struct WelcomeView: View {
     let nearby: [String]
+    /// A Mac on the USB cable that offers pairing (docs 7.4).
+    var macOnCable: String?
     let scan: () -> Void
+    let paste: (String) -> Void
+    var pairOverUSB: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 20) {
@@ -83,14 +100,66 @@ struct WelcomeView: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Spacer()
-            Button(action: scan) {
-                Text("Scan Code").frame(maxWidth: .infinity)
+            if let macOnCable {
+                VStack(spacing: 8) {
+                    Label("\(macOnCable) is connected by cable", systemImage: "cable.connector")
+                        .font(.callout.weight(.semibold))
+                    Text("Pair without a code. You'll confirm on the Mac.")
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Button {
+                        Log.ui.info("Pair over USB tapped")
+                        pairOverUSB()
+                    } label: {
+                        Text("Pair over USB").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("pairOverUSB")
+                }
+                .padding(16)
+                .background(.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                Button(action: scan) {
+                    Text("Scan Code").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+            } else {
+                Button(action: scan) {
+                    Text("Scan Code").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            PairingLinkPasteButton(onLink: paste)
         }
         .padding(24)
         .frame(maxWidth: 520)
+    }
+}
+
+/// A pairing link from the clipboard, whether it arrived as a URL or as text.
+struct PairingLinkPaste: Transferable {
+    var text: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation { (url: URL) in PairingLinkPaste(text: url.absoluteString) }
+        ProxyRepresentation { (text: String) in PairingLinkPaste(text: text) }
+    }
+}
+
+struct PairingLinkPasteButton: View {
+    let onLink: (String) -> Void
+
+    var body: some View {
+        PasteButton(payloadType: PairingLinkPaste.self) { items in
+            if let text = items.first?.text {
+                Log.ui.info("Pairing link pasted")
+                onLink(text)
+            } else {
+                Log.ui.error("Paste: the clipboard held no usable pairing link")
+            }
+        }
+        .accessibilityLabel("Paste pairing link")
     }
 }
 
@@ -113,9 +182,7 @@ struct ScanSheet: View {
                     Text("Point at the code on your Mac.")
                         .padding(8)
                         .background(.regularMaterial, in: Capsule())
-                    PasteButton(payloadType: String.self) { strings in
-                        if let text = strings.first { found(text) }
-                    }
+                    PairingLinkPasteButton(onLink: found)
                 }
                 .padding(.bottom, 32)
             }

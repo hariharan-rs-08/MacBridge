@@ -114,6 +114,9 @@ targets:
         NSBonjourServices: [_macbridge._tcp]
         NSCameraUsageDescription: MacBridge uses the camera to scan the pairing code shown on your Mac.
         NSFaceIDUsageDescription: MacBridge asks for Face ID before actions like quitting an app on your Mac.
+        CFBundleURLTypes:
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER)
+            CFBundleURLSchemes: [macbridge]
     settings:
       base:
         PRODUCT_NAME: MacBridge
@@ -135,3 +138,17 @@ targets:
       - package: CompanionStore
       - package: CompanionSession
       - package: CompanionHost
+
+schemes:
+  MacBridge-macOS:
+    build:
+      targets:
+        MacBridge-macOS: all
+    run:
+      config: Debug
+  MacBridge-iOS:
+    build:
+      targets:
+        MacBridge-iOS: all
+    run:
+      config: Debug

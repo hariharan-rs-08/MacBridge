@@ -60,7 +60,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startUSB() {
         let controller = controller
         let bridge = USBBridge(keys: { id in await controller.usbLinkKey(for: id) },
-                               bridgePort: { await MainActor.run { controller.usbBridgePort } })
+                               bridgePort: { await MainActor.run { controller.usbBridgePort } },
+                               pairing: USBBridge.Pairing(
+                                   identify: { await MainActor.run { controller.usbPairingIdentity() } },
+                                   offer: { await controller.usbPairingOffer() }))
         usb = bridge
         Task { await bridge.start() }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { _ in

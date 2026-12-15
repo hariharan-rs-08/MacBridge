@@ -80,11 +80,22 @@ public final class MacBrowser: @unchecked Sendable {
         parameters.includePeerToPeer = false
         browser = NWBrowser(for: .bonjourWithTXTRecord(type: BridgeService.type, domain: "local."), using: parameters)
         browser.browseResultsChangedHandler = { [continuation] results, _ in
-            continuation.yield(.browsing(Self.macs(from: results)))
+            let macs = Self.macs(from: results)
+            Log.discovery.info("Browse results: \(macs.count, privacy: .public) Macs (\(results.count - macs.count, privacy: .public) results ignored): [\(macs.map { "\($0.advert.agentID.uuidString) \($0.name)" }.joined(separator: ", "))]")
+            continuation.yield(.browsing(macs))
         }
         browser.stateUpdateHandler = { [continuation] state in
             switch state {
+            case .ready:
+                Log.discovery.info("Browsing for \(BridgeService.type, privacy: .public)")
+            case .cancelled:
+                Log.discovery.debug("Browser cancelled")
             case let .waiting(error), let .failed(error):
+                if Self.isPolicyDenied(error) {
+                    Log.discovery.error("Browsing denied by policy: Local Network permission is off")
+                } else {
+                    Log.discovery.error("Browser \(String(describing: state), privacy: .public): \(String(describing: error), privacy: .public)")
+                }
                 continuation.yield(Self.isPolicyDenied(error) ? .localNetworkDenied : .failed("\(error)"))
             default:
                 break
@@ -92,9 +103,13 @@ public final class MacBrowser: @unchecked Sendable {
         }
     }
 
-    public func start() { browser.start(queue: queue) }
+    public func start() {
+        Log.discovery.info("Starting browser for \(BridgeService.type, privacy: .public)")
+        browser.start(queue: queue)
+    }
 
     public func stop() {
+        Log.discovery.info("Stopping browser")
         browser.cancel()
         continuation.finish()
     }
@@ -111,7 +126,7 @@ public final class MacBrowser: @unchecked Sendable {
         return macs.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    static func isPolicyDenied(_ error: NWError) -> Bool {
+    public static func isPolicyDenied(_ error: NWError) -> Bool {
         if case let .dns(code) = error { return code == -65570 }   // kDNSServiceErr_PolicyDenied
         return false
     }

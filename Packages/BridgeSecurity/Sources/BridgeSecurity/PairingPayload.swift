@@ -55,6 +55,23 @@ public struct PairingPayload: Sendable, Equatable {
         return components.url!
     }
 
+    /// The same link sent over the USB cable (docs 7.4, USB pairing). It may
+    /// carry no addresses: the Mac can be on an untrusted network or offline.
+    public var usbOfferLink: String { url.absoluteString }
+
+    /// Parses a link that came over the USB cable: like `parse`, but an empty
+    /// address list is allowed.
+    public static func parseUSBOffer(_ text: String) throws(Refusal) -> PairingPayload {
+        do {
+            let payload = try parseLink(text, requireHosts: false)
+            Log.pairing.info("USB pairing offer accepted: agent \(payload.agentID.uuidString, privacy: .public), \(payload.hosts.count, privacy: .public) hosts, port \(payload.port, privacy: .public)")
+            return payload
+        } catch {
+            Log.pairing.error("USB pairing offer refused: \(error.logDescription, privacy: .public)")
+            throw error
+        }
+    }
+
     public static func parse(_ text: String) throws(Refusal) -> PairingPayload {
         do {
             let payload = try parseLink(text)
@@ -66,7 +83,7 @@ public struct PairingPayload: Sendable, Equatable {
         }
     }
 
-    private static func parseLink(_ text: String) throws(Refusal) -> PairingPayload {
+    private static func parseLink(_ text: String, requireHosts: Bool = true) throws(Refusal) -> PairingPayload {
         guard text.utf8.count <= 2048,
               let components = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
               components.scheme?.lowercased() == scheme, components.host?.lowercased() == "pair",
@@ -100,7 +117,9 @@ public struct PairingPayload: Sendable, Equatable {
         guard let code = PairingCode(text: try required("c")) else { throw .invalid("c") }
         guard let portNumber = Int(try required("p")), (1...65_535).contains(portNumber) else { throw .invalid("p") }
 
-        let hosts = try required("h").split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+        let hostField = requireHosts ? try required("h") : (fields["h"] ?? "")
+        let hosts = hostField.isEmpty && !requireHosts
+            ? [] : hostField.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
         guard hosts.count <= maxHosts else { throw .tooManyHosts }
         for host in hosts where !AddressPolicy.isAllowed(host) {
             throw .addressNotAllowed(String(host.prefix(64)))

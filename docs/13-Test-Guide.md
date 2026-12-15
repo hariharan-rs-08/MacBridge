@@ -158,6 +158,11 @@ Lines starting `nw_` come from Network.framework itself, not from MacBridge.
 | 7.6 | Lock the iPhone, sleep the Mac | Reconnects after unlocking / waking |
 | 7.7 | Switch macOS user while on USB | The other account's MacBridge doesn't take the device; switching back reconnects |
 | 7.8 | Developer ID build (when signing exists) | Same as 7.1: the hardened runtime can reach usbmuxd |
+| 7.9 | Unpaired iPhone (Settings › Forget, or a fresh install), cable connected, both apps open | The welcome screen shows "*Mac* is connected by cable" and **Pair over USB** within a few seconds |
+| 7.10 | Tap **Pair over USB** | Both screens show the same code; **Allow** on the Mac; the iPhone connects over USB with no QR code |
+| 7.11 | Same, but click **Don't Allow** on the Mac | The iPhone says the Mac didn't allow it; nothing is paired |
+| 7.12 | Pull the cable before tapping **Pair over USB** | Tapping shows "Lost the cable connection…"; no crash (the card may stay until then) |
+| 7.13 | Paired over USB on an untrusted network, then pull the cable | Waits (no Wi-Fi address yet); trusting the network or pairing by code enables Wi-Fi |
 
 
 ## Phase 8 checks

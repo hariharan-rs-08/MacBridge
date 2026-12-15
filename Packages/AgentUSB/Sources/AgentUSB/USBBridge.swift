@@ -20,7 +20,22 @@ public actor USBBridge {
         case failed
     }
 
+    /// Pairing over the cable (docs 7.4). `identify` says which Mac this is
+    /// (nil: the agent can't pair now); `offer` opens a pairing window and
+    /// returns its link (nil: refused).
+    public struct Pairing: Sendable {
+        public var identify: @Sendable () async -> (agentID: UUID, name: String)?
+        public var offer: @Sendable () async -> String?
+
+        public init(identify: @escaping @Sendable () async -> (agentID: UUID, name: String)?,
+                    offer: @escaping @Sendable () async -> String?) {
+            self.identify = identify
+            self.offer = offer
+        }
+    }
+
     private let keys: KeyLookup
+    private let pairing: Pairing?
     /// The loopback port of the bridge listener pipes are spliced into.
     private let bridgePort: @Sendable () async -> UInt16?
     private let dial: @Sendable (Int) async -> NWConnection?
@@ -44,8 +59,9 @@ public actor USBBridge {
     /// - Parameter dial: opens a raw pipe to the iPhone's port (usbmuxd
     ///   `Connect`); tests pass a loopback dialler.
     public init(keys: @escaping KeyLookup, bridgePort: @escaping @Sendable () async -> UInt16?,
-                dial: (@Sendable (Int) async -> NWConnection?)? = nil) {
+                pairing: Pairing? = nil, dial: (@Sendable (Int) async -> NWConnection?)? = nil) {
         self.keys = keys
+        self.pairing = pairing
         self.bridgePort = bridgePort
         self.dial = dial ?? { device in await UsbmuxClient.connect(deviceID: device, port: USBBridge.companionPort) }
     }
@@ -157,6 +173,9 @@ public actor USBBridge {
             pipe.cancel()
             return .failed
         }
+        if PipeHandshake.isPairHello(helloLine) {
+            return await offerPairing(pipe, device: device)
+        }
         guard let hello = PipeHandshake.parseHello(helloLine) else {
             Log.usb.error("Device \(device, privacy: .public): malformed pipe hello")
             pipe.cancel()
@@ -182,6 +201,45 @@ public actor USBBridge {
             Log.usb.debug("Device \(device, privacy: .public): idle pipe closed by the companion")
             return .dropped
         }
+        return await splice(pipe, device: device, companion: hello.deviceID.uuidString)
+    }
+
+    /// An unpaired companion: say which Mac this is, and on `OFFER?` hand
+    /// over a pairing link, then carry its TLS pairing claim like any pipe.
+    private func offerPairing(_ pipe: NWConnection, device: Int) async -> PipeOutcome {
+        guard let pairing, let mac = await pairing.identify() else {
+            Log.usb.info("Device \(device, privacy: .public): unpaired companion, but this Mac can't pair over USB right now")
+            pipe.cancel()
+            return .failed
+        }
+        guard await Wire.write(pipe, PipeHandshake.mac(agentID: mac.agentID, name: mac.name)) else {
+            pipe.cancel()
+            return .failed
+        }
+        Log.usb.notice("Device \(device, privacy: .public): unpaired companion on the cable; offered pairing with this Mac")
+        let waiting = ContinuousClock.now
+        guard await Wire.readLine(pipe) == PipeHandshake.offerRequest else {
+            pipe.cancel()
+            let quick = ContinuousClock.now - waiting < Self.shortLived
+            Log.usb.debug("Device \(device, privacy: .public): pairing pipe closed by the companion")
+            return quick ? .failed : .dropped
+        }
+        guard let link = await pairing.offer() else {
+            Log.usb.error("Device \(device, privacy: .public): the companion asked to pair, but no pairing window could be opened")
+            pipe.cancel()
+            return .failed
+        }
+        guard await Wire.write(pipe, PipeHandshake.offer(link: link)), await Wire.readLine(pipe) == "GO" else {
+            Log.usb.error("Device \(device, privacy: .public): the companion didn't take the pairing offer")
+            pipe.cancel()
+            return .failed
+        }
+        Log.usb.notice("Device \(device, privacy: .public): pairing offer taken; carrying the pairing claim")
+        return await splice(pipe, device: device, companion: "unpaired")
+    }
+
+    /// Connects the pipe to the agent's loopback listener.
+    private func splice(_ pipe: NWConnection, device: Int, companion: String) async -> PipeOutcome {
         guard let port = await bridgePort(), let nwPort = NWEndpoint.Port(rawValue: port) else {
             Log.usb.error("Device \(device, privacy: .public): GO received but the agent's loopback listener isn't running")
             pipe.cancel()
@@ -194,7 +252,7 @@ public actor USBBridge {
             return .failed
         }
         Wire.splice(pipe, bridge)
-        Log.usb.notice("Device \(device, privacy: .public): pipe spliced into the agent (companion \(hello.deviceID.uuidString, privacy: .public))")
+        Log.usb.notice("Device \(device, privacy: .public): pipe spliced into the agent (companion \(companion, privacy: .public))")
         return .spliced
     }
 }

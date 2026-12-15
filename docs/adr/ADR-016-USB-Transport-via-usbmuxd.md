@@ -61,7 +61,9 @@ hardened runtime is checked on devices ([test guide](../13-Test-Guide.md) 7.x).
 
 ## Consequences
 
-- USB needs a QR pairing first (over Wi-Fi). USB-only pairing is possible later, because the claim is transport-independent, but is out of scope.
+- USB can pair without a QR code (added 2026-12-15, docs 7.4). The Mac sends its pairing link through the pipe and the claim runs through the splice; the pin, comparison code and approval on the Mac are unchanged.
+  - **Risk:** another iPhone app listening on 127.0.0.1:47810 in the background, or another process on the Mac using usbmuxd, could offer its own key. It still can't make the real Mac show the matching comparison code, and iOS suspends background apps, so the comparison step is the control, as with a QR code shown by someone else.
+  - A device paired over USB doesn't trust the Mac's network.
 - USB works only while the app is in the foreground and the iPhone has trusted the Mac.
 - The usbmuxd wire protocol is undocumented but stable and widely implemented (Xcode, libimobiledevice). It is a Tier 3 interface under ADR-018, with this ADR as its risk record. If it changes, the product falls back to Wi-Fi.
 - The link port (47810) is fixed in both apps; a mismatch is a version-compatibility issue handled by `session.hello`. The splice port is random per pipe.

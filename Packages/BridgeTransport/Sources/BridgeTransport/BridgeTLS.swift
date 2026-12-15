@@ -17,7 +17,13 @@ public enum BridgeTLS {
         base(options, identity: identity)
         sec_protocol_options_set_peer_authentication_required(options, true)
         sec_protocol_options_set_verify_block(options, { _, trust, complete in
-            complete(leafPin(trust) != nil)
+            let accepted = leafPin(trust) != nil
+            if accepted {
+                Log.tls.debug("Client certificate accepted (P-256 key)")
+            } else {
+                Log.tls.error("Client certificate rejected: no P-256 leaf certificate")
+            }
+            complete(accepted)
         }, queue)
         return parameters(tls)
     }
@@ -28,6 +34,7 @@ public enum BridgeTLS {
     /// apart from a network failure (`IdentityChanged`, 4.6).
     public static func clientParameters(
         identity: SecIdentity, agentPin: SPKIPin, queue: DispatchQueue,
+        connectionTimeout: Int = 10,
         onPeerPin: @escaping @Sendable (SPKIPin?) -> Void = { _ in }
     ) -> NWParameters {
         let tls = NWProtocolTLS.Options()
@@ -36,9 +43,16 @@ public enum BridgeTLS {
         sec_protocol_options_set_verify_block(options, { _, trust, complete in
             let pin = leafPin(trust)
             onPeerPin(pin)
+            if pin == nil {
+                Log.tls.error("Agent certificate rejected: no P-256 leaf certificate")
+            } else if pin != agentPin {
+                Log.tls.error("Agent certificate rejected: key doesn't match the paired Mac's pin")
+            } else {
+                Log.tls.debug("Agent certificate matches the pinned key")
+            }
             complete(pin == agentPin)
         }, queue)
-        return parameters(tls)
+        return parameters(tls, connectionTimeout: connectionTimeout)
     }
 
     /// The pin of the certificate the peer presented, once the connection is ready.
@@ -63,10 +77,10 @@ public enum BridgeTLS {
         }
     }
 
-    private static func parameters(_ tls: NWProtocolTLS.Options) -> NWParameters {
+    private static func parameters(_ tls: NWProtocolTLS.Options, connectionTimeout: Int = 10) -> NWParameters {
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
-        tcp.connectionTimeout = 10
+        tcp.connectionTimeout = connectionTimeout
         let parameters = NWParameters(tls: tls, tcp: tcp)
         BridgeFramer.add(to: parameters)
         return parameters

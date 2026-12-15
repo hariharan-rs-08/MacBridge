@@ -9,6 +9,17 @@
 3. Check that both screens show **the same 6-digit code**, then click
    **Allow** on the Mac. Pairing also trusts the network the Mac is on.
 
+**With a cable instead of a code:**
+1. Connect the iPhone or iPad to the Mac, unlock it, and tap **Trust** if
+   asked.
+2. Open MacBridge on both devices. The iPhone shows "*Mac name* is connected
+   by cable": tap **Pair over USB**.
+3. Compare the 6-digit codes and click **Allow** on the Mac, as above.
+
+A device paired by cable connects over USB at once. Wi-Fi works when the
+Mac is on a trusted network; pair once with a code, or trust the network in
+Settings.
+
 ## Everyday use
 
 - The dashboard shows the Mac's activity and controls. **Edit** to add,

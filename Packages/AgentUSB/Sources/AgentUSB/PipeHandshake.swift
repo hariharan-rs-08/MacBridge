@@ -38,6 +38,30 @@ public enum PipeHandshake {
 
     public static let go = "GO\n"
 
+    // MARK: Pairing over the cable (docs 7.4, USB pairing)
+    //
+    // An unpaired companion says `MacBridge-USB 1 PAIR`. The Mac answers
+    // `MAC <agentID> <base64 name>` (who it is, nothing secret). When the
+    // user taps Pair on the iPhone, it says `OFFER?`; the Mac opens a
+    // pairing window and answers `OFFER <pairing link>`; the iPhone says `GO`
+    // and runs the normal TLS pairing claim through the pipe. The Mac user
+    // still approves it after comparing the codes.
+
+    public static let pairHello = "MacBridge-USB 1 PAIR"
+    public static let offerRequest = "OFFER?"
+    /// An `OFFER` line carries a whole pairing link.
+    public static let maxOfferLine = 2048
+
+    public static func isPairHello(_ line: String) -> Bool {
+        line.trimmingCharacters(in: .newlines) == pairHello
+    }
+
+    public static func mac(agentID: UUID, name: String) -> String {
+        "MAC \(agentID.uuidString) \(Data(name.prefix(64).utf8).base64EncodedString())\n"
+    }
+
+    public static func offer(link: String) -> String { "OFFER \(link)\n" }
+
     public static func hex(_ data: Data) -> String { data.map { String(format: "%02x", $0) }.joined() }
 
     public static func data(hex: String) -> Data? {

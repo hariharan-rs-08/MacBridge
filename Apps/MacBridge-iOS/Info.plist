@@ -28,6 +28,17 @@
 	<string>MacBridge uses the camera to scan the pairing code shown on your Mac.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>MacBridge asks for Face ID before actions like quitting an app on your Mac.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>macbridge</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>MacBridge connects to the Macs you have paired on your local network.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

@@ -28,6 +28,16 @@ struct PairingPayloadTests {
         #expect(try PairingPayload.parse(original.url.absoluteString) == original)
     }
 
+    @Test func usbOffersMayCarryNoAddresses() throws {
+        let offer = PairingPayload(macName: "Studio Mac", agentID: agentID, agentPin: pin, hosts: [], port: 47800, code: code)
+        let parsed = try PairingPayload.parseUSBOffer(offer.usbOfferLink)
+        #expect(parsed == offer && parsed.hosts.isEmpty)
+        #expect(throws: PairingPayload.Refusal.missing("h"), "a QR code still needs an address") {
+            try PairingPayload.parse(offer.usbOfferLink)
+        }
+        #expect(try PairingPayload.parseUSBOffer(valid).hosts.count == 2, "addresses still checked when present")
+    }
+
     @Test func fragmentForm() throws {
         let fragment = valid.replacingOccurrences(of: "pair?", with: "pair#")
         #expect(try PairingPayload.parse(fragment).agentID == agentID)

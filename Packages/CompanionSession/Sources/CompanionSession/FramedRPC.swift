@@ -15,6 +15,8 @@ actor FramedRPC {
     private var pending: [UUID: CheckedContinuation<IncomingMessage, Error>] = [:]
     private var reader: Task<Void, Never>?
     private var ended = false
+    /// Why the connection ended, for the log (set before `end()`).
+    private var endReason = "closed locally"
     private let onInbound: @Sendable (IncomingMessage) async -> Void
     private let onEnded: @Sendable () async -> Void
 
@@ -31,10 +33,17 @@ actor FramedRPC {
         reader = Task {
             do {
                 for try await frame in framed.frames {
-                    guard let message = try? registry.decode(frame) else { break }   // malformed: drop the connection
+                    guard let message = try? registry.decode(frame) else {   // malformed: drop the connection
+                        Log.rpc.error("Dropping the connection: received a malformed frame (\(frame.count, privacy: .public) bytes)")
+                        self.setEndReason("malformed frame")
+                        break
+                    }
                     await route(message)
                 }
-            } catch {}
+                self.setEndReason("closed by the peer", ifUnset: true)
+            } catch {
+                self.setEndReason("receive failed: \(String(describing: error))")
+            }
             await end()
         }
     }
@@ -47,9 +56,17 @@ actor FramedRPC {
         }
     }
 
+    private func setEndReason(_ reason: String, ifUnset: Bool = false) {
+        guard !ended, !ifUnset || endReason == "closed locally" else { return }
+        endReason = reason
+    }
+
     private func end() async {
         guard !ended else { return }
         ended = true
+        let reason = endReason
+        let waiting = pending.count
+        Log.rpc.info("Connection ended (\(reason, privacy: .public)); failing \(waiting, privacy: .public) pending request(s)")
         for (_, waiter) in pending { waiter.resume(throwing: ConnectionClosed()) }
         pending = [:]
         framed.close()
@@ -68,16 +85,35 @@ actor FramedRPC {
             self.timeOut(id)
         }
         defer { timer.cancel() }
-        return try await withCheckedThrowingContinuation { continuation in
-            pending[id] = continuation
-            Task {
-                do {
-                    try await self.framed.send(BridgeJSON.encode(envelope))
-                } catch {
-                    self.fail(id, error)
+        let started = ContinuousClock.now
+        do {
+            let message = try await withCheckedThrowingContinuation { continuation in
+                pending[id] = continuation
+                Task {
+                    do {
+                        try await self.framed.send(BridgeJSON.encode(envelope))
+                    } catch {
+                        self.fail(id, error)
+                    }
                 }
             }
+            let ms = Self.milliseconds(since: started)
+            if let error = message.header.error {
+                Log.rpc.error("\(op.rawValue, privacy: .public) refused by the Mac: \(error.code.rawValue, privacy: .public) after \(ms, privacy: .public) ms")
+            } else {
+                Log.rpc.debug("\(op.rawValue, privacy: .public) ok in \(ms, privacy: .public) ms")
+            }
+            return message
+        } catch {
+            let ms = Self.milliseconds(since: started)
+            Log.rpc.error("\(op.rawValue, privacy: .public) failed after \(ms, privacy: .public) ms: \(String(describing: error), privacy: .public)")
+            throw error
         }
+    }
+
+    static func milliseconds(since start: ContinuousClock.Instant) -> Int {
+        let elapsed = ContinuousClock.now - start
+        return Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000)
     }
 
     func send<B: BridgeBody>(_ envelope: Envelope<B>) async throws {
@@ -85,7 +121,15 @@ actor FramedRPC {
         try await framed.send(BridgeJSON.encode(envelope))
     }
 
-    func raiseLimit() async throws { try await framed.raiseLimit() }
+    func raiseLimit() async throws {
+        do {
+            try await framed.raiseLimit()
+            Log.rpc.debug("Frame limit raised")
+        } catch {
+            Log.rpc.error("Couldn't raise the frame limit: \(String(describing: error), privacy: .public)")
+            throw error
+        }
+    }
 
     func close() async { await end() }
 
@@ -110,7 +154,10 @@ final class PinObserver: @unchecked Sendable {
 enum Connector {
     enum Outcome: Sendable { case ready, failed }
 
-    static func open(_ connection: NWConnection, queue: DispatchQueue, timeout: TimeInterval) async -> Outcome {
+    static func open(
+        _ connection: NWConnection, queue: DispatchQueue, timeout: TimeInterval,
+        onWaiting: (@Sendable (NWError) -> Void)? = nil
+    ) async -> Outcome {
         await withCheckedContinuation { (continuation: CheckedContinuation<Outcome, Never>) in
             let lock = NSLock()
             nonisolated(unsafe) var done = false
@@ -121,15 +168,45 @@ enum Connector {
                     continuation.resume(returning: outcome)
                 }
             }
+            let endpoint = String(describing: connection.endpoint)
+            let started = ContinuousClock.now
+            // Read and written only on `queue` (state updates and the timer).
+            nonisolated(unsafe) var lastWaiting: String?
             connection.stateUpdateHandler = { state in
                 switch state {
-                case .ready: finish(.ready)
-                case .failed, .waiting: finish(.failed)
+                case .ready:
+                    let ms = FramedRPC.milliseconds(since: started)
+                    Log.connection.info("\(endpoint, privacy: .public): ready (TCP + TLS) in \(ms, privacy: .public) ms")
+                    finish(.ready)
+                case let .failed(error):
+                    Log.connection.error("\(endpoint, privacy: .public): failed: \(String(describing: error), privacy: .public)")
+                    finish(.failed)
+                case let .waiting(error):
+                    let reason = Connector.unsatisfiedReason(connection)
+                    lastWaiting = "\(error); path: \(reason)"
+                    Log.connection.error("\(endpoint, privacy: .public): waiting: \(String(describing: error), privacy: .public); path: \(reason, privacy: .public)")
+                    onWaiting?(error)   // stay open; Allow can still make it ready
+                case .preparing:
+                    Log.connection.debug("\(endpoint, privacy: .public): preparing")
                 default: break
                 }
             }
+            Log.connection.info("\(endpoint, privacy: .public): opening (timeout \(timeout, privacy: .public) s)")
             connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + timeout) { finish(.failed) }
+            queue.asyncAfter(deadline: .now() + timeout) {
+                if lock.withLock({ !done }) {
+                    Log.connection.error("\(endpoint, privacy: .public): timed out after \(timeout, privacy: .public) s (last waiting reason: \(lastWaiting ?? "none", privacy: .public); state: \(String(describing: connection.state), privacy: .public))")
+                }
+                finish(.failed)
+            }
         }
+    }
+
+    /// Why the path is unusable ("local network denied" when the user hasn't
+    /// allowed Local Network access), for the log.
+    static func unsatisfiedReason(_ connection: NWConnection) -> String {
+        guard let path = connection.currentPath else { return "no path yet" }
+        guard path.status != .satisfied else { return "satisfied" }
+        return "\(path.status), reason \(path.unsatisfiedReason)"
     }
 }

@@ -1,6 +1,7 @@
 import AgentServer
 import AgentUSB
 import BridgeProtocol
+import BridgeSecurity
 import BridgeTestSupport
 import Foundation
 import Network
@@ -71,6 +72,36 @@ struct USBFlowTests {
         try await Task.sleep(for: .seconds(1))
         #expect(await link.hasPipe == false)
         await impostor.detached(1)
+        await link.stop()
+        await agent.server.stop()
+    }
+
+    /// docs 7.4, USB pairing: no QR code; the link comes through the cable,
+    /// the claim runs through the splice, and the Mac user still approves.
+    @Test func anUnpairedIPhonePairsOverTheCable() async throws {
+        let agent = try await TestAgent.start()
+        let loopback = try await agent.server.startLoopback()
+        let link = USBLink { nil }
+        let linkPort = try #require(await link.start(port: 0))
+        let pairing = USBBridge.Pairing(identify: { (agent.agentID, "Test Mac") }, offer: {
+            let code = await agent.server.pairing.open()
+            return PairingPayload(macName: "Test Mac", agentID: agent.agentID, agentPin: agent.server.pin,
+                                  hosts: [], port: agent.port, code: code).usbOfferLink
+        })
+        let bridge = USBBridge(keys: { _ in nil }, bridgePort: { loopback }, pairing: pairing, dial: { _ in
+            let connection = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: linkPort)!, using: .tcp)
+            connection.start(queue: DispatchQueue(label: "test.usb.pair"))
+            return connection
+        })
+        await bridge.attached(1)
+        #expect(await eventually { await link.pairingOfferCount > 0 }, "the Mac on the cable offered pairing")
+        let (payload, splice) = try #require(await link.requestPairing())
+        #expect(payload.agentID == agent.agentID && payload.hosts.isEmpty)
+        let mac = try await PairingClient.pair(payload: payload, over: splice, identity: TestIdentities.load(.device).identity,
+                                               device: Companion.device) { _ in }
+        #expect(mac.agentID == agent.agentID && mac.usbLinkKey.count == 32)
+        #expect(agent.desk.seen.count == 1, "the Mac user approved it, as with a QR code")
+        await bridge.detached(1)
         await link.stop()
         await agent.server.stop()
     }

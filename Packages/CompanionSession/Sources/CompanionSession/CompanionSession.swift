@@ -358,7 +358,8 @@ public actor CompanionSession {
         let generation = generation
         let endpoints = (discoveredEndpoint.map { [$0] } ?? [])
             + mac.hosts.map { NWEndpoint.hostPort(host: NWEndpoint.Host($0), port: NWEndpoint.Port(rawValue: mac.port)!) }
-        let endpoint = endpoints[hostIndex % max(endpoints.count, 1)]
+        // Paired over USB on an untrusted network: no address until Bonjour finds one.
+        let endpoint = endpoints.isEmpty ? nil : endpoints[hostIndex % endpoints.count]
         let attempt = hostIndex % max(endpoints.count, 1) + 1
         let endpointCount = endpoints.count
         let observer = PinObserver()
@@ -391,6 +392,11 @@ public actor CompanionSession {
                 await self.connectionOpened(outcome, connection, observer, generation, kind: .usb)
                 return
             }
+            guard let endpoint else {
+                Log.session.info("No Wi-Fi address known for this Mac yet (paired over USB); waiting for USB or Bonjour")
+                await self.connectionOpened(.failed, nil, observer, generation, kind: .wifi)
+                return
+            }
             Log.session.info("Connecting over Wi-Fi to \(String(describing: endpoint), privacy: .public) (address \(attempt, privacy: .public) of \(endpointCount, privacy: .public))")
             let connection = NWConnection(to: endpoint, using: parameters)
             let outcome = await Connector.open(connection, queue: queue, timeout: timeout)
@@ -398,19 +404,20 @@ public actor CompanionSession {
         }
     }
 
-    private func connectionOpened(_ outcome: Connector.Outcome, _ connection: NWConnection, _ observer: PinObserver, _ generation: Int,
+    private func connectionOpened(_ outcome: Connector.Outcome, _ connection: NWConnection?, _ observer: PinObserver, _ generation: Int,
                                   kind: TransportKind) async {
         guard generation == self.generation else {
             Log.session.debug("Ignoring a \(kind.rawValue, privacy: .public) connection from an older attempt")
-            connection.cancel()
+            connection?.cancel()
             return
         }
-        guard outcome == .ready else {
+        guard outcome == .ready, let connection else {
             if let seen = observer.get(SPKIPin.self), seen != mac.agentPin {
                 Log.session.error("Connect over \(kind.rawValue, privacy: .public) failed: the Mac's key doesn't match the pinned key")
                 handle(.agentKeyMismatch)
             } else {
-                Log.session.error("Connect over \(kind.rawValue, privacy: .public) to \(String(describing: connection.endpoint), privacy: .public) failed; the next attempt tries the next address")
+                let target = connection.map { String(describing: $0.endpoint) } ?? "no known address"
+                Log.session.error("Connect over \(kind.rawValue, privacy: .public) to \(target, privacy: .public) failed; the next attempt tries the next address")
                 hostIndex += 1            // try the next address next time
                 handle(.transportFailed)
             }

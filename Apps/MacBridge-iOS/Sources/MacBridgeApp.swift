@@ -14,9 +14,11 @@ struct MacBridgeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView(controller: controller)
+            RootView(controller: controller, acceptsExternalLinks: AppEnvironment.demoScreen == nil)
                 .task {
+                    Log.app.notice("MacBridge \(AppEnvironment.version, privacy: .public) launched on \(UIDevice.current.systemName, privacy: .public) \(UIDevice.current.systemVersion, privacy: .public) (\(AppEnvironment.modelIdentifier(), privacy: .public))")
                     if let demo = AppEnvironment.demoScreen {
+                        Log.app.notice("Demo mode: \(String(describing: demo), privacy: .public)")
                         controller.showForDemo(demo)
                         if case .mac = demo {
                             controller.widgets.loadDemo()
@@ -29,6 +31,7 @@ struct MacBridgeApp: App {
                 }
         }
         .onChange(of: scenePhase) { _, phase in
+            Log.app.notice("Scene phase: \(String(describing: phase), privacy: .public)")
             guard AppEnvironment.demoScreen == nil else { return }
             switch phase {
             case .active: Task { await controller.enterForeground() }
@@ -90,6 +93,11 @@ final class PathWatcher: @unchecked Sendable {
     func start(_ changed: @escaping @Sendable () -> Void) {
         monitor.pathUpdateHandler = { [weak self] path in
             guard let self else { return }
+            if path.status != self.last {
+                let interfaces = path.availableInterfaces.map { "\($0.type)" }.joined(separator: ", ")
+                let reason = path.status == .satisfied ? "" : ", reason \(path.unsatisfiedReason)"
+                Log.app.info("Network path: \(String(describing: path.status), privacy: .public) via [\(interfaces, privacy: .public)]\(reason, privacy: .public)")
+            }
             if self.last != nil, path.status == .satisfied { changed() }
             self.last = path.status
         }

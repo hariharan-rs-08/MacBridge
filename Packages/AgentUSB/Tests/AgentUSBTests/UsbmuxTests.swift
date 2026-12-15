@@ -41,6 +41,17 @@ struct UsbmuxTests {
         #expect(PipeHandshake.parseHello("MacBridge-USB 1 nope abcd") == nil)
     }
 
+    @Test func pairingLines() throws {
+        #expect(PipeHandshake.isPairHello("MacBridge-USB 1 PAIR\n"))
+        #expect(!PipeHandshake.isPairHello("MacBridge-USB 1 \(UUID().uuidString) 00"))
+        #expect(PipeHandshake.parseHello(PipeHandshake.pairHello) == nil, "a pairing hello isn't a paired hello")
+        let id = UUID()
+        let line = PipeHandshake.mac(agentID: id, name: "Hari’s Mac\nmini")
+        let parts = line.trimmingCharacters(in: .newlines).split(separator: " ")
+        #expect(parts.count == 3 && parts[0] == "MAC" && UUID(uuidString: String(parts[1])) == id, "the name can't break the line")
+        #expect(PipeHandshake.offer(link: "macbridge://pair?v=1") == "OFFER macbridge://pair?v=1\n")
+    }
+
     @Test func failedPipesBackOff() {
         #expect((0...6).map { USBBridge.retryDelay(failures: $0) } == [1, 1, 2, 4, 8, 8, 8],
                 "1 s after a normal drop, then 1, 2, 4 and at most 8 s while dials keep failing")

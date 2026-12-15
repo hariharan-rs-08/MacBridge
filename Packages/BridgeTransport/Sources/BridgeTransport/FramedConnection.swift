@@ -25,11 +25,26 @@ public final class NWFramedConnection: FramedConnection, @unchecked Sendable {
         (frames, continuation) = AsyncThrowingStream.makeStream(of: Data.self, throwing: Error.self)
         let continuation = self.continuation
         continuation.onTermination = { @Sendable _ in connection.cancel() }
+        let endpoint = String(describing: connection.endpoint)
         connection.stateUpdateHandler = { state in
             switch state {
-            case let .failed(error), let .waiting(error): continuation.finish(throwing: error)
+            case .ready:
+                Log.transport.info("Connection \(endpoint, privacy: .public) ready (TLS established)")
+            case let .waiting(error):
+                Log.transport.info("Connection \(endpoint, privacy: .public) waiting: \(String(describing: error), privacy: .public)")
+            case .preparing:
+                Log.transport.debug("Connection \(endpoint, privacy: .public) preparing")
+            case let .failed(error):
+                Log.transport.error("Connection \(endpoint, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            case .cancelled:
+                Log.transport.debug("Connection \(endpoint, privacy: .public) cancelled")
+            default:
+                break
+            }
+            switch state {
+            case let .failed(error): continuation.finish(throwing: error)
             case .cancelled: continuation.finish()
-            default: break
+            default: break   // `.waiting` can become `.ready` (Local Network permission)
             }
         }
         if connection.state == .setup { connection.start(queue: queue) }
@@ -40,6 +55,7 @@ public final class NWFramedConnection: FramedConnection, @unchecked Sendable {
         connection.receiveMessage { [weak self] content, context, _, error in
             guard let self else { return }
             if let error {
+                Log.transport.debug("Receive on \(String(describing: self.connection.endpoint), privacy: .public) ended: \(String(describing: error), privacy: .public)")
                 continuation.finish(throwing: error)
                 return
             }
