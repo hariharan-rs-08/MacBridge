@@ -95,7 +95,7 @@ unknown `kind` closes the session with a `goodbye` carrying
 
 Wire rules:
 
-- Frames are length-prefixed (4-byte big-endian length) by `BridgeFramer`, an `NWProtocolFramer`; maximum frame 1 MiB, maximum before authentication 4 KiB. Each connection's framer starts at 4 KiB and is raised to 1 MiB by a local control message once `session.hello` succeeds (nothing is sent on the wire), so an unauthenticated peer can't make the agent buffer a large frame. An oversized length fails the connection as soon as the 4-byte header arrives; a zero-length frame is a protocol violation.
+- Frames are length-prefixed (4-byte big-endian length) by `BridgeFramer`, an `NWProtocolFramer`; maximum frame 1 MiB, maximum before authentication 4 KiB. Each connection's framer starts at 4 KiB and is raised to 1 MiB by a local control message once `session.hello` succeeds (nothing is sent on the wire), so an unauthenticated peer can't make the agent buffer a large frame. The companion raises its own limit as soon as TLS is up: by then the Mac's key has been checked against the pin, and the `Welcome` (which lists every capability) can be larger than 4 KiB. An oversized length fails the connection as soon as the 4-byte header arrives; a zero-length frame is a protocol violation.
 - JSON with ISO 8601 UTC dates with milliseconds (`2026-12-13T10:00:00.000Z`; whole seconds are accepted), UUIDs as upper-case strings (either case is accepted), keys in camelCase and sorted, `snake_case` not used. A response echoes the request's `op`.
 - Strict decoding: required fields must exist; unknown fields are ignored (forward compatibility).
 - No class or type names in payloads.

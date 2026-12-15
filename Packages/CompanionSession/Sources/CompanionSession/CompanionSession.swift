@@ -432,6 +432,16 @@ public actor CompanionSession {
         )
         self.rpc = rpc
         await rpc.start()
+        // TLS has already checked the Mac's key against the pinned one, so
+        // the 4 KiB pre-authentication cap (which protects the Mac from
+        // unknown devices) isn't needed on this side. A Mac with many
+        // capabilities sends a welcome larger than 4 KiB.
+        try? await rpc.raiseLimit()                   // FramedRPC logs a failure
+        guard generation == self.generation else {
+            Log.session.debug("Connection replaced while raising its frame limit; closing it")
+            await rpc.close()
+            return
+        }
         lastReceived = clock.now
         handle(.transportUp(kind))
         handle(.tlsEstablished)

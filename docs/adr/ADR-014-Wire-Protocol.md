@@ -31,7 +31,7 @@ open decisions.
 
 - Each frame: 4-byte big-endian unsigned length, then that many bytes of UTF-8 JSON (one envelope).
 - Implemented as an `NWProtocolFramer` in `BridgeTransport`, so both transports share it.
-- Maximum frame: 4 KiB before authentication, 1 MiB after. Larger frames close the connection.
+- Maximum frame: 4 KiB before authentication, 1 MiB after. Larger frames close the connection. The 4 KiB cap protects the agent from unknown devices; the companion lifts it once TLS has verified the pinned agent key, since the `Welcome` can exceed 4 KiB.
 - Envelope as in [4.2](../04-Low-Level-Design.md#42-message-envelope): flat header (`v`, `id`, `kind`, `op`, `re`, `stream`, `seq`, `idem`, `deadlineMs`, `sentAt`), typed nested `body`, or `error`.
 - Two-step decode: header first, then the body type from the operation registry.
 - Heartbeat every 10 s from each side; 3 missed heartbeats close the session.
