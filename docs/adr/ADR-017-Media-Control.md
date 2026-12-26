@@ -57,9 +57,11 @@ in the Now Playing widget, not only Music and Spotify.
 - `SystemNowPlaying` runs it at most every 5 s while a device follows `media`, with a 2 s timeout and a 4 KB output cap, and maps the process ID to the app's name.
 - It's a private API. If a macOS update breaks it, MacBridge logs it once and reads Music and Spotify with AppleScript as before.
 - Play, pause and skip still use the media keys, which already go to the system's current player.
+- **Album cover:** a second entry point, `macbridge_now_playing_artwork`, makes a JPEG of at most 240 px (64 KB) from MediaRemote's artwork with ImageIO. The agent reads it once per song, publishes only its id (`media.artworkID`, a hash of title and album), and serves the picture with `media.artwork` when a device asks. So state updates stay small.
+- **Nothing playing:** `media.state` is `playing`, `paused`, `ready` (Music or Spotify open, silent) or `closed`; the card shows Open Music when closed (`media.app.command` with `open`, if Music is installed), and dims Previous and Next when ready (design S24).
 
 ## Security and privacy
 
 - Apple Events scripts are fixed and parameterized; no script text comes from the companion (6.7).
-- Track metadata is sent only to devices with `media.control`.
+- Track metadata and album covers are sent only to devices with `media.control`; a cover is a re-encoded JPEG thumbnail, never the player's original data.
 - The Now Playing reader starts `/usr/bin/perl` with two fixed paths inside the app bundle; nothing from a device reaches its command line, and it only reads.

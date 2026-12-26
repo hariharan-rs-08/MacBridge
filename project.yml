@@ -119,7 +119,7 @@ targets:
         CLANG_ENABLE_OBJC_ARC: YES
         SKIP_INSTALL: YES
         CODE_SIGN_IDENTITY[sdk=macosx*]: Apple Development
-        OTHER_LDFLAGS: ["-framework", "Foundation"]
+        OTHER_LDFLAGS: ["-framework", "Foundation", "-framework", "ImageIO", "-framework", "CoreGraphics"]
 
   # Universal iPhone/iPad companion: native flows + renderer (ADR-020).
   MacBridge-iOS:

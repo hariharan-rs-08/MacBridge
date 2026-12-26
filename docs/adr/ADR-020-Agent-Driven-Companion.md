@@ -97,6 +97,21 @@ decodes, and a level-1 companion ignores the new fields and draws `root`.
 - **Row actions and data symbols:** `list.rowAction` makes each row's first line a button (switching the sound output); with `pinned`, the pinned row is the selected one and shows a tick. `symbol.bind` takes the symbol name from the row, `symbol.tile` draws it in a rounded tile, and `stack.whenItem` draws a stack only when a row field is true or non-empty.
 - **Validation:** a size layout that fails validation is dropped with a warning and the widget keeps its other sizes; at most 20 options with identifier keys.
 
+## Level 3 (2026-12-26, Now Playing redesign)
+
+Level 3 adds one primitive and a few optional fields, first used by Now
+Playing (design WMedia, D9Media, D11Playing). A widget that needs them sets
+`minRendererLevel: 3` and keeps its level-2 card as `fallback`, so older
+companions still draw something sensible.
+
+- **`artwork`** (new): `{bind, op, placeholder, label, labelBind?, size?}`. `bind` is a state value holding a picture's id ("" for none); the companion asks `op` with `{"id"}` once per id, caches the last 8, and shows `placeholder` (an SF Symbol on a plain tile, the same size) meanwhile and when there is none. Size 32–120 pt, default 60.
+- **`stack.whenState`:** `{key, equals}`; the stack is drawn only while that state value equals the value (a missing true/false counts as false).
+- **`button.style`:** `glass` or `glassProminent` for icon-only buttons: 44 pt circles with Liquid Glass (a plain circle before iOS 26). A row of them shares one `GlassEffectContainer`. `button.disabled` dims a button and makes it untappable.
+- **`value.style` and `value.marquee`:** a text value in a text style; `marquee` keeps it on one line and scrolls it when too long (still and truncated with Reduce Motion).
+- **`toggle.iconOnly`, `symbol`, `onSymbol`:** a round 44 pt on/off button (Mute).
+- **`slider.symbol`:** a symbol after the track instead of the label and value text; the label stays for VoiceOver.
+- The catalog isn't tailored per level: Now Playing's `fallback` is what level-2 companions draw.
+
 ## Consequences
 
 - Most features (new metrics, controls, developer views, automations UI) need only an agent update.

@@ -329,6 +329,15 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
         return await appleScriptNowPlaying()
     }
 
+    public func nowPlayingArtwork() async -> NowPlayingArtwork? {
+        guard let systemNowPlaying, lock.withLock({ systemNowPlayingWorks }) != false else { return nil }
+        return await systemNowPlaying.artwork()
+    }
+
+    public func isRunning(bundleID: String) -> Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+    }
+
     /// Music, then Spotify: a playing song first, else a paused one.
     private func appleScriptNowPlaying() async -> NowPlaying? {
         var paused: NowPlaying?

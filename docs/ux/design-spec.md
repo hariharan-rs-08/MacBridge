@@ -321,7 +321,7 @@ The first offered size is the one a new widget gets.
 | Network | Download and upload speed | S, M | S, M, L | Down MB/s, Up KB/s; M adds "Last 5 minutes" chart (up dashed) |
 | Disk | Space used and free | S, M | S, M, L | "412 GB free", "Low" when under the warning level, "588 GB of 1 TB used"; has Options |
 | Battery | Level, charging and time left | S, M | S, M, L | 82%, Charging, 48 min until full |
-| Now Playing | Play, skip, volume and mute | M | S, M | Art, title, artist, Previous / Play-Pause / Next, Mute, Volume slider |
+| Now Playing | Play, skip, volume and mute | M | S, M | Art (60 pt), title and artist (scroll when long), Previous / Play-Pause (tinted glass) / Next (clear glass), round Mute, Volume slider. Nothing playing: music-note tile, "Not playing", "No music app is open", Open Music (spinner while opening); Music open but silent: "Music is open", Previous and Next dimmed. Same height in every state. Small: no art |
 | Sound Output | Choose where the Mac plays sound | S, M, L | S, M, L | See below |
 | Shortcuts | Run shortcuts on your Mac | S | S | Buttons (Start Focus, Lock Screen); each shows Running…, then Done |
 | Open Apps | Open or quit apps | M | M | Rows: app, Running / Not running, Quit (red tinted) or Open |
@@ -415,7 +415,7 @@ which stay dimmed.
 | Large and small sizes | Sizes | Large: every output with volume; Small: current + Change | Symbols `airplayaudio`, `desktopcomputer`, `headphones`, `hifispeaker`, `display`. | Added |
 | Edit mode | Editing | Red remove buttons; handles; Page, Add, Done | Each card has a red `minus.circle.fill` and, if it has more than one size, a handle on its lower-right corner. Drag the handle to resize, drag the card to move. Page and Add appear only here. Done is the one prominent button. | Changed: moves Page and Add back into Edit |
 | Add Widget | Catalog sheet | "Add Widget" · search · rows with name and description · "Added" for widgets already on the page · "No widgets match." | `.sheet` with `.medium` and `.large` detents, `List` + `.searchable`. Titles and descriptions come from the Mac's catalog. Adding keeps the sheet open so several can be added. | |
-| Page menu | Page actions | Rename Page · New Page · Move Page Earlier · Move Page Later · Delete Page (red) | `Menu` on `rectangle.grid.1x2`. Delete asks with `.confirmationDialog`. | |
+| Page menu | Page actions | Name and Icon · New Page (dimmed at 4 pages, "4 of 4 pages used") · Move Page Earlier · Move Page Later · Delete Page (red) | `Menu` on `rectangle.grid.1x2`. Delete asks with `.confirmationDialog`. | |
 | Empty page | No widgets | "Empty page" · "Tap Edit, then Add Widget." · Add Widget | `ContentUnavailableView`. | Added: Add Widget button that does both steps; the sentence stays to teach the usual route |
 | Widget no longer offered | Missing widget | "Needs attention" · "Studio Mac no longer offers Fan Speed. It may come back after a MacBridge update on the Mac." · Remove Widget | `exclamationmark.triangle`. The card keeps its place and names the missing widget. | |
 | Resizing: small to medium (+ dark) | Resize | (handle only) | Like a Home Screen widget. The card follows the finger, other cards make room, a dashed outline shows where it lands. Settles on the nearest size, light haptic at each change (`.sensoryFeedback(.selection)`). VoiceOver: handle is adjustable; swipe up/down changes size. | Added |
@@ -530,7 +530,8 @@ A new automation joins "Automatic", switched on, with last result "Not run yet".
 | Where | Copy |
 |---|---|
 | New Dashboard | Title "New Dashboard", name field (default "Dashboard N"), Cancel / Create |
-| Rename Dashboard / Rename Page / New Page | Name field, Cancel / Rename (or Create; default "Page N") |
+| Rename Dashboard | Name field, Cancel / Rename |
+| New Page / Name and Icon | Sheet: Close · "New Page" with "Page N of 4" (or "Name and Icon") · Add (or Save). 68 pt tile with the icon in the app colour, name field (default "Page N", up to 20 characters), "Icon: Grid", "Search icons", 70 icons in Everyday, Mac and devices, Media, Work, Home and life. No match: "No icons found" · "Try another word, such as chart, music or home." |
 | Delete dashboard | "Delete “My Dashboard”?" · "Its pages and widgets are removed on every device paired with this Mac." (only one: "This is your only dashboard. MacBridge starts a new, empty one.") · Cancel / Delete |
 | Delete page | "Delete “Activity”?" · "Its 5 widgets are removed from this dashboard." (only one: "This is the only page. An empty one takes its place.") · Cancel / Delete |
 | Duplicate | New dashboard named "<name> copy", placed after the original |

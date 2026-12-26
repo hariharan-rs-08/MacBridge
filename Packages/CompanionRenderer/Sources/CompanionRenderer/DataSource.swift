@@ -20,10 +20,14 @@ public protocol WidgetDataSource: AnyObject {
     func actionState(_ operation: String, rowID: String?) -> ActionState
     /// `controlValue` replaces `"$value"`; `row` supplies `"$item.<field>"`.
     func perform(_ action: ActionRef, controlValue: ParamValue?, row: Row?)
+    /// The picture `op` returns for this id (an album cover, level 3); nil
+    /// when there is none or it can't be fetched.
+    func artwork(op: String, id: String) async -> Data?
 }
 
 extension WidgetDataSource {
     public func collection(for id: String) -> [Row] { [] }
+    public func artwork(op: String, id: String) async -> Data? { nil }
     public func isPending(_ operation: String) -> Bool { false }
     public func actionState(_ operation: String, rowID: String?) -> ActionState { .idle }
 }

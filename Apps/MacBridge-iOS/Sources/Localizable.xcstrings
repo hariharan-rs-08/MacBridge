@@ -42,6 +42,16 @@
     "%@’s identity has changed" : {
 
     },
+    "%lld of %lld pages used" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld pages used"
+          }
+        }
+      }
+    },
     "Add" : {
 
     },
@@ -100,6 +110,9 @@
 
     },
     "Choose Allow on %@. No code is needed over the cable." : {
+
+    },
+    "Clear" : {
 
     },
     "Close" : {
@@ -228,6 +241,9 @@
     "How to renew" : {
 
     },
+    "Icon: %@" : {
+
+    },
     "Import" : {
 
     },
@@ -303,6 +319,9 @@
     "Name" : {
 
     },
+    "Name and Icon" : {
+
+    },
     "Needs a newer app" : {
 
     },
@@ -325,6 +344,9 @@
 
     },
     "No dashboards" : {
+
+    },
+    "No icons found" : {
 
     },
     "No runs yet" : {
@@ -381,6 +403,19 @@
     "Page %lld" : {
 
     },
+    "Page %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Page %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Page name" : {
+
+    },
     "Pair Again" : {
 
     },
@@ -435,9 +470,6 @@
     "Rename Dashboard" : {
 
     },
-    "Rename Page" : {
-
-    },
     "Renew This Build" : {
 
     },
@@ -469,6 +501,9 @@
 
     },
     "Scan Code" : {
+
+    },
+    "Search icons" : {
 
     },
     "Search widgets" : {
@@ -553,6 +588,9 @@
 
     },
     "Try Again" : {
+
+    },
+    "Try another word, such as chart, music or home." : {
 
     },
     "Unread: %@" : {

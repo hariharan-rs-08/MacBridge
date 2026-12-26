@@ -95,6 +95,7 @@ public struct OperationRegistry: Sendable {
         OperationSpec(.audioSetDeviceVolume, request: SetDeviceVolume.self, response: Empty.self, idempotent: true),
         OperationSpec(.mediaKey, request: MediaKeyPress.self, response: Empty.self, idempotent: false),
         OperationSpec(.mediaAppCommand, request: MediaAppCommand.self, response: Empty.self, idempotent: false),
+        OperationSpec(.mediaArtwork, request: ArtworkRequest.self, response: Artwork.self, idempotent: true),
         OperationSpec(.shortcutsRun, request: RunShortcut.self, response: Empty.self, idempotent: false),
         OperationSpec(.grantsRequest, request: GrantRequest.self, response: Empty.self, idempotent: true),
         OperationSpec(.commandOutcome, request: CommandOutcomeQuery.self, response: CommandOutcome.self, idempotent: true),

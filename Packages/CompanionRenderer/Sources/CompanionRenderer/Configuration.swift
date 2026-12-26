@@ -126,6 +126,11 @@ private struct ConfigApplier {
             symbol.label = string(symbol.label)
             symbol.bind = symbol.bind.map(binding)
             return .symbol(symbol)
+        case var .artwork(artwork):
+            artwork.label = string(artwork.label)
+            artwork.bind = binding(artwork.bind)
+            artwork.labelBind = artwork.labelBind.map(binding)
+            return .artwork(artwork)
         case .unknown:
             return node
         }

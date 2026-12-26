@@ -21,6 +21,7 @@ public indirect enum UINode: Sendable, Equatable {
     case progress(ProgressNode)
     case badge(BadgeNode)
     case symbol(SymbolNode)
+    case artwork(ArtworkNode)
     case unknown(type: String)
 
     public var typeName: String {
@@ -39,6 +40,7 @@ public indirect enum UINode: Sendable, Equatable {
         case .progress: "progress"
         case .badge: "badge"
         case .symbol: "symbol"
+        case .artwork: "artwork"
         case let .unknown(type): type
         }
     }
@@ -79,6 +81,7 @@ extension UINode: Codable {
         case "progress": self = .progress(try ProgressNode(from: decoder))
         case "badge": self = .badge(try BadgeNode(from: decoder))
         case "symbol": self = .symbol(try SymbolNode(from: decoder))
+        case "artwork": self = .artwork(try ArtworkNode(from: decoder))
         default: self = .unknown(type: type)
         }
     }
@@ -101,6 +104,7 @@ extension UINode: Codable {
         case let .progress(node): try node.encode(to: encoder)
         case let .badge(node): try node.encode(to: encoder)
         case let .symbol(node): try node.encode(to: encoder)
+        case let .artwork(node): try node.encode(to: encoder)
         case .unknown: break
         }
     }
@@ -119,13 +123,18 @@ public struct StackNode: Codable, Sendable, Equatable {
     /// true, a non-zero number or non-empty text (a row's volume slider only
     /// where it has volume). Level 2.
     public var whenItem: String?
+    /// Drawn only while the state value at `key` equals `equals` (Now
+    /// Playing's buttons by `media.state`). Level 3.
+    public var whenState: ConfigCondition?
 
-    public init(axis: Axis, spacing: Spacing? = nil, children: [UINode], when: ConfigCondition? = nil, whenItem: String? = nil) {
+    public init(axis: Axis, spacing: Spacing? = nil, children: [UINode], when: ConfigCondition? = nil, whenItem: String? = nil,
+                whenState: ConfigCondition? = nil) {
         self.axis = axis
         self.spacing = spacing
         self.children = children
         self.when = when
         self.whenItem = whenItem
+        self.whenState = whenState
     }
 }
 
@@ -156,12 +165,21 @@ public struct ValueNode: Codable, Sendable, Equatable {
     public var bind: DataBinding
     public var format: ValueFormat
     public var thresholds: [Threshold]?
+    /// Text values only: drawn in this style, without the value's large
+    /// numeric look (a song's title and artist). Level 3.
+    public var style: TextStyle?
+    /// Text values only: one line that scrolls when it doesn't fit (still,
+    /// truncated, with Reduce Motion). Level 3.
+    public var marquee: Bool?
 
-    public init(label: String? = nil, bind: DataBinding, format: ValueFormat, thresholds: [Threshold]? = nil) {
+    public init(label: String? = nil, bind: DataBinding, format: ValueFormat, thresholds: [Threshold]? = nil,
+                style: TextStyle? = nil, marquee: Bool? = nil) {
         self.label = label
         self.bind = bind
         self.format = format
         self.thresholds = thresholds
+        self.style = style
+        self.marquee = marquee
     }
 }
 
@@ -206,12 +224,20 @@ public struct ButtonNode: Codable, Sendable, Equatable {
     public var symbol: String?         // SF Symbol name; no remote images
     public var iconOnly: Bool?
     public var action: ActionRef
+    /// Icon-only buttons: a round glass button (media transport, D9).
+    /// Level 3; older renderers draw the plain button.
+    public var style: ButtonLook?
+    /// Shown dimmed and can't be tapped (Previous with no song). Level 3.
+    public var disabled: Bool?
 
-    public init(label: String, symbol: String? = nil, iconOnly: Bool? = nil, action: ActionRef) {
+    public init(label: String, symbol: String? = nil, iconOnly: Bool? = nil, action: ActionRef,
+                style: ButtonLook? = nil, disabled: Bool? = nil) {
         self.label = label
         self.symbol = symbol
         self.iconOnly = iconOnly
         self.action = action
+        self.style = style
+        self.disabled = disabled
     }
 }
 
@@ -222,14 +248,19 @@ public struct SliderNode: Codable, Sendable, Equatable {
     public var step: Double?
     public var format: ValueFormat?
     public var action: ActionRef
+    /// Drawn after the track in place of the label and value text; the
+    /// label stays for VoiceOver (Now Playing's volume). Level 3.
+    public var symbol: String?
 
-    public init(label: String, bind: DataBinding, range: [Double], step: Double? = nil, format: ValueFormat? = nil, action: ActionRef) {
+    public init(label: String, bind: DataBinding, range: [Double], step: Double? = nil, format: ValueFormat? = nil, action: ActionRef,
+                symbol: String? = nil) {
         self.label = label
         self.bind = bind
         self.range = range
         self.step = step
         self.format = format
         self.action = action
+        self.symbol = symbol
     }
 }
 
@@ -237,11 +268,57 @@ public struct ToggleNode: Codable, Sendable, Equatable {
     public var label: String
     public var bind: DataBinding
     public var action: ActionRef
+    /// A round 44 pt button showing `symbol` when off and `onSymbol`, filled
+    /// with the app colour, when on (Now Playing's Mute). Level 3.
+    public var symbol: String?
+    public var onSymbol: String?
+    /// Same as above: the round button, without the switch and its label
+    /// text (VoiceOver still reads the label). Level 3.
+    public var iconOnly: Bool?
 
-    public init(label: String, bind: DataBinding, action: ActionRef) {
+    public init(label: String, bind: DataBinding, action: ActionRef, symbol: String? = nil, onSymbol: String? = nil, iconOnly: Bool? = nil) {
         self.label = label
         self.bind = bind
         self.action = action
+        self.symbol = symbol
+        self.onSymbol = onSymbol
+        self.iconOnly = iconOnly
+    }
+}
+
+/// Icon-only button looks (level 3).
+public enum ButtonLook: String, Codable, Sendable {
+    /// Clear glass circle.
+    case glass
+    /// Glass tinted with the app colour, white symbol: the one main button of a group.
+    case glassProminent
+    public init(from decoder: Decoder) throws { self = try decodeTolerant(decoder, fallback: .glass) }
+}
+
+/// A picture the agent provides on request (the song's album cover). `bind`
+/// is a state value holding the picture's id ("" for none); the renderer
+/// asks `op` with `{"id": …}` for the JPEG once per id and shows
+/// `placeholder` (an SF Symbol on a plain tile) meanwhile and when there is
+/// none. `size` is the square's side in points. Level 3; older renderers
+/// skip it.
+public struct ArtworkNode: Codable, Sendable, Equatable {
+    public var bind: DataBinding
+    public var op: String
+    public var placeholder: String
+    /// VoiceOver reads "<label>, <value of labelBind>" ("Album cover, Slow Tide").
+    public var label: String
+    public var labelBind: DataBinding?
+    public var size: Double?
+
+    public static let sizeRange: ClosedRange<Double> = 32...120
+
+    public init(bind: DataBinding, op: String, placeholder: String, label: String, labelBind: DataBinding? = nil, size: Double? = nil) {
+        self.bind = bind
+        self.op = op
+        self.placeholder = placeholder
+        self.label = label
+        self.labelBind = labelBind
+        self.size = size
     }
 }
 

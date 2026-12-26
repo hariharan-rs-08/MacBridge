@@ -221,6 +221,7 @@ private struct Walker {
         switch node {
         case let .stack(stack):
             try check(stack.whenItem, path)
+            if let key = stack.whenState?.key { try check(DataBinding.state(key), path) }
             for (i, child) in stack.children.enumerated() { try walk(child, depth: depth + 1, path: "\(path).children[\(i)]") }
         case let .grid(grid):
             guard (1...limits.maxGridColumns).contains(grid.columns) else {
@@ -244,9 +245,10 @@ private struct Walker {
         case let .slider(slider):
             try check(slider.label, path); try check(slider.bind, path); try checkRange(slider.range, path)
             if let step = slider.step, !(step > 0 && step.isFinite) { throw Violation(message: "slider step must be > 0 at \(path)") }
-            try check(slider.action, path)
+            try check(slider.action, path); try checkSymbol(slider.symbol, path)
         case let .toggle(toggle):
             try check(toggle.label, path); try check(toggle.bind, path); try check(toggle.action, path)
+            try checkSymbol(toggle.symbol, path); try checkSymbol(toggle.onSymbol, path)
         case let .list(list):
             try check(list.label, path); try check(list.emptyText, path)
             guard case .collection = list.bind else { throw Violation(message: "a list needs a collection binding at \(path)") }
@@ -273,6 +275,15 @@ private struct Walker {
         case let .symbol(symbol):
             try check(symbol.label, path); try checkSymbol(symbol.name, path)
             if let bind = symbol.bind { try check(bind, path) }
+        case let .artwork(artwork):
+            try check(artwork.label, path); try check(artwork.bind, path); try checkSymbol(artwork.placeholder, path)
+            if let labelBind = artwork.labelBind { try check(labelBind, path) }
+            guard CatalogLoader.isIdentifier(artwork.op), artwork.op.count <= limits.maxStringLength else {
+                throw Violation(message: "invalid artwork operation at \(path)")
+            }
+            if let size = artwork.size, !ArtworkNode.sizeRange.contains(size) {
+                throw Violation(message: "artwork size must be 32–120 at \(path)")
+            }
         case let .unknown(type):
             try check(type, path)
             warnings.append("\(path): \"\(type)\" isn't a level-1 element; shown as a placeholder")

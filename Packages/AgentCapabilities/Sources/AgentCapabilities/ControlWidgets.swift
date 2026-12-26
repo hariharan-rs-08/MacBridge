@@ -43,13 +43,94 @@ public enum ControlWidgets {
         transport, volumeControl, volumeNote,
     ]))
 
+    // MARK: Now Playing, level 3 (design WMedia, D11Playing, S24)
+
+    static func when(_ key: String, _ value: ParamValue, axis: Axis = .horizontal, spacing: Spacing? = nil,
+                     _ children: [UINode]) -> UINode {
+        .stack(StackNode(axis: axis, spacing: spacing, children: children, whenState: ConfigCondition(key: key, equals: value)))
+    }
+
+    static func glassKey(_ label: String, _ symbol: String, _ key: String, prominent: Bool = false, disabled: Bool = false) -> UINode {
+        .button(ButtonNode(label: label, symbol: symbol, iconOnly: true,
+                           action: ActionRef(op: "media.key", params: ["key": .string(key)]),
+                           style: prominent ? .glassProminent : .glass, disabled: disabled ? true : nil))
+    }
+
+    /// The title and artist, scrolling when long; "Not playing" and the
+    /// reason when there is no song.
+    static let songLines: UINode = .stack(StackNode(axis: .vertical, spacing: .small, children: [
+        when("media.hasSong", .bool(true), axis: .vertical, spacing: .small, [
+            .value(ValueNode(bind: .state("media.title"), format: .number, style: .headline, marquee: true)),
+            .value(ValueNode(bind: .state("media.artist"), format: .number, style: .body, marquee: true)),
+        ]),
+        when("media.hasSong", .bool(false), axis: .vertical, spacing: .small, [
+            .text(TextNode(text: "Not playing", style: .headline)),
+            .value(ValueNode(bind: .state("media.status"), format: .number, style: .footnote)),
+        ]),
+    ]))
+
+    /// Previous, Play or Pause (tinted), Next while there is a song; the
+    /// skips dimmed when the player is open but silent; Open Music when no
+    /// player is open (left out if the Mac can't open Music).
+    static let mediaButtons: UINode = .stack(StackNode(axis: .horizontal, spacing: .small, children: [
+        when("media.hasSong", .bool(true), spacing: .small, [
+            glassKey("Previous", "backward.fill", "previous"),
+            when("media.playing", .bool(true), [glassKey("Pause", "pause.fill", "playPause", prominent: true)]),
+            when("media.playing", .bool(false), [glassKey("Play", "play.fill", "playPause", prominent: true)]),
+            glassKey("Next", "forward.fill", "next"),
+        ]),
+        when("media.state", .string("ready"), spacing: .small, [
+            glassKey("Previous", "backward.fill", "previous", disabled: true),
+            glassKey("Play", "play.fill", "playPause", prominent: true),
+            glassKey("Next", "forward.fill", "next", disabled: true),
+        ]),
+        when("media.state", .string("closed"), [
+            when("media.canOpen", .bool(true), [
+                .button(ButtonNode(label: "Open Music",
+                                   action: ActionRef(op: "media.app.command",
+                                                     params: ["app": .string(ControlsHandler.musicApp), "command": .string("open")]))),
+            ]),
+        ]),
+    ]))
+
+    static let artwork: UINode = .artwork(ArtworkNode(bind: .state("media.artworkID"), op: "media.artwork", placeholder: "music.note",
+                                                      label: "Album cover", labelBind: .state("media.title"), size: 60))
+
+    /// Round Mute, then the slider with a speaker after it.
+    static let volumeRow: UINode = .list(ListNode(
+        bind: .collection("audio.volumeControl"),
+        row: .stack(StackNode(axis: .horizontal, children: [
+            .toggle(ToggleNode(label: "Mute", bind: .item("muted"), action: ActionRef(op: "audio.setMute", params: ["muted": .controlValue]),
+                               symbol: "speaker.wave.2.fill", onSymbol: "speaker.slash.fill", iconOnly: true)),
+            .slider(SliderNode(label: "Volume", bind: .item("volume"), range: [0, 100], step: 1, format: .percent,
+                               action: ActionRef(op: "audio.setVolume", params: ["value": .controlValue]), symbol: "speaker.wave.3.fill")),
+        ])),
+        limit: 1, emptyText: ""))
+
+    /// "Volume is set on Wall Display" with a speaker, for outputs without volume.
+    static let volumeFixed: UINode = .list(ListNode(
+        bind: .collection("audio.volumeNote"),
+        row: .stack(StackNode(axis: .horizontal, spacing: .small, children: [
+            .symbol(SymbolNode(name: "hifispeaker", label: "")),
+            .badge(BadgeNode(bind: .item("label"))),
+        ])),
+        limit: 1, emptyText: ""))
+
+    static let playingMedium: UINode = .stack(StackNode(axis: .vertical, spacing: .medium, children: [
+        .stack(StackNode(axis: .horizontal, spacing: .medium, children: [artwork, songLines, mediaButtons])),
+        volumeRow, volumeFixed,
+    ]))
+
+    static let playingSmall: UINode = .stack(StackNode(axis: .vertical, spacing: .medium, children: [songLines, mediaButtons]))
+
     public static let media = WidgetDefinition(
-        id: "media.controls", title: "Now Playing",
-        root: nowPlayingMedium,
-        summary: "Play, skip, volume and mute", symbol: "play.circle", sizes: [.small, .medium],
+        id: "media.controls", minRendererLevel: 3, title: "Now Playing",
+        root: playingMedium,
+        fallback: nowPlayingMedium,
+        summary: "Play, skip, volume and mute", symbol: "music.note", sizes: [.small, .medium],
         layouts: [
-            .small: .stack(StackNode(axis: .vertical, spacing: .small, children: song + [transport])),
-            .medium: nowPlayingMedium,
+            .small: playingSmall,
+            .medium: playingMedium,
         ])
 
     // MARK: - Sound Output

@@ -51,11 +51,20 @@ public struct DashboardPage: Codable, Sendable, Equatable, Identifiable {
     public var id: UUID
     public var name: String
     public var widgets: [DashboardWidget]
+    /// The page's icon: an SF Symbol name chosen on a device (design S23).
+    /// Nil on older pages; devices then pick one from the name.
+    public var symbol: String?
 
-    public init(id: UUID = UUID(), name: String, widgets: [DashboardWidget] = []) {
+    public init(id: UUID = UUID(), name: String, widgets: [DashboardWidget] = [], symbol: String? = nil) {
         self.id = id
         self.name = name
         self.widgets = widgets
+        self.symbol = symbol
+    }
+
+    /// An SF Symbol name: lowercase letters, digits and dots, up to 64.
+    public static func isSymbolName(_ name: String) -> Bool {
+        !name.isEmpty && name.count <= 64 && name.allSatisfy { ($0.isASCII && ($0.isLowercase || $0.isNumber)) || $0 == "." }
     }
 }
 
@@ -85,6 +94,7 @@ public struct Dashboard: BridgeBody, Identifiable {
         for page in pages {
             if page.name.isEmpty || page.name.count > Self.maxNameLength { return "Page names must be 1–64 characters." }
             if page.widgets.count > Self.maxWidgetsPerPage { return "A page holds at most 30 widgets." }
+            if let symbol = page.symbol, !DashboardPage.isSymbolName(symbol) { return "A page icon is invalid." }
             for widget in page.widgets where widget.kind.isEmpty || widget.kind.count > 200 || widget.configuration.count > 20 {
                 return "A widget is invalid."
             }

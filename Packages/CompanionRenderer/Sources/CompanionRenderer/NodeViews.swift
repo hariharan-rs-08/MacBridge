@@ -33,6 +33,7 @@ struct NodeView: View {
         case let .progress(node): ProgressBarView(node: node, source: source, row: row)
         case let .badge(node): BadgeView(node: node, source: source, row: row)
         case let .symbol(node): SymbolView(node: node, source: source, row: row)
+        case let .artwork(node): ArtworkView(node: node, source: source)
         case let .unknown(type): PlaceholderView(type: type)
         }
     }
@@ -164,12 +165,41 @@ private struct StackView: View {
     let depth: Int
 
     @Environment(\.rowFailureText) private var failureText
+    @Environment(\.inGlassGroup) private var inGlassGroup
 
     var body: some View {
         if let field = node.whenItem, !(row?[field]?.isTruthy ?? false) {
             EmptyView()
+        } else if let condition = node.whenState, !Self.stateMatches(condition, source) {
+            EmptyView()
+        } else if node.axis == .horizontal, !inGlassGroup, node.children.contains(where: \.isGlassButton) {
+            glassGroup
         } else {
             stack
+        }
+    }
+
+    /// `whenState`: the state value equals the condition's (a missing true
+    /// or false counts as false, so "not playing" shows before the first update).
+    @MainActor
+    static func stateMatches(_ condition: ConfigCondition, _ source: any WidgetDataSource) -> Bool {
+        let value = source.state(for: condition.key)
+        switch condition.equals {
+        case let .bool(expected): return (value?.bool ?? false) == expected
+        case let .number(expected): return value?.number == expected
+        case let .string(expected): return (value?.text ?? "") == expected
+        }
+    }
+
+    /// Glass buttons in one row share one glass layer (D9: GlassEffectContainer).
+    /// Its spacing is 0 so the separate buttons never melt into one shape.
+    @ViewBuilder
+    private var glassGroup: some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            GlassEffectContainer(spacing: 0) { stack }
+                .environment(\.inGlassGroup, true)
+        } else {
+            stack.environment(\.inGlassGroup, true)
         }
     }
 
@@ -323,7 +353,17 @@ private struct ValueView: View {
 
     @ViewBuilder
     private func content(text: String, level: ThresholdLevel) -> some View {
-        if rowRole == .title {
+        if node.style != nil || node.marquee == true {
+            // Level 3: a text value in a text style (a song's title and artist).
+            let style = node.style ?? .body
+            if node.marquee == true {
+                MarqueeText(text: text, font: style.valueFont, colour: style.valueColour)
+            } else {
+                Text(text).font(style.valueFont).foregroundStyle(style.valueColour)
+                    .lineLimit(2).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else if rowRole == .title {
             Text(text)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.label)
@@ -567,7 +607,11 @@ private struct ButtonView: View {
     @ViewBuilder
     private var button: some View {
         let unavailable = !source.isAvailable(node.action.op) || source.isPending(node.action.op)
-        if iconOnly, let symbol = node.symbol {
+        if iconOnly, let symbol = node.symbol, let look = node.style {
+            GlassCircleButton(symbol: symbol, label: node.label, prominent: look == .glassProminent,
+                              dimmed: node.disabled == true, action: perform)
+                .disabled(unavailable || node.disabled == true)
+        } else if iconOnly, let symbol = node.symbol {
             Button(role: isDestructive ? .destructive : nil, action: perform) {
                 Image(systemName: symbol)
                     .font(.title3)
@@ -589,7 +633,7 @@ private struct ButtonView: View {
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
             .tint(isDestructive ? Theme.critical : appColour.text)
-            .disabled(unavailable)
+            .disabled(unavailable || node.disabled == true)
         }
     }
 
@@ -636,6 +680,7 @@ private struct ButtonView: View {
         switch label.lowercased() {
         case "quit", "force quit": String(localized: "Quitting…")
         case "open": String(localized: "Opening…")
+        case "open music": String(localized: "Opening Music…")
         case "run": String(localized: "Running…")
         case "boot": String(localized: "Booting…")
         case "shut down": String(localized: "Shutting down…")
@@ -663,6 +708,7 @@ private struct SliderView: View {
         let current = dragging ?? min(max(currentValue(node.bind, source, row: row) ?? lower, lower), upper)
         let format = node.format ?? .number
         VStack(alignment: .leading, spacing: 2) {
+            if node.symbol == nil {
             HStack(alignment: .firstTextBaseline) {
                 Text(node.label).font(.footnote).foregroundStyle(Theme.secondaryLabel)
                     .lineLimit(1)
@@ -671,6 +717,8 @@ private struct SliderView: View {
                     .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.label)
             }
             .accessibilityHidden(true)
+            }
+            HStack(spacing: 10) {
             // Rounded here, not with Slider's `step:`, which draws a tick per step.
             let step = node.step ?? (upper - lower) / 100
             Slider(
@@ -688,6 +736,14 @@ private struct SliderView: View {
             .tint(appColour.fill)
             .frame(minHeight: Theme.minimumTarget)
             .accessibilityValue(spoken(Formatting.string(current, format), stale: stale))
+            if let symbol = node.symbol {
+                // Level 3: a symbol after the track instead of the label (WMedia).
+                Image(systemName: symbol)
+                    .font(.body)
+                    .foregroundStyle(Theme.secondaryLabel)
+                    .accessibilityHidden(true)
+            }
+            }
         }
         .disabled(!source.isAvailable(node.action.op))
     }
@@ -709,6 +765,13 @@ private struct ToggleView: View {
             default: return false
             }
         }()
+        if node.iconOnly == true, let symbol = node.symbol {
+            IconToggle(isOn: isOn, symbol: symbol, onSymbol: node.onSymbol ?? symbol, label: node.label) {
+                Log.renderer.debug("Toggle dispatched \(node.action.op, privacy: .public)")
+                source.perform(node.action, controlValue: .bool(!isOn), row: row)
+            }
+            .disabled(!source.isAvailable(node.action.op))
+        } else {
         Toggle(isOn: Binding(
             get: { isOn },
             set: {
@@ -724,6 +787,7 @@ private struct ToggleView: View {
         .tint(appColour.fill)
         .frame(minHeight: Theme.minimumTarget)
         .disabled(!source.isAvailable(node.action.op))
+        }
     }
 }
 

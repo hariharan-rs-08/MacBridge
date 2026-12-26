@@ -102,6 +102,9 @@ items that were waiting for a decision; each can be changed after testing.
 | Now Playing source | The Mac's system Now Playing through Apple's perl and a bundled library (private MediaRemote), so browser video shows; Music and Spotify through AppleScript if it stops working (ADR-017, 2026-12-26) |
 | Battery wording | One line under the state ("48 min until full", "3 h 10 min left", "On power adapter") instead of "Until full" and "Time left" rows showing "–" (2026-12-26) |
 | Open Apps | Quit shows only for running apps; Open stays on every row and brings a running app to the front (2026-12-26) |
+| Renderer level 3 (2026-12-26) | Now Playing follows the design (artwork, glass buttons, nothing-playing states) through one new primitive, `artwork`, and optional fields (ADR-020), not a native one-off view. Level-2 companions draw the old card as fallback |
+| Album cover (2026-12-26) | Shown. The iPhone fetches it by id with `media.artwork` once per song; the state sent every few seconds carries only the id (ADR-017) |
+| Pages per dashboard (2026-12-26) | Four from the iPhone, so every page fits in the tab bar (design S23Four); the Mac still accepts up to 10 so older dashboards save. Page names typed in the sheet: up to 20 characters. Each page may save an SF Symbol as its icon, chosen from 70 in the app |
 | Locking the phone | The session stays up for 25 s after the app leaves the screen (background task), then closes as before. A quick lock and unlock no longer reconnects (2026-12-26) |
 | USB retry after the app closes | The Mac dials the cable again every 1–2 s, not up to 8 s: a refused dial only reaches usbmuxd, so unlocking reconnects over USB in about a second (2026-12-26) |
 | iPad sidebar | Pages are plain tabs, not a TabSection (the top bar showed a section as one tab); selected rows use the system style, not the design's light fill. Hiding the sidebar (⌃⌘S) uses UITabBarController, as SwiftUI has no API for it |

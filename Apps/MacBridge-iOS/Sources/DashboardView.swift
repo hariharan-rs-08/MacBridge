@@ -30,6 +30,8 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
     @ViewBuilder let sidebarHeader: () -> SidebarHeader
     @State private var addingWidget = false
     @State private var naming: NamePrompt?
+    /// New Page or Name and Icon (design S23).
+    @State private var pageEditor: PageEditorRequest?
     @State private var importing = false
     @State private var optionsFor: DashboardWidget?
     @State private var confirmingPageDelete = false
@@ -54,6 +56,14 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
         let apply: (String) async -> Void
     }
 
+    /// The page sheet to show: for a new page, or the current one.
+    struct PageEditorRequest: Identifiable {
+        let id = UUID()
+        let mode: PageEditorSheet.Mode
+        let name: String
+        let symbol: String
+    }
+
     /// A tab of the iPad tab view: a page, or one of the app's screens.
     enum DashboardTab: Hashable {
         case page(Int)
@@ -68,6 +78,17 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
             .focusedSceneValue(\.dashboardCommands, commandActions)
             .sheet(isPresented: $addingWidget) {
                 AddWidgetSheet(model: model, widgets: widgets)
+            }
+            .sheet(item: $pageEditor) { request in
+                PageEditorSheet(mode: request.mode, name: request.name, symbol: request.symbol) { name, symbol in
+                    Task {
+                        if case .new = request.mode {
+                            await model.addPage(named: name, symbol: symbol)
+                        } else {
+                            await model.updatePage(name: name, symbol: symbol)
+                        }
+                    }
+                }
             }
             .sheet(item: $optionsFor) { entry in
                 if let widget = widgets.widget(kind: entry.kind) {
@@ -161,7 +182,7 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
             TabView(selection: Binding(get: { min(model.selectedPage, dashboard.pages.count - 1) },
                                        set: { select(page: $0) })) {
                 ForEach(Array(dashboard.pages.enumerated()), id: \.element.id) { index, page in
-                    Tab(page.name, systemImage: Self.symbol(forPage: page.name), value: index) {
+                    Tab(page.name, systemImage: Self.symbol(for: page), value: index) {
                         pageScreen(page, sidebar: false)
                     }
                 }
@@ -181,7 +202,7 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
         if let dashboard = model.selected, !dashboard.pages.isEmpty {
             TabView(selection: sidebarSelection(pageCount: dashboard.pages.count)) {
                 ForEach(Array(dashboard.pages.enumerated()), id: \.element.id) { index, page in
-                    Tab(page.name, systemImage: Self.symbol(forPage: page.name), value: DashboardTab.page(index)) {
+                    Tab(page.name, systemImage: Self.symbol(for: page), value: DashboardTab.page(index)) {
                         pageScreen(page, sidebar: true)
                     }
                 }
@@ -274,7 +295,12 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
         }
     }
 
-    /// A tab icon from the page's name; pages are named on the Mac or by the user.
+    /// The page's chosen icon, else one guessed from its name.
+    static func symbol(for page: DashboardPage) -> String {
+        page.symbol ?? symbol(forPage: page.name)
+    }
+
+    /// A tab icon from the page's name, for pages saved without an icon.
     static func symbol(forPage name: String) -> String {
         let name = name.lowercased()
         if name.contains("activ") || name.contains("monitor") || name.contains("stat") || name.contains("load") { return "waveform.path.ecg" }
@@ -418,14 +444,22 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
         let count = model.selected?.pages.count ?? 0
         let index = min(model.selectedPage, max(count - 1, 0))
         return Menu {
-            Button("Rename Page", systemImage: "pencil") {
-                naming = NamePrompt(title: "Rename Page", action: "Rename", text: model.page?.name ?? "") {
-                    await model.renamePage(to: $0)
+            Button("Name and Icon", systemImage: "pencil") {
+                whenConnected {
+                    guard let page = model.page else { return }
+                    pageEditor = PageEditorRequest(mode: .edit, name: page.name, symbol: Self.symbol(for: page))
                 }
             }
-            Button("New Page", systemImage: "plus.rectangle.on.rectangle") {
-                naming = NamePrompt(title: "New Page", action: "Create", text: String(localized: "Page \(count + 1)")) {
-                    await model.addPage(named: $0)
+            Button {
+                whenConnected {
+                    pageEditor = PageEditorRequest(mode: .new(number: count + 1), name: String(localized: "Page \(count + 1)"),
+                                                   symbol: DashboardsModel.defaultPageSymbol)
+                }
+            } label: {
+                Label("New Page", systemImage: "plus.rectangle.on.rectangle")
+                if !model.dashboardHasRoom {
+                    // The reason it's dimmed (S23Four).
+                    Text("\(count) of \(DashboardsModel.maxPages) pages used")
                 }
             }
             .disabled(!model.dashboardHasRoom)

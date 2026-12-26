@@ -3,5 +3,5 @@
 public enum CompanionRendererModule {
     public static let name = "CompanionRenderer"
     /// The renderer level this build draws (docs 4.16).
-    public static let rendererLevel = 2
+    public static let rendererLevel = 3
 }

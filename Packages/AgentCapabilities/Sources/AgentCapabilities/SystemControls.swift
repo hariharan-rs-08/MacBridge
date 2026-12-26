@@ -112,12 +112,45 @@ public struct NowPlaying: Sendable, Equatable {
     /// Bundle ID of the app playing.
     public var app: String
     public var playing: Bool
-    public init(title: String, artist: String, app: String, playing: Bool) {
+    public var album: String
+    public init(title: String, artist: String, app: String, playing: Bool, album: String = "") {
         self.title = title
         self.artist = artist
         self.app = app
         self.playing = playing
+        self.album = album
     }
+
+    /// Names the song's album cover (`media.artworkID`): the same for the
+    /// same song, so the cover is fetched once.
+    public var artworkKey: String { Self.key(title: title, album: album) }
+
+    static func key(title: String, album: String) -> String {
+        // FNV-1a: stable across launches, unlike `hashValue`.
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in "\(title)\u{1F}\(album)".utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 0x100000001b3
+        }
+        return String(hash, radix: 16)
+    }
+}
+
+/// The current song's album cover from the system Now Playing.
+public struct NowPlayingArtwork: Sendable, Equatable {
+    public var title: String
+    public var artist: String
+    public var album: String
+    /// A JPEG of at most 240 px and `Artwork.maxBytes`.
+    public var jpeg: Data
+    public init(title: String, artist: String, album: String, jpeg: Data) {
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.jpeg = jpeg
+    }
+
+    public var key: String { NowPlaying.key(title: title, album: album) }
 }
 
 /// The current output and what it supports (S7 finding 1: many outputs
@@ -167,6 +200,10 @@ public protocol SystemControls: Sendable {
     func mediaAppCommand(bundleID: String, command: MediaKey) async throws(ControlError)
     /// The song in Music or Spotify, asking only apps that are running; nil when neither plays one.
     func nowPlaying() async -> NowPlaying?
+    /// The current song's album cover (system Now Playing only).
+    func nowPlayingArtwork() async -> NowPlayingArtwork?
+    /// True while an app with this bundle ID runs.
+    func isRunning(bundleID: String) -> Bool
 
     func shortcutNames() async -> [String]
     func runShortcut(_ name: String) async throws(ControlError)
@@ -280,4 +317,9 @@ public final class FakeSystemControls: SystemControls, @unchecked Sendable {
         guard shortcuts.contains(name) else { throw .notFound(name) }
         record("shortcut \(name)")
     }
+}
+
+extension SystemControls {
+    public func nowPlayingArtwork() async -> NowPlayingArtwork? { nil }
+    public func isRunning(bundleID: String) -> Bool { runningApps().contains { $0.bundleID == bundleID } }
 }

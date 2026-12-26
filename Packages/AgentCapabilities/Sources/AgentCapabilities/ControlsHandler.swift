@@ -8,6 +8,8 @@ import Foundation
 /// needs the grant its controls need, so a device only sees what it may use.
 public actor ControlsHandler: OperationHandler, StateProvider {
     public static let mediaApps = ["com.apple.Music": "Music", "com.spotify.client": "Spotify"]
+    /// What Now Playing's Open Music opens.
+    public static let musicApp = "com.apple.Music"
 
     private let controls: any SystemControls
     private let settings: @Sendable () async -> ControlSettings
@@ -20,6 +22,10 @@ public actor ControlsHandler: OperationHandler, StateProvider {
     /// at most every `nowPlayingInterval`, and after each media action.
     private var nowPlaying: (at: TimeInterval, value: NowPlaying?)?
     static let nowPlayingInterval: TimeInterval = 5
+    /// The current song's album cover, read once per song (`artworkChecked`
+    /// is the song key last asked), served by `media.artwork`.
+    private var artwork: NowPlayingArtwork?
+    private var artworkChecked: String?
 
     public init(controls: any SystemControls, settings: @escaping @Sendable () async -> ControlSettings,
                 selfBundleID: String? = Bundle.main.bundleIdentifier, clock: any BridgeClock = SystemClock()) {
@@ -56,6 +62,7 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             OperationPolicy(.audioSetDeviceVolume, kind: .command, permission: .mediaControl),
             OperationPolicy(.mediaKey, kind: .command, permission: .mediaControl),
             OperationPolicy(.mediaAppCommand, kind: .command, permission: .mediaControl),
+            OperationPolicy(.mediaArtwork, kind: .read, permission: .mediaControl),
             OperationPolicy(.shortcutsRun, kind: .command, permission: .shortcutsExecute, allowedWhileLocked: false),
         ]
     }
@@ -79,6 +86,7 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             throw WireError(code: .invalidInput, message: "Missing operation.")
         }
         let device = context.deviceID?.uuidString ?? "local"
+        if op == .mediaArtwork { return try artworkAnswer(request, device: device) }
         let started = Date()
         do throws(ControlError) {
             try await run(op, request)
@@ -144,9 +152,15 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             Log.controls.debug("Pressing media key \(key.rawValue, privacy: .public)")
             try controls.press(key)
         case .mediaAppCommand:
-            guard let body = request.body(as: MediaAppCommand.self), Self.mediaApps[body.app] != nil,
-                  let command = MediaKey(rawValue: body.command) else { throw .failed("unknown app or command") }
+            guard let body = request.body(as: MediaAppCommand.self), Self.mediaApps[body.app] != nil else { throw .failed("unknown app or command") }
             guard controls.isInstalled(bundleID: body.app) else { throw .unsupported("\(Self.mediaApps[body.app]!) isn't installed.") }
+            if body.command == "open" {
+                // Opens the app without playing (Now Playing's Open Music).
+                Log.controls.debug("Opening \(body.app, privacy: .public) for Now Playing")
+                try await controls.launch(bundleID: body.app)
+                return
+            }
+            guard let command = MediaKey(rawValue: body.command) else { throw .failed("unknown app or command") }
             Log.controls.debug("Sending \(command.rawValue, privacy: .public) to \(body.app, privacy: .public)")
             try await controls.mediaAppCommand(bundleID: body.app, command: command)
         case .shortcutsRun:
@@ -159,6 +173,42 @@ public actor ControlsHandler: OperationHandler, StateProvider {
         default:
             throw .unsupported("unknown operation")
         }
+    }
+
+    /// `media.artwork`: the cover named by `media.artworkID`, if it is still the current one.
+    private func artworkAnswer(_ request: IncomingMessage, device: String) throws(WireError) -> any BridgeBody {
+        guard let body = request.body(as: ArtworkRequest.self), !body.id.isEmpty, body.id.count <= 32 else {
+            throw WireError(code: .invalidInput, message: "Missing picture id.")
+        }
+        guard let artwork, artwork.key == body.id else {
+            Log.controls.debug("Album cover \(body.id, privacy: .public) asked by \(device, privacy: .public) is no longer current")
+            throw WireError(code: .invalidInput, message: "That picture is no longer current.")
+        }
+        Log.controls.debug("Album cover \(body.id, privacy: .public) sent to \(device, privacy: .public) (\(artwork.jpeg.count, privacy: .public) bytes)")
+        return Artwork(id: body.id, jpeg: artwork.jpeg)
+    }
+
+    /// Reads the cover once per song; the id is "" when it has none.
+    private func artworkID(for song: NowPlaying?) async -> String {
+        guard let song else { return "" }
+        let key = song.artworkKey
+        if artworkChecked != key {
+            artworkChecked = key
+            let read = await controls.nowPlayingArtwork()
+            artwork = read?.key == key ? read : nil
+            if let read, read.key == key {
+                Log.controls.debug("Album cover read for the current song (\(read.jpeg.count, privacy: .public) bytes)")
+            }
+        }
+        return artwork?.key == key ? key : ""
+    }
+
+    /// Now Playing with no song: "ready" while Music or Spotify is open, else "closed".
+    static func idleState(running: Set<String>) -> (state: String, status: String) {
+        if let open = mediaApps.filter({ running.contains($0.key) }).map(\.value).sorted().first {
+            return ("ready", "\(open) is open")
+        }
+        return ("closed", "No music app is open")
     }
 
     static func wire(_ error: ControlError) -> WireError {
@@ -253,6 +303,18 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             // The player's name: Music, Spotify, or a browser playing a video.
             values["media.app"] = .text(song.flatMap { $0.app.isEmpty ? nil : Self.mediaApps[$0.app] ?? controls.appName(bundleID: $0.app) } ?? "")
             values["media.playing"] = .bool(song?.playing ?? false)
+            // Level 3 (design WMedia): which buttons show, the reason line, the cover.
+            values["media.hasSong"] = .bool(song != nil)
+            if let song {
+                values["media.state"] = .text(song.playing ? "playing" : "paused")
+                values["media.status"] = .text("")
+            } else {
+                let idle = Self.idleState(running: runningIDs)
+                values["media.state"] = .text(idle.state)
+                values["media.status"] = .text(idle.status)
+            }
+            values["media.canOpen"] = .bool(controls.isInstalled(bundleID: Self.musicApp))
+            values["media.artworkID"] = .text(await artworkID(for: song))
         }
         return StateSnapshot(values: values)
     }

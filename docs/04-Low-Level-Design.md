@@ -149,7 +149,7 @@ to the table above, with body types and fixtures:
 
 | Phase | Operations |
 |---|---|
-| 3 | `apps.list`, `shortcuts.list`, `audio.outputs`, `audio.setMute`, `media.app.state`, `media.app.command` (Music, Spotify), `macros.run` |
+| 3 | `apps.list`, `shortcuts.list`, `audio.outputs`, `audio.setMute`, `media.app.state`, `media.app.command` (Music, Spotify; `open` opens the app without playing), `media.artwork`, `macros.run` |
 | 5 | `developer.results.latest`, `developer.simulators.list`, `developer.git.summary` |
 | 6 | `automations.list`, `automations.save`, `automations.setEnabled`, `automations.run`, `automations.history`, `notifications.history`, `notifications.preferences` |
 
@@ -497,6 +497,7 @@ JSON object tagged by `type` with its fields beside it (built:
 - `list`: `{"type":"list","bind":{"collection":"process.top"},"row":<node>,"limit":20}`. Inside `row`, `{"item":"field"}` bindings read the row and an action parameter `"$item.<field>"` becomes that field. Lists don't nest; at most 100 rows.
 - `picker`: `bind` is the current value (`{"state":…}`), `options` a state binding to rows with `id` and `label`; the action receives `"$value"`.
 - `progress` (linear), `badge` (fixed text or a bound value, coloured by named level or thresholds; level words such as "warning" colour it), `symbol` (SF Symbols only, with an accessibility label).
+- Level 2 and 3 additions are listed in ADR-020. Level 3 adds the `artwork` primitive (a picture fetched by id with `media.artwork`: `{id}` → `{id, jpeg}`, at most 64 KB, permission `media.control`), `stack.whenState`, glass and disabled buttons, styled and scrolling text values, the round icon toggle and the slider's trailing symbol.
 - `ui.catalog` answers `{catalogVersion, definition}` where `definition` is the catalog as **JSON text**, or nil when the companion's `cachedVersion` is current. The companion checks size and raw nesting before decoding and decodes each widget on its own, so one bad widget never fails the message or the rest of the catalog (S5 findings 1–2). Agents derive the version from the content.
 - Widget actions are sent as `ActionParams` (the resolved parameters as a flat object), which the agent decodes with the operation's own type. The companion therefore needs no code per operation; a response or event for an operation it doesn't know is accepted without its body (forward compatibility, ADR-020).
 - Controls show the Mac's confirmed state; while an action is in flight the next change for the same operation waits, and only the newest is sent (S5 finding 6).

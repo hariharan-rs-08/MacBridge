@@ -83,7 +83,15 @@ public final class DashboardsModel {
 
     static let connectNotice = "Connect to the Mac to change dashboards."
     static let fullPageNotice = "A page holds at most 30 widgets."
-    static let fullDashboardNotice = "A dashboard has at most 10 pages."
+    static let fullDashboardNotice = "A dashboard has at most 4 pages. Delete a page to make room."
+    /// Pages a dashboard may have from this device: all of them fit in the
+    /// tab bar (design S23Four). The Mac accepts up to `Dashboard.maxPages`,
+    /// so older dashboards with more still save.
+    public static let maxPages = 4
+    /// Page names typed in the page sheet (design PageEditor).
+    public static let maxPageNameLength = 20
+    /// A new page's icon (Grid).
+    public static let defaultPageSymbol = "square.grid.2x2"
 
     /// Edit or a dashboard action was tried while the Mac isn't connected (S09).
     public func refuseWhileOffline() {
@@ -102,7 +110,7 @@ public final class DashboardsModel {
     public var pageHasRoom: Bool { (page?.widgets.count ?? 0) < Dashboard.maxWidgetsPerPage }
 
     /// True when the dashboard has room for another page.
-    public var dashboardHasRoom: Bool { (selected?.pages.count ?? 0) < Dashboard.maxPages }
+    public var dashboardHasRoom: Bool { (selected?.pages.count ?? 0) < Self.maxPages }
 
     /// Adds a widget at the end of the current page, at `size` (the widget's
     /// first offered size, design S08AddWidget).
@@ -164,14 +172,27 @@ public final class DashboardsModel {
         }
     }
 
-    public func addPage(named name: String) async {
+    /// Adds a page with its name and icon (design S23NewPage) and shows it.
+    public func addPage(named name: String, symbol: String? = nil) async {
         guard dashboardHasRoom else {
             Log.dashboards.info("Add page refused: the dashboard is full")
             notice = Self.fullDashboardNotice
             return
         }
-        await edit({ dashboard, _ in dashboard.pages.append(DashboardPage(name: Self.clean(name, or: "Page"))) },
+        let symbol = symbol.flatMap { DashboardPage.isSymbolName($0) ? $0 : nil }
+        Log.dashboards.info("Adding a page with icon \(symbol ?? "none", privacy: .public)")
+        await edit({ dashboard, _ in dashboard.pages.append(DashboardPage(name: Self.clean(name, or: "Page"), symbol: symbol)) },
                    then: { if let selected { selectedPage = selected.pages.count - 1 } })
+    }
+
+    /// Changes the current page's name and icon (design S23Edit).
+    public func updatePage(name: String, symbol: String?) async {
+        let symbol = symbol.flatMap { DashboardPage.isSymbolName($0) ? $0 : nil }
+        Log.dashboards.info("Changing the page's name and icon (\(symbol ?? "none", privacy: .public))")
+        await edit { dashboard, page in
+            dashboard.pages[page].name = Self.clean(name, or: dashboard.pages[page].name)
+            if let symbol { dashboard.pages[page].symbol = symbol }
+        }
     }
 
     public func renamePage(to name: String) async {

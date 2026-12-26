@@ -21,6 +21,8 @@ extension OperationID {
     public static let audioSetDeviceVolume: OperationID = "audio.setDeviceVolume"
     public static let mediaKey: OperationID = "media.key"
     public static let mediaAppCommand: OperationID = "media.app.command"
+    /// The current song's album cover, by the id in `media.artworkID`.
+    public static let mediaArtwork: OperationID = "media.artwork"
     public static let shortcutsRun: OperationID = "shortcuts.run"
     public static let grantsRequest: OperationID = "grants.request"
     public static let commandOutcome: OperationID = "command.outcome"
@@ -121,10 +123,28 @@ public struct MediaKeyPress: BridgeBody {
     public init(key: String) { self.key = key }
 }
 
+/// `media.artwork` request: the id from `media.artworkID`.
+public struct ArtworkRequest: BridgeBody {
+    public var id: String
+    public init(id: String) { self.id = id }
+}
+
+/// `media.artwork` answer: a JPEG of at most `maxBytes`, 240 px or less.
+public struct Artwork: BridgeBody {
+    public static let maxBytes = 64 * 1024
+    public var id: String
+    public var jpeg: Data
+    public init(id: String, jpeg: Data) {
+        self.id = id
+        self.jpeg = jpeg
+    }
+}
+
 public struct MediaAppCommand: BridgeBody {
     /// Bundle ID of Music or Spotify.
     public var app: String
-    /// "playPause", "next", "previous".
+    /// "playPause", "next", "previous", or "open" (opens the app without
+    /// playing; Now Playing's Open Music).
     public var command: String
     public init(app: String, command: String) {
         self.app = app

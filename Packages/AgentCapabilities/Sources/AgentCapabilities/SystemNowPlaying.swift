@@ -1,4 +1,5 @@
 import AppKit
+import BridgeProtocol
 import Foundation
 
 /// The Mac's system Now Playing: what the menu bar's player shows, from any
@@ -16,6 +17,8 @@ public struct SystemNowPlaying: Sendable {
     static let perl = URL(fileURLWithPath: "/usr/bin/perl")
     static let timeout: Duration = .seconds(2)
     static let maxOutput = 4096
+    /// The artwork line: a base64 JPEG of at most `Artwork.maxBytes`.
+    static let maxArtworkOutput = 128 * 1024
 
     public init(script: URL, library: URL) {
         self.script = script
@@ -64,18 +67,42 @@ public struct SystemNowPlaying: Sendable {
         if artist.isEmpty { artist = (reading.album ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         let app = reading.pid.flatMap { $0 > 0 ? bundleID($0) : nil } ?? ""
         return (NowPlaying(title: String(title.prefix(120)), artist: String(artist.prefix(120)), app: app,
-                           playing: reading.playing ?? false), nil)
+                           playing: reading.playing ?? false, album: String((reading.album ?? "").prefix(120))), nil)
+    }
+
+    /// The album cover now, with the song it belongs to; nil when there is
+    /// none or the reader failed.
+    public func artwork() async -> NowPlayingArtwork? {
+        guard let output = try? await run(arguments: ["artwork"], limit: Self.maxArtworkOutput) else { return nil }
+        return Self.parseArtwork(output)
+    }
+
+    struct ArtworkReading: Decodable {
+        var title: String?
+        var artist: String?
+        var album: String?
+        var jpeg: String?
+    }
+
+    /// Decodes the artwork line; only a real JPEG within the size limit is kept.
+    static func parseArtwork(_ data: Data) -> NowPlayingArtwork? {
+        guard let line = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).first,
+              let reading = try? JSONDecoder().decode(ArtworkReading.self, from: Data(line.utf8)),
+              let text = reading.jpeg, let jpeg = Data(base64Encoded: text),
+              jpeg.count <= Artwork.maxBytes, jpeg.starts(with: [0xFF, 0xD8]) else { return nil }
+        let trim = { (value: String?) in String((value ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(120)) }
+        return NowPlayingArtwork(title: trim(reading.title), artist: trim(reading.artist), album: trim(reading.album), jpeg: jpeg)
     }
 
     private struct RunError: Error, CustomStringConvertible {
         let description: String
     }
 
-    /// Runs perl, waits at most `timeout`, keeps at most `maxOutput` bytes.
-    private func run() async throws -> Data {
+    /// Runs perl, waits at most `timeout`, keeps at most `limit` bytes.
+    private func run(arguments: [String] = [], limit: Int = Self.maxOutput) async throws -> Data {
         let process = Process()
         process.executableURL = Self.perl
-        process.arguments = [script.path, library.path]
+        process.arguments = [script.path, library.path] + arguments
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
@@ -84,7 +111,7 @@ public struct SystemNowPlaying: Sendable {
         let reader = Task.detached { () -> Data in
             var data = Data()
             let handle = pipe.fileHandleForReading
-            while data.count < Self.maxOutput, let chunk = try? handle.read(upToCount: Self.maxOutput - data.count), !chunk.isEmpty {
+            while data.count < limit, let chunk = try? handle.read(upToCount: limit - data.count), !chunk.isEmpty {
                 data.append(chunk)
             }
             return data

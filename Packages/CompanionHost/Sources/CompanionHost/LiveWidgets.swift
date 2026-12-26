@@ -50,6 +50,9 @@ public final class LiveWidgets: WidgetDataSource {
     private var actionStates: [String: ActionState] = [:]
     /// Bumped per action so an old "done" timer doesn't clear a newer state.
     private var actionGeneration: [String: Int] = [:]
+    /// Album covers by id, newest last (at most `artworkCacheSize`).
+    @ObservationIgnored private var artworks: [(id: String, data: Data)] = []
+    static let artworkCacheSize = 8
 
     public struct ConfirmationRequest: Identifiable, Sendable {
         public let id = UUID()
@@ -198,6 +201,8 @@ public final class LiveWidgets: WidgetDataSource {
             case let .progress(n): add(n.bind)
             case let .badge(n): if let bind = n.bind { add(bind) }
             case let .symbol(n): if let bind = n.bind { add(bind) }
+            case let .artwork(n): add(n.bind); if let bind = n.labelBind { add(bind) }
+            case let .stack(n): if let key = n.whenState?.key { paths.insert(key) }
             case let .gauge(n): add(n.bind)
             case let .list(n):
                 add(n.bind)
@@ -326,6 +331,23 @@ public final class LiveWidgets: WidgetDataSource {
     public func isAvailable(_ operation: String) -> Bool { availableOperations.contains(operation) }
 
     public func isPending(_ operation: String) -> Bool { pending.contains(operation) }
+
+    public func artwork(op: String, id: String) async -> Data? {
+        if let cached = artworks.first(where: { $0.id == id }) { return cached.data }
+        guard let session, availableOperations.contains(op) else { return nil }
+        do {
+            let answer = try await session.request(OperationID(rawValue: op), ArtworkRequest(id: id), as: Artwork.self)
+            guard answer.id == id, answer.jpeg.count <= Artwork.maxBytes else { return nil }
+            artworks.removeAll { $0.id == id }
+            artworks.append((id, answer.jpeg))
+            if artworks.count > Self.artworkCacheSize { artworks.removeFirst(artworks.count - Self.artworkCacheSize) }
+            Log.widgets.debug("Album cover \(id, privacy: .public) fetched (\(answer.jpeg.count, privacy: .public) bytes)")
+            return answer.jpeg
+        } catch {
+            Log.widgets.info("Album cover \(id, privacy: .public) not fetched: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
 
     public func perform(_ action: ActionRef, controlValue: ParamValue?, row: Row?) {
         guard session != nil, isAvailable(action.op) else {
