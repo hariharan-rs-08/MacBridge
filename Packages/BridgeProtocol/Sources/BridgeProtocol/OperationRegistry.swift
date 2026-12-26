@@ -87,6 +87,7 @@ public struct OperationRegistry: Sendable {
         // Phase 3: controls (docs 4.3)
         OperationSpec(.stateSubscribe, request: StateSubscription.self, response: StateSnapshot.self,
                       event: StateSnapshot.self, idempotent: true),
+        OperationSpec(.stateSnapshot, request: StateSubscription.self, response: StateSnapshot.self, idempotent: true),
         OperationSpec(.appsLaunch, request: LaunchApp.self, response: Empty.self, idempotent: false),
         OperationSpec(.processesQuit, request: QuitApp.self, response: Empty.self, idempotent: false),
         OperationSpec(.audioSetVolume, request: SetVolume.self, response: Empty.self, idempotent: true),

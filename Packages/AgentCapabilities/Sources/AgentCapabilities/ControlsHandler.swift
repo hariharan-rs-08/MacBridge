@@ -26,8 +26,9 @@ public actor ControlsHandler: OperationHandler, StateProvider {
     /// is the song key last asked), served by `media.artwork`.
     private var artwork: NowPlayingArtwork?
     private var artworkChecked: String?
-    /// The song being read now, if any.
-    private var songRead: Task<NowPlaying?, Never>?
+    /// The song being read now, if any, and when it started.
+    private var songRead: (task: Task<Void, Never>, at: TimeInterval, id: Int)?
+    private var songReads = 0
 
     public init(controls: any SystemControls, settings: @escaping @Sendable () async -> ControlSettings,
                 selfBundleID: String? = Bundle.main.bundleIdentifier, clock: any BridgeClock = SystemClock()) {
@@ -113,7 +114,8 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             throw Self.wire(error)
         }
         Log.controls.info("\(op.rawValue, privacy: .public) from \(device, privacy: .public) ok in \(Date().timeIntervalSince(started), format: .fixed(precision: 3), privacy: .public) s")
-        if op == .mediaKey || op == .mediaAppCommand { nowPlaying = nil }   // read the song again
+        // Read the song again soon, keeping the last one meanwhile (no "Not playing" flash).
+        if op == .mediaKey || op == .mediaAppCommand, let current = nowPlaying { nowPlaying = (-.infinity, current.value) }
         publish()
         return Empty()
     }
@@ -251,22 +253,42 @@ public actor ControlsHandler: OperationHandler, StateProvider {
 
     private func publish() { changed.yield() }
 
-    /// The song, read again when the last reading is older than `nowPlayingInterval`.
-    private func currentSong() async -> NowPlaying? {
+    /// The last song read. A state answer never waits for the Now Playing
+    /// helper (it can take seconds, and the state hub gives each topic 3 s):
+    /// when the reading is older than `nowPlayingInterval`, one read starts
+    /// in the background and the state is sent again if the song changed.
+    private func currentSong() -> NowPlaying? {
         let now = clock.now
-        if let cached = nowPlaying, now - cached.at < Self.nowPlayingInterval { return cached.value }
-        // One helper run at a time: callers arriving meanwhile share its answer.
-        if let songRead { return await songRead.value }
-        let controls = self.controls
-        let read = Task { await controls.nowPlaying() }
-        songRead = read
-        let song = await read.value
-        songRead = nil
-        if song != nowPlaying?.value {
-            Log.controls.debug("Now playing changed: \(song == nil ? "nothing" : "a song in \(song!.app)", privacy: .public)")
+        let stale = nowPlaying.map { now - $0.at >= Self.nowPlayingInterval } ?? true
+        if let running = songRead, now - running.at > Self.songReadTimeout {
+            // A read that never ended (an app not answering): allow a new one.
+            Log.controls.error("Now playing read still running after \(Int(now - running.at), privacy: .public) s; starting another")
+            running.task.cancel()
+            songRead = nil
         }
-        nowPlaying = (now, song)
-        return song
+        if stale, songRead == nil {
+            let controls = self.controls
+            songReads += 1
+            let id = songReads
+            songRead = (Task { [weak self] in
+                let song = await controls.nowPlaying()
+                await self?.songWasRead(song, id: id)
+            }, now, id)
+        }
+        return nowPlaying?.value
+    }
+
+    static let songReadTimeout: TimeInterval = 15
+
+    private func songWasRead(_ song: NowPlaying?, id: Int) {
+        // A read given up on (above) that ends late doesn't clear the new one.
+        if songRead?.id == id { songRead = nil }
+        let first = nowPlaying == nil
+        let changed = first || song != nowPlaying?.value
+        nowPlaying = (clock.now, song)
+        guard changed else { return }
+        Log.controls.debug("Now playing changed: \(song == nil ? "nothing" : "a song in \(song!.app)", privacy: .public)")
+        publish()
     }
 
     /// Volume for Now Playing: one row with the slider and mute when the
@@ -306,6 +328,7 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             let launchable = await settings().launchableApps.filter(controls.isInstalled)
             values["apps.launchable"] = .rows(launchable.map { id in
                 ["id": .string(id), "label": .string(controls.appName(bundleID: id) ?? id), "running": .bool(runningIDs.contains(id)),
+                 "notRunning": .bool(!runningIDs.contains(id)),
                  "status": .string(runningIDs.contains(id) ? "Running" : "Not running")]
             })
             values["apps.running"] = .rows(running.filter { !ControlSettings.neverQuit.contains($0.bundleID.lowercased()) && $0.bundleID != selfBundleID }
@@ -321,7 +344,7 @@ public actor ControlsHandler: OperationHandler, StateProvider {
                 .sorted { $0.value < $1.value }
                 .map { ["id": .string($0.key), "label": .string($0.value), "running": .bool(runningIDs.contains($0.key)),
                         "status": .string(runningIDs.contains($0.key) ? "Open" : "Closed")] })
-            let song = await currentSong()
+            let song = currentSong()
             values["media.title"] = .text(song?.title ?? "Not Playing")
             values["media.artist"] = .text(song?.artist ?? "")
             // The player's name: Music, Spotify, or a browser playing a video.

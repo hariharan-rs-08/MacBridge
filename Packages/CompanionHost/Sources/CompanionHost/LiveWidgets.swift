@@ -244,12 +244,14 @@ public final class LiveWidgets: WidgetDataSource {
         return Set(paths.compactMap { $0.split(separator: ".").first.map(String.init) })
     }
 
-    /// A card came on screen: one `state.subscribe` request for its topics,
+    /// A card came on screen: one `state.snapshot` request for its topics,
     /// merged into the current state. At most once per 2 s per set of
     /// topics, so scrolling past a card doesn't ask again and again.
+    /// (Never `state.subscribe`: the Mac opens a stream for every one of
+    /// those, and they used up the session's 16 subscriptions.)
     public func refreshState(for node: UINode) {
         let topics = Self.topics(in: node).intersection(subscribedTopics)
-        guard let session, !topics.isEmpty else { return }
+        guard let session, !topics.isEmpty, isAvailable(OperationID.stateSnapshot.rawValue) else { return }
         let key = topics.sorted().joined(separator: ",")
         let now = Date()
         if let last = lastRefresh[key], now.timeIntervalSince(last) < 2 { return }
@@ -257,7 +259,7 @@ public final class LiveWidgets: WidgetDataSource {
         Log.widgets.debug("Refreshing state on appear: [\(key, privacy: .public)]")
         Task { [weak self] in
             do throws(CompanionSession.RequestError) {
-                let snapshot = try await session.request(.stateSubscribe, StateSubscription(topics: topics.sorted()),
+                let snapshot = try await session.request(.stateSnapshot, StateSubscription(topics: topics.sorted()),
                                                          as: StateSnapshot.self)
                 self?.states.merge(snapshot.values) { _, new in new }
             } catch {

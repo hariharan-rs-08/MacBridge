@@ -328,7 +328,7 @@ The first offered size is the one a new widget gets.
 | Music Apps | Which music apps are open | S | S | Music Open, Podcasts Closed, Spotify Closed |
 | Builds Running | Xcode builds in progress | M | M | Project, %, scheme and device, Succeeded |
 | Test Results | Passed and failed tests | M | M | 214 passed, 2 failed, failing names; tap opens Failed Tests |
-| Simulators | Boot or shut down simulators | M | M, L (3 or 8 rows, then "All N") | Rows with Boot or Shut Down (red) |
+| Simulators | Boot or shut down simulators | M | M, L (3 or 8 rows, then "All N") | Rows with one glass capsule: Start while shut down, Stop (red text) while running, none while booting or shutting down (2026-12-26) |
 | Repositories | Changes, ahead and behind | M | M | Repo, branch, "3 changes" / "No changes", ahead and behind counts |
 
 ### Sound Output widget (D7Output, WOutput, S21 boards)

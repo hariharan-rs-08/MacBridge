@@ -366,11 +366,15 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
                 continue
             }
             lock.withLock { _ = automationRefused.remove(bundleID) }
+            // A 2 s limit: a player that is quitting or busy would otherwise
+            // hold the main thread for AppleScript's 2-minute default.
             let source = """
-            tell application id "\(bundleID)"
-                if player state is stopped then return ""
-                return (player state as text) & linefeed & (name of current track) & linefeed & (artist of current track)
-            end tell
+            with timeout of 2 seconds
+                tell application id "\(bundleID)"
+                    if player state is stopped then return ""
+                    return (player state as text) & linefeed & (name of current track) & linefeed & (artist of current track)
+                end tell
+            end timeout
             """
             let text: String? = await MainActor.run {
                 var error: NSDictionary?

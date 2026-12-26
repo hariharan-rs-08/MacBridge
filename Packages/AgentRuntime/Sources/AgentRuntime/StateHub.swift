@@ -33,7 +33,8 @@ public actor StateHub: StreamingOperationHandler {
     }
 
     public nonisolated var policies: [OperationPolicy] {
-        [OperationPolicy(.stateSubscribe, kind: .read, permission: nil)]
+        [OperationPolicy(.stateSubscribe, kind: .read, permission: nil),
+         OperationPolicy(.stateSnapshot, kind: .read, permission: nil)]
     }
 
     public func add(_ provider: any StateProvider) {

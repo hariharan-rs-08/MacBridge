@@ -186,7 +186,10 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
             values["developer.simulators"] = .rows(devices.prefix(30).map {
                 ["id": .string($0.udid), "label": .string("\($0.name) · \($0.runtime)"), "name": .string($0.name),
                  "runtime": .string($0.runtime), "state": .string($0.state == "Shutdown" ? "Shut down" : $0.state),
-                 "booted": .bool($0.state == "Booted")]
+                 "booted": .bool($0.state == "Booted"),
+                 // One button per row: Start while shut down, Stop while running,
+                 // none while booting or shutting down.
+                 "canStart": .bool($0.state == "Shutdown"), "canStop": .bool($0.state == "Booted")]
             })
         } else {
             values["developer.simulators.problem"] = .text("Simulators unavailable (is Xcode installed?)")

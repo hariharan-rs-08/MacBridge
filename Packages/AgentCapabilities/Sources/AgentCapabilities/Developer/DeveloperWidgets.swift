@@ -38,15 +38,20 @@ public enum DeveloperWidgets {
         layouts: [.medium: simulatorList(limit: 3), .large: simulatorList(limit: 8)])
 
     /// Medium shows 3 simulators and Large 8; "All N" opens the rest.
+    /// One glass capsule per row: Start while shut down, Stop while running.
     static func simulatorList(limit: Int) -> UINode {
         .list(ListNode(label: "Simulators", bind: .collection("developer.simulators"),
                        row: .stack(StackNode(axis: .horizontal, children: [
             .value(ValueNode(bind: .item("name"), format: .number)),
             .badge(BadgeNode(bind: .item("state"))),
-            .button(ButtonNode(label: "Boot", symbol: "power", iconOnly: true,
-                               action: ActionRef(op: "developer.simulators.boot", params: ["udid": .string("$item.id")]))),
-            .button(ButtonNode(label: "Shut Down", symbol: "stop.circle", iconOnly: true,
-                               action: ActionRef(op: "developer.simulators.shutdown", params: ["udid": .string("$item.id")]))),
+            .stack(StackNode(axis: .horizontal, children: [
+                .button(ButtonNode(label: "Start", action: ActionRef(op: "developer.simulators.boot", params: ["udid": .string("$item.id")]),
+                                   style: .glass)),
+            ], whenItem: "canStart")),
+            .stack(StackNode(axis: .horizontal, children: [
+                .button(ButtonNode(label: "Stop", action: ActionRef(op: "developer.simulators.shutdown", params: ["udid": .string("$item.id")]),
+                                   style: .glass)),
+            ], whenItem: "canStop")),
         ])), limit: limit, emptyText: "No simulators.", showsAll: true))
     }
 

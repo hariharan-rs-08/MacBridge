@@ -12,6 +12,8 @@ extension PermissionID {
 
 extension OperationID {
     public static let stateSubscribe: OperationID = "state.subscribe"
+    /// The current state of some topics, once (no stream): a card coming on screen.
+    public static let stateSnapshot: OperationID = "state.snapshot"
     public static let appsLaunch: OperationID = "apps.launch"
     public static let processesQuit: OperationID = "processes.quit"
     public static let audioSetVolume: OperationID = "audio.setVolume"

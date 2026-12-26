@@ -654,30 +654,15 @@ private struct ButtonView: View {
                               dimmed: node.disabled == true, action: perform)
                 .disabled(unavailable || node.disabled == true)
         } else if iconOnly, let symbol = node.symbol {
-            Button(role: isDestructive ? .destructive : nil, action: perform) {
-                Image(systemName: symbol)
-                    .font(.title3)
-                    .frame(minWidth: Theme.minimumTarget, minHeight: Theme.minimumTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .foregroundStyle(isDestructive ? Theme.critical : Theme.label)
-            .disabled(unavailable)
-            .accessibilityLabel(node.label)
+            // Every button is glass (2026-12-26): icons in a circle,
+            // a smaller one in a list row.
+            GlassCircleButton(symbol: symbol, label: node.label, prominent: false, dimmed: node.disabled == true,
+                              destructive: isDestructive, side: row == nil ? GlassCircleButton.side : 34, action: perform)
+                .disabled(unavailable || node.disabled == true)
         } else {
-            Button(role: isDestructive ? .destructive : nil, action: perform) {
-                Text(node.label)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .fixedSize()
-                    // In a list row (Open, Quit, Run) a compact capsule; the row stays 44 pt high.
-                    .frame(minHeight: row == nil ? Theme.minimumTarget - 14 : nil)
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .controlSize(row == nil ? .regular : .small)
-            .tint(isDestructive ? Theme.critical : appColour.text)
-            .disabled(unavailable || node.disabled == true)
+            // Text in a glass capsule (Open, Quit, Run, Start, Stop).
+            GlassCapsuleButton(label: node.label, destructive: isDestructive, compact: row != nil, action: perform)
+                .disabled(unavailable || node.disabled == true)
         }
     }
 
@@ -728,6 +713,8 @@ private struct ButtonView: View {
         case "run": String(localized: "Running…")
         case "boot": String(localized: "Booting…")
         case "shut down": String(localized: "Shutting down…")
+        case "start": String(localized: "Starting…")
+        case "stop": String(localized: "Stopping…")
         default: String(localized: "Sending…")
         }
     }
@@ -982,11 +969,11 @@ private struct ChangeButton: View {
             // Under the current output, as wide as the card (WOutput small).
             Text("Change")
                 .font(.subheadline.weight(.semibold))
+                .foregroundStyle(appColour.text)
                 .frame(maxWidth: .infinity, minHeight: Theme.minimumTarget - 14)
         }
-        .buttonStyle(.bordered)
+        .modifier(GlassButtonStyle(tint: appColour.text))
         .buttonBorderShape(.capsule)
-        .tint(appColour.text)
         .disabled(showAllRows == nil)
     }
 }

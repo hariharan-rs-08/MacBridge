@@ -204,8 +204,11 @@ public enum ControlWidgets {
         root: .list(ListNode(bind: .collection("apps.launchable"), row: .stack(StackNode(axis: .horizontal, children: [
             .value(ValueNode(bind: .item("label"), format: .number)),
             .badge(BadgeNode(bind: .item("status"))),
-            .button(ButtonNode(label: "Open", symbol: "arrow.up.forward.app", action: ActionRef(op: "apps.launch", params: ["bundleID": .string("$item.id")]))),
-            // Quit only for an app that's running (level 2; older companions show it always).
+            // One button: Open while the app is closed, Quit while it runs
+            // (level 2; older companions show both).
+            .stack(StackNode(axis: .horizontal, children: [
+                .button(ButtonNode(label: "Open", symbol: "arrow.up.forward.app", action: ActionRef(op: "apps.launch", params: ["bundleID": .string("$item.id")]))),
+            ], whenItem: "notRunning")),
             .stack(StackNode(axis: .horizontal, children: [
                 .button(ButtonNode(label: "Quit", symbol: "xmark.circle", action: ActionRef(op: "processes.quit", params: ["bundleID": .string("$item.id")]))),
             ], whenItem: "running")),
