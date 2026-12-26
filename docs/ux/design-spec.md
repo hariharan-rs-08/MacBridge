@@ -316,19 +316,19 @@ The first offered size is the one a new widget gets.
 
 | Widget | Catalog description | Offered | Drawn | Content |
 |---|---|---|---|---|
-| CPU | Load now and over the last minutes | S, M, L | S, M, L | Ring with total %, User / System rows; M adds "Last 5 minutes" chart; L adds Idle and a labelled chart ("5 min ago", "Now", 0–100%) |
-| Memory | Used, compressed, swap and pressure | S, M | S, M, L | % (M: "% of 16 GB"), pressure word (Normal < 85%, Warning 85–95%, Critical ≥ 95%), Used / Compressed / Swap |
+| CPU | Load now and over the last minutes | S, M, L | M, L (no S, 2026-12-26) | Ring with total %, User / System rows; M adds "Last 5 minutes" chart; L adds Idle and a labelled chart ("5 min ago", "Now", 0–100%) |
+| Memory | Used, compressed, swap and pressure | S, M | M only (2026-12-26) | % (M: "% of 16 GB"), pressure word on the right (Normal < 85%, Warning 85–95%, Critical ≥ 95%), Used / Compressed / Swap |
 | Network | Download and upload speed | S, M | S, M, L | Down MB/s, Up KB/s; M adds "Last 5 minutes" chart (up dashed) |
-| Disk | Space used and free | S, M | S, M, L | "412 GB free", "Low" when under the warning level, "588 GB of 1 TB used"; has Options |
-| Battery | Level, charging and time left | S, M | S, M, L | 82%, Charging, 48 min until full |
+| Disk | Space used and free | S, M | S, M (no L, 2026-12-26) | "412 GB free", "Low" when under the warning level, "588 GB of 1 TB used"; has Options |
+| Battery | Level, charging and time left | S, M | S, M (no L, 2026-12-26) | 82%, Charging, 48 min until full |
 | Now Playing | Play, skip, volume and mute | M | S, M | Art (60 pt), title and artist (scroll when long), Previous / Play-Pause (tinted glass) / Next (clear glass), round Mute, Volume slider. Nothing playing: music-note tile, "Not playing", "No music app is open", Open Music (spinner while opening); Music open but silent: "Music is open", Previous and Next dimmed. Same height in every state. Small: no art |
-| Sound Output | Choose where the Mac plays sound | S, M, L | S, M, L | See below |
+| Sound Output | Choose where the Mac plays sound | S, M, L | S, M (no L, 2026-12-26) | See below |
 | Shortcuts | Run shortcuts on your Mac | S | S | Buttons (Start Focus, Lock Screen); each shows Running…, then Done |
 | Open Apps | Open or quit apps | M | M | Rows: app, Running / Not running, Quit (red tinted) or Open |
 | Music Apps | Which music apps are open | S | S | Music Open, Podcasts Closed, Spotify Closed |
 | Builds Running | Xcode builds in progress | M | M | Project, %, scheme and device, Succeeded |
 | Test Results | Passed and failed tests | M | M | 214 passed, 2 failed, failing names; tap opens Failed Tests |
-| Simulators | Boot or shut down simulators | M | M | Rows with Boot or Shut Down (red) |
+| Simulators | Boot or shut down simulators | M | M, L (3 or 8 rows, then "All N") | Rows with Boot or Shut Down (red) |
 | Repositories | Changes, ahead and behind | M | M | Repo, branch, "3 changes" / "No changes", ahead and behind counts |
 
 ### Sound Output widget (D7Output, WOutput, S21 boards)
@@ -374,7 +374,7 @@ which stay dimmed.
 
 ### Navigation bar and tab bar
 
-- **At rest (3 buttons):** Dashboards menu (leading, label "Dashboards"), **Edit**, and More (label "More: Automations, Alerts, Settings") with a badge counting unread alerts. Title is the Mac name, with the status chip and "Updated now" below.
+- **At rest (3 buttons):** **Edit** (leading); Dashboards menu (label "Dashboards") and More (trailing, 2026-12-26). Once the status chip scrolls away, the status ("Connected · USB") is the navigation subtitle (iOS 26). More is labelled "More: Automations, Alerts, Settings" and has a badge counting unread alerts. Title is the Mac name, with the status chip and "Updated now" below.
 - **In Edit:** Page menu (`rectangle.grid.1x2`, label "Page: rename, move, delete"), Add Widget (plus), and **Done**, the one prominent button.
 - **Tab bar:** one tab per dashboard page (label "Pages"). With more than 5 pages the system puts the rest under a More tab.
 

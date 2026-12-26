@@ -30,9 +30,9 @@ public enum MonitoringWidgets {
 
     public static let cpu = WidgetDefinition(
         id: "cpu.overview", title: "CPU", root: cpuMedium,
-        summary: "Load now and over the last minutes", symbol: "cpu", sizes: [.small, .medium, .large],
+        // No small: the gauge, User and System don't fit half a row (2026-12-26).
+        summary: "Load now and over the last minutes", symbol: "cpu", sizes: [.medium, .large],
         layouts: [
-            .small: vstack([cpuGauge, hstack([cpuUser, cpuSystem])]),
             .medium: cpuMedium,
             .large: vstack([
                 hstack([cpuGauge, vstack([cpuUser, cpuSystem, .value(ValueNode(label: "Idle", bind: .metric("cpu.idle"), format: .percent))])]),
@@ -66,11 +66,10 @@ public enum MonitoringWidgets {
             .value(ValueNode(label: "Swap", bind: .metric("memory.swapUsed"), format: .bytes)),
             hstack([caption("Pressure"), .badge(BadgeNode(bind: .metric("memory.pressure")))]),
         ]),
-        summary: "Used, compressed, swap and pressure", symbol: "memorychip", sizes: [.small, .medium, .large],
+        // Medium only (2026-12-26): only CPU, Network, Simulators and Running Apps come large.
+        summary: "Used, compressed, swap and pressure", symbol: "memorychip", sizes: [.medium],
         layouts: [
-            .small: vstack([hstack([memoryPercent, .badge(BadgeNode(bind: .metric("memory.pressure")))])] + memoryRows),
             .medium: memoryMedium,
-            .large: memoryMedium,
         ])
 
     // MARK: - Network
@@ -117,10 +116,8 @@ public enum MonitoringWidgets {
         .stack(StackNode(axis: .vertical, spacing: .small, children: [diskFree, diskUsed], when: ConfigCondition(key: "freeFirst", equals: .bool(true)))),
         .stack(StackNode(axis: .vertical, spacing: .small, children: [diskUsed, diskFree], when: ConfigCondition(key: "freeFirst", equals: .bool(false)))),
     ]
-    static let diskMedium = vstack(diskSpace + [
-        diskBar,
-        .value(ValueNode(label: "Size", bind: diskMetric("total"), format: .bytes)),
-    ])
+    static let diskSize: UINode = .value(ValueNode(label: "Size", bind: diskMetric("total"), format: .bytes))
+    static let diskMedium = vstack(diskSpace + [diskBar, diskSize])
 
     public static let disk = WidgetDefinition(
         id: "disk.overview", title: "Disk",
@@ -131,11 +128,10 @@ public enum MonitoringWidgets {
             .value(ValueNode(label: "Read", bind: .metric("disk.read"), format: .bytesPerSecond)),
             .value(ValueNode(label: "Write", bind: .metric("disk.write"), format: .bytesPerSecond)),
         ]),
-        summary: "Space used and free", symbol: "internaldrive", sizes: [.small, .medium, .large],
+        summary: "Space used and free", symbol: "internaldrive", sizes: [.small, .medium],
         layouts: [
-            .small: vstack(diskSpace + [diskBar]),
+            .small: vstack(diskSpace + [diskBar, diskSize]),
             .medium: diskMedium,
-            .large: diskMedium,
         ],
         options: diskOptions)
 
@@ -160,14 +156,13 @@ public enum MonitoringWidgets {
             .progress(ProgressNode(label: "Battery", bind: .metric("power.battery"), range: [0, 100], format: .percent)),
             hstack([caption("Thermal state"), .badge(BadgeNode(bind: .metric("thermal.state")))]),
         ]),
-        summary: "Level, charging and time left", symbol: "battery.75percent", sizes: [.small, .medium, .large],
+        summary: "Level, charging and time left", symbol: "battery.75percent", sizes: [.small, .medium],
         layouts: [
             // WBattery small: "82%", "Charging", "48 min until full".
             .small: vstack([
                 .value(ValueNode(bind: .metric("power.battery"), format: .percent, thresholds: batteryLevels)),
             ] + batteryState),
             .medium: batteryMedium,
-            .large: batteryMedium,
         ])
 
     public static let all = [cpu, memory, network, disk, power]

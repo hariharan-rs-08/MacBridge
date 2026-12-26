@@ -154,17 +154,21 @@ struct StatusChip: View {
         .accessibilityLabel(text)
     }
 
-    private var text: LocalizedStringKey {
+    private var text: String { Self.text(state) }
+
+    /// The chip's words; also the navigation subtitle once the chip has
+    /// scrolled away.
+    static func text(_ state: State) -> String {
         switch state {
-        case .wifi: "Connected · Wi-Fi"
-        case .usb: "Connected · USB"
-        case .connecting: "Connecting…"
-        case .reconnecting: "Reconnecting…"
-        case .asleep: "Asleep"
-        case .otherAccount: "In use by another account"
-        case .paused: "Sharing paused"
-        case .notConnected: "Not connected"
-        case .updateNeeded: "Update needed"
+        case .wifi: String(localized: "Connected · Wi-Fi")
+        case .usb: String(localized: "Connected · USB")
+        case .connecting: String(localized: "Connecting…")
+        case .reconnecting: String(localized: "Reconnecting…")
+        case .asleep: String(localized: "Asleep")
+        case .otherAccount: String(localized: "In use by another account")
+        case .paused: String(localized: "Sharing paused")
+        case .notConnected: String(localized: "Not connected")
+        case .updateNeeded: String(localized: "Update needed")
         }
     }
 

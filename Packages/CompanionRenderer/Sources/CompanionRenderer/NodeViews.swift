@@ -212,10 +212,23 @@ private struct StackView: View {
         case .horizontal:
             if row != nil, let split = Self.rowSplit(node.children) {
                 rowLayout(split, spacing: spacing)
+            } else if Self.isLabelAndChip(node.children), let chip = node.children.last {
+                // "Pressure … Normal": the label left, the chip right, like a value row (D3).
+                HStack(spacing: spacing) {
+                    children(Array(node.children.dropLast()))
+                    Spacer(minLength: 8)
+                    NodeView(node: chip, source: source, row: row, depth: depth + 1)
+                }
             } else {
                 HStack(spacing: spacing) { children(node.children) }
             }
         }
+    }
+
+    /// A caption followed by a status chip (Memory's Pressure).
+    static func isLabelAndChip(_ nodes: [UINode]) -> Bool {
+        guard nodes.count >= 2, case let .text(label) = nodes[0], case .badge = nodes[nodes.count - 1] else { return false }
+        return label.style == .caption || label.style == .footnote
     }
 
     private func children(_ nodes: [UINode]) -> some View {

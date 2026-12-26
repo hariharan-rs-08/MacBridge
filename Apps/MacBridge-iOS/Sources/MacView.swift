@@ -66,7 +66,8 @@ struct MacView: View {
     }
 
     private var dashboard: some View {
-        DashboardView(controller: controller, connected: isConnected, title: name, more: more) {
+        DashboardView(controller: controller, connected: isConnected, title: name,
+                      status: StatusChip.text(StatusChip(screen: screen).state), more: more) {
             statusHeader
         } sidebarHeader: {
             sidebarHeader

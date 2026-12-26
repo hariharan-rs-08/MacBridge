@@ -156,25 +156,14 @@ public enum ControlWidgets {
     public static let output = WidgetDefinition(
         id: "audio.output", title: "Sound Output",
         root: outputMedium,
-        summary: "Choose where the Mac plays sound", symbol: "airplayaudio", sizes: [.small, .medium, .large],
+        // No large (2026-12-26): only CPU, Network, Simulators and Running Apps come large.
+        summary: "Choose where the Mac plays sound", symbol: "airplayaudio", sizes: [.small, .medium],
         layouts: [
             // The current output; "Change" opens every output.
             .small: .list(ListNode(
                 label: "Sound Output", bind: .collection("audio.outputs"), row: outputLine,
                 limit: 1, emptyText: noOutputs, showsAll: true, pinned: pinnedCurrent, rowAction: switchOutput)),
             .medium: outputMedium,
-            // Every output with its own volume, or where to set it.
-            .large: .list(ListNode(
-                label: "Sound Output", bind: .collection("audio.outputs"),
-                row: .stack(StackNode(axis: .vertical, spacing: .small, children: [
-                    outputLine,
-                    .stack(StackNode(axis: .horizontal, children: [
-                        .slider(SliderNode(label: "Volume", bind: .item("volume"), range: [0, 100], step: 1, format: .percent,
-                                           action: ActionRef(op: "audio.setDeviceVolume", params: ["id": .string("$item.id"), "value": .controlValue]))),
-                    ], whenItem: "hasVolume")),
-                    .stack(StackNode(axis: .horizontal, children: [.badge(BadgeNode(bind: .item("volumeNote")))], whenItem: "volumeNote")),
-                ])),
-                limit: 20, emptyText: noOutputs, pinned: pinnedCurrent, rowAction: switchOutput)),
         ])
 
     // MARK: - Apps
@@ -223,13 +212,22 @@ public enum ControlWidgets {
         ])), limit: 30, emptyText: "Choose apps in MacBridge Settings on the Mac.")),
         summary: "Open and quit the apps you chose", symbol: "square.grid.2x2", sizes: [.medium])
 
+    static let runningRow: UINode = .stack(StackNode(axis: .horizontal, children: [
+        .value(ValueNode(bind: .item("label"), format: .number)),
+        .button(ButtonNode(label: "Quit", symbol: "xmark.circle", action: ActionRef(op: "processes.quit", params: ["bundleID": .string("$item.id")]))),
+    ]))
+
+    /// Medium shows 4 apps and Large 9; "All N" opens the rest.
+    static func runningList(limit: Int) -> UINode {
+        .list(ListNode(label: "Running Apps", bind: .collection("apps.running"), row: runningRow, limit: limit,
+                       emptyText: "No apps are open.", showsAll: true))
+    }
+
     public static let running = WidgetDefinition(
         id: "apps.running", title: "Running Apps",
-        root: .list(ListNode(bind: .collection("apps.running"), row: .stack(StackNode(axis: .horizontal, children: [
-            .value(ValueNode(bind: .item("label"), format: .number)),
-            .button(ButtonNode(label: "Quit", symbol: "xmark.circle", action: ActionRef(op: "processes.quit", params: ["bundleID": .string("$item.id")]))),
-        ])), limit: 30, emptyText: "No apps are open.")),
-        summary: "Quit apps that are open on the Mac", symbol: "macwindow.on.rectangle", sizes: [.medium])
+        root: .list(ListNode(bind: .collection("apps.running"), row: runningRow, limit: 30, emptyText: "No apps are open.")),
+        summary: "Quit apps that are open on the Mac", symbol: "macwindow.on.rectangle", sizes: [.medium, .large],
+        layouts: [.medium: runningList(limit: 4), .large: runningList(limit: 9)])
 
     public static let all = [media, output, mediaApps, shortcuts, launcher, running]
 }

@@ -157,7 +157,7 @@ extension WidgetCatalog {
     }
 
     static let firstSizes: [String: WidgetSize] = [
-        "cpu.overview": .medium, "memory.overview": .small, "power.overview": .small, "network.overview": .small,
+        "cpu.overview": .medium, "memory.overview": .medium, "power.overview": .small, "network.overview": .small,
         "disk.overview": .small, "media.controls": .medium, "audio.output": .medium, "media.apps": .small,
         "shortcuts.list": .small, "apps.launcher": .medium,
     ]

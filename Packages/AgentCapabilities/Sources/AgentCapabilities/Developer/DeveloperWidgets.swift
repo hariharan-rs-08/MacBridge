@@ -34,16 +34,21 @@ public enum DeveloperWidgets {
             .button(ButtonNode(label: "Shut Down", symbol: "stop.circle", iconOnly: true,
                                action: ActionRef(op: "developer.simulators.shutdown", params: ["udid": .string("$item.id")]))),
         ])), limit: 12, emptyText: "No simulators.")),
-        summary: "Boot and shut down simulators", symbol: "iphone", sizes: [.medium],
-        layouts: [.medium: .list(ListNode(label: "Simulators", bind: .collection("developer.simulators"),
-                                          row: .stack(StackNode(axis: .horizontal, children: [
+        summary: "Boot and shut down simulators", symbol: "iphone", sizes: [.medium, .large],
+        layouts: [.medium: simulatorList(limit: 3), .large: simulatorList(limit: 8)])
+
+    /// Medium shows 3 simulators and Large 8; "All N" opens the rest.
+    static func simulatorList(limit: Int) -> UINode {
+        .list(ListNode(label: "Simulators", bind: .collection("developer.simulators"),
+                       row: .stack(StackNode(axis: .horizontal, children: [
             .value(ValueNode(bind: .item("name"), format: .number)),
             .badge(BadgeNode(bind: .item("state"))),
             .button(ButtonNode(label: "Boot", symbol: "power", iconOnly: true,
                                action: ActionRef(op: "developer.simulators.boot", params: ["udid": .string("$item.id")]))),
             .button(ButtonNode(label: "Shut Down", symbol: "stop.circle", iconOnly: true,
                                action: ActionRef(op: "developer.simulators.shutdown", params: ["udid": .string("$item.id")]))),
-        ])), limit: 3, emptyText: "No simulators.", showsAll: true))])
+        ])), limit: limit, emptyText: "No simulators.", showsAll: true))
+    }
 
     public static let repositories = WidgetDefinition(
         id: "developer.repos", title: "Repositories",

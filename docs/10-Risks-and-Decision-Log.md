@@ -95,7 +95,7 @@ items that were waiting for a decision; each can be changed after testing.
 | Switching between Wi-Fi and USB (7.6) | A transport-switch reconnect (no backoff) instead of make-before-break; subscriptions come back by themselves |
 | Pairing over USB (docs 7.4) | An unpaired iPhone on the cable can pair without a QR code. The Mac sends the link through the pipe; TLS pin, comparison code and approval on the Mac are as with a QR code. It reuses an open pairing window's code. It doesn't trust the network (ADR-019). Offered only while the iPhone has no paired Mac. | Built |
 | Design canvas (2026-12-26) | The app follows the Claude Design canvas "MacBridge identity and app", condensed in [docs/ux/design-spec.md](ux/design-spec.md): icon, splash, theme tokens, six app colours, restyled screens |
-| Toolbar (2026-12-26) | At rest: Dashboards menu, Edit, More. In Edit: Page menu, Add Widget, Done. This replaces the "always visible" layout of 3bacfa7, as the design shows |
+| Toolbar (2026-12-26) | At rest: Edit leading; Dashboards menu and More trailing (changed later the same day at the user's request); the connection status becomes the navigation subtitle while scrolled. In Edit: Page menu, Add Widget, Done. This replaces the "always visible" layout of 3bacfa7, as the design shows |
 | USB pairing confirmation (2026-12-26) | No comparison code over the cable; the Mac asks "Allow this device?". Risk recorded in ADR-016 |
 | Renderer level 2 (2026-12-26) | Widget sizes, per-size layouts, options with `$config` substitution, "All N" lists (ADR-020) |
 | "Couldn't reach" while pairing | After 30 s per address, not the design's 10 s: the first pairing must survive the Local Network prompt (f3ab3d2) |
@@ -103,6 +103,7 @@ items that were waiting for a decision; each can be changed after testing.
 | Battery wording | One line under the state ("48 min until full", "3 h 10 min left", "On power adapter") instead of "Until full" and "Time left" rows showing "–" (2026-12-26) |
 | Open Apps | Quit shows only for running apps; Open stays on every row and brings a running app to the front (2026-12-26) |
 | Renderer level 3 (2026-12-26) | Now Playing follows the design (artwork, glass buttons, nothing-playing states) through one new primitive, `artwork`, and optional fields (ADR-020), not a native one-off view. Level-2 companions draw the old card as fallback |
+| Large cards (2026-12-26) | Only CPU, Network, Simulators and Running Apps come large (Running Apps: 4 rows medium, 9 large; Simulators: 3 and 8, then "All N"). CPU has no small. Memory is medium only; Disk, Battery and Sound Output small and medium. Placed cards in a size that's gone show the nearest offered one |
 | Album cover (2026-12-26) | Shown. The iPhone fetches it by id with `media.artwork` once per song; the state sent every few seconds carries only the id (ADR-017) |
 | Pages per dashboard (2026-12-26) | Four from the iPhone, so every page fits in the tab bar (design S23Four); the Mac still accepts up to 10 so older dashboards save. Page names typed in the sheet: up to 20 characters. Each page may save an SF Symbol as its icon, chosen from 70 in the app |
 | Locking the phone | The session stays up for 25 s after the app leaves the screen (background task), then closes as before. A quick lock and unlock no longer reconnects (2026-12-26) |
