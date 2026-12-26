@@ -902,6 +902,7 @@ struct ListView: View {
     @Environment(\.widgetTitle) private var widgetTitle
     @Environment(\.showAllRows) private var showAllRows
     @Environment(\.appColour) private var appColour
+    @Environment(\.displayScale) private var displayScale
 
     static let defaultLimit = 20
 
@@ -941,7 +942,9 @@ struct ListView: View {
                     rowView(row, all: all)
                         .frame(minHeight: Theme.minimumTarget)
                     if index < rows.count - 1 {
-                        Rectangle().fill(Theme.separator).frame(height: 1 / 3).accessibilityHidden(true)
+                        // One device pixel: 1/3 pt was 0.67 px on a 2x screen (iPad) and
+                        // rounded away under some rows.
+                        Rectangle().fill(Theme.separator).frame(height: 1 / displayScale).accessibilityHidden(true)
                     }
                 }
             }

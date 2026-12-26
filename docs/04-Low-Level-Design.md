@@ -149,7 +149,7 @@ to the table above, with body types and fixtures:
 
 | Phase | Operations |
 |---|---|
-| 3 | `apps.list`, `shortcuts.list`, `audio.outputs`, `audio.setMute`, `media.app.state`, `media.app.command` (Music, Spotify; `open` opens the app without playing), `media.artwork`, `macros.run` |
+| 3 | `apps.list`, `shortcuts.list`, `audio.outputs`, `audio.setMute`, `media.app.state`, `media.app.command` (Music, Spotify; `open` opens the app without playing), `apps.icon` (an app's 96 px PNG by bundle ID, for Open Apps and Running Apps; level 6), `media.artwork`, `macros.run` |
 | 5 | `developer.results.latest`, `developer.simulators.list`, `developer.git.summary` |
 | 6 | `automations.list`, `automations.save`, `automations.setEnabled`, `automations.run`, `automations.history`, `notifications.history`, `notifications.preferences` |
 

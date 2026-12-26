@@ -50,9 +50,11 @@ public enum ControlWidgets {
         .stack(StackNode(axis: axis, spacing: spacing, children: children, whenState: ConfigCondition(key: key, equals: value)))
     }
 
-    static func glassKey(_ label: String, _ symbol: String, _ key: String, prominent: Bool = false, disabled: Bool = false) -> UINode {
+    /// `expect`: the state the key leads to, shown on the iPhone at once (level 6).
+    static func glassKey(_ label: String, _ symbol: String, _ key: String, prominent: Bool = false, disabled: Bool = false,
+                         expect: [String: ParamValue]? = nil) -> UINode {
         .button(ButtonNode(label: label, symbol: symbol, iconOnly: true,
-                           action: ActionRef(op: "media.key", params: ["key": .string(key)]),
+                           action: ActionRef(op: "media.key", params: ["key": .string(key)], expect: expect),
                            style: prominent ? .glassProminent : .glass, disabled: disabled ? true : nil))
     }
 
@@ -75,8 +77,11 @@ public enum ControlWidgets {
     static let mediaButtons: UINode = .stack(StackNode(axis: .horizontal, spacing: .small, children: [
         when("media.hasSong", .bool(true), spacing: .small, [
             glassKey("Previous", "backward.fill", "previous"),
-            when("media.playing", .bool(true), [glassKey("Pause", "pause.fill", "playPause", prominent: true)]),
-            when("media.playing", .bool(false), [glassKey("Play", "play.fill", "playPause", prominent: true)]),
+            // Play and Pause swap at once; the Mac's state follows (or 4 s undo it).
+            when("media.playing", .bool(true), [glassKey("Pause", "pause.fill", "playPause", prominent: true,
+                                                         expect: ["media.playing": .bool(false), "media.state": .string("paused")])]),
+            when("media.playing", .bool(false), [glassKey("Play", "play.fill", "playPause", prominent: true,
+                                                          expect: ["media.playing": .bool(true), "media.state": .string("playing")])]),
             glassKey("Next", "forward.fill", "next"),
         ]),
         when("media.state", .string("ready"), spacing: .small, [

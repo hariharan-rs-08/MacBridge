@@ -291,7 +291,7 @@ struct AntigravitySettingsView: View {
                 Text("""
                 Shows what’s left of your Antigravity quota (Gemini; Claude and GPT) in the Antigravity widget. \
                 MacBridge uses Google’s Antigravity CLI: Install runs Google’s installer in Terminal \
-                (antigravity.google/cli/install.sh, into ~/.local/bin; your shell profile isn’t changed), and \
+                (antigravity.google/cli/install.sh, into ~/.local/bin; it may add that folder to your shell’s PATH), and \
                 Sign In runs “agy login”, which opens your browser. MacBridge then runs “agy usage --json” at most \
                 every 5 minutes while a device shows the widget. It never sees your Google account or sign-in. \
                 Devices need the “See activity” permission.

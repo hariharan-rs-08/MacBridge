@@ -556,10 +556,18 @@ public enum DataBinding: Sendable, Equatable, Hashable, Codable {
 public struct ActionRef: Codable, Sendable, Equatable {
     public var op: String
     public var params: [String: ParamValue]?
+    /// Level 6: state values the action leads to (Pause: `media.playing`
+    /// false). The companion shows them at once, until the Mac's state says
+    /// the same, the action fails, or `expectationSeconds` pass. Older
+    /// companions wait for the Mac.
+    public var expect: [String: ParamValue]?
 
-    public init(op: String, params: [String: ParamValue]? = nil) {
+    public static let expectationSeconds: Double = 4
+
+    public init(op: String, params: [String: ParamValue]? = nil, expect: [String: ParamValue]? = nil) {
         self.op = op
         self.params = params
+        self.expect = expect
     }
 }
 

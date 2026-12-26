@@ -133,6 +133,7 @@ Optional fields for cards drawn in status colours instead of the app colour, fir
 - **`StackNode.centred`** (vertical): centred in the card's remaining space; its text centred, up to 3 lines (Antigravity's problem states).
 - **`WidgetDefinition.image`:** a built-in logo for Add Widget and the title row, instead of `symbol`.
 - **App icons:** `ArtworkNode.icon` draws an app icon as macOS does (transparent, not clipped, 20–120 pt) and reads `bind` from the list row. The Mac answers `apps.icon` (`ArtworkRequest` with a bundle ID, `Artwork` with a 96 px PNG) only for apps in `apps.launchable` or `apps.running`, to devices with one of the `apps` topic's permissions, with its own rate limit (120 in 10 s) so a list's icons don't use up the device's reads. The iPhone keeps 64 pictures (covers and icons) per session. Open Apps and Running Apps set `minRendererLevel: 6` with their rows without icons as `fallback`.
+- **`ActionRef.expect`:** the state an action leads to. The companion shows it at once and drops it when the Mac's state agrees, the action fails, or 4 s pass (Now Playing's Play and Pause). Older companions ignore it and wait for the Mac.
 - Claude and Antigravity set `minRendererLevel: 6`, with their level 4 cards as `fallback`. Now Playing uses `spread` without raising its level.
 
 ## Consequences

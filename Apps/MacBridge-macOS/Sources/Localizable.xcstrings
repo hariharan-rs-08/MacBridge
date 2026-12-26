@@ -379,7 +379,7 @@
     "Show on this Mac" : {
 
     },
-    "Shows what’s left of your Antigravity quota (Gemini; Claude and GPT) in the Antigravity widget. MacBridge uses Google’s Antigravity CLI: Install runs Google’s installer in Terminal (antigravity.google/cli/install.sh, into ~/.local/bin; your shell profile isn’t changed), and Sign In runs “agy login”, which opens your browser. MacBridge then runs “agy usage --json” at most every 5 minutes while a device shows the widget. It never sees your Google account or sign-in. Devices need the “See activity” permission." : {
+    "Shows what’s left of your Antigravity quota (Gemini; Claude and GPT) in the Antigravity widget. MacBridge uses Google’s Antigravity CLI: Install runs Google’s installer in Terminal (antigravity.google/cli/install.sh, into ~/.local/bin; it may add that folder to your shell’s PATH), and Sign In runs “agy login”, which opens your browser. MacBridge then runs “agy usage --json” at most every 5 minutes while a device shows the widget. It never sees your Google account or sign-in. Devices need the “See activity” permission." : {
 
     },
     "Shows your Pro or Max plan’s 5-hour and weekly usage limits, and today’s Claude Code sessions, in the Claude widget. MacBridge adds a status line to Claude Code (~/.claude/settings.json) that saves what Claude Code reports after each reply on this Mac; a status line you already have keeps working. Limits update when Claude Code replies, so use of Claude elsewhere shows at its next reply. Nothing is sent to Anthropic or anywhere else. Devices need the “See activity” permission." : {

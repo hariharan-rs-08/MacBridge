@@ -46,8 +46,8 @@ Settings.
   puts your previous status line back and deletes the saved data.
 - **Antigravity widget:** on the Mac, open **Settings › Antigravity**. If
   the Antigravity CLI isn't installed, **Install in Terminal…** runs
-  Google's installer (into `~/.local/bin`, your shell profile isn't
-  changed); then **Sign In in Terminal…** runs `agy login` (your browser
+  Google's installer (into `~/.local/bin`; it may add that folder to your
+  shell's PATH); then **Sign In in Terminal…** runs `agy login` (your browser
   opens) and **Check Now** confirms. The widget shows how much of the 5-hour
   and weekly quota is used for the model group closest to a limit (named
   in the title row), coloured like Claude's, read at most every 5 minutes

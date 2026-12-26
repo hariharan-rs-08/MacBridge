@@ -91,8 +91,11 @@ public enum AntigravityProblem: Error, Sendable, Equatable {
 /// shell, a fixed argument list and a timeout (docs 6.7). agy keeps its own
 /// sign-in in the Keychain; MacBridge never reads it.
 public struct AntigravityCLI: Sendable {
-    /// Google's installer: `~/.local/bin/agy`; `--skip-path` leaves the shell profile alone.
-    public static let installCommand = "curl -fsSL https://antigravity.google/cli/install.sh | bash -s -- --skip-path"
+    /// Google's installer: `~/.local/bin/agy`. The macOS script takes only
+    /// `--dir` (`--skip-path` is Windows-only and stops it), and its last
+    /// step (`agy install`) may add `~/.local/bin` to the shell's PATH.
+    /// MacBridge doesn't need that: it runs agy by its full path.
+    public static let installCommand = "curl -fsSL https://antigravity.google/cli/install.sh | bash"
 
     /// MacBridge's folder for Antigravity (working folder and Terminal scripts).
     public let folder: URL
@@ -162,7 +165,7 @@ public struct AntigravityCLI: Sendable {
         let (name, body) = switch task {
         case .install: ("install-antigravity-cli.command", """
             echo "Installing the Antigravity CLI with Google's installer (antigravity.google/cli/install.sh)…"
-            echo "It goes to ~/.local/bin/agy and doesn't change your shell profile."
+            echo "It goes to ~/.local/bin/agy. Google's installer may add that folder to your shell's PATH."
             echo
             \(Self.installCommand)
             """)

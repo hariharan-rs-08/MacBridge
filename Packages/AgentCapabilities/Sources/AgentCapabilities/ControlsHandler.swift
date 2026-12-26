@@ -32,6 +32,13 @@ public actor ControlsHandler: OperationHandler, StateProvider {
     /// The song being read now, if any, and when it started.
     private var songRead: (task: Task<Void, Never>, at: TimeInterval, id: Int)?
     private var songReads = 0
+    /// When the last media action ran (uptime seconds): a read that started
+    /// before it may show the old state, so it doesn't count as fresh.
+    private var mediaActionAt: TimeInterval = -.infinity
+    /// Reads again shortly after a media action, until the player has switched.
+    private var rechecks: Task<Void, Never>?
+    /// After Play, Pause or a skip: players take a moment to report the change.
+    static let recheckDelays: [Duration] = [.milliseconds(300), .milliseconds(700), .milliseconds(1500), .milliseconds(2000)]
 
     public init(controls: any SystemControls, settings: @escaping @Sendable () async -> ControlSettings,
                 selfBundleID: String? = Bundle.main.bundleIdentifier, clock: any BridgeClock = SystemClock()) {
@@ -122,7 +129,11 @@ public actor ControlsHandler: OperationHandler, StateProvider {
         }
         Log.controls.info("\(op.rawValue, privacy: .public) from \(device, privacy: .public) ok in \(Date().timeIntervalSince(started), format: .fixed(precision: 3), privacy: .public) s")
         // Read the song again soon, keeping the last one meanwhile (no "Not playing" flash).
-        if op == .mediaKey || op == .mediaAppCommand, let current = nowPlaying { nowPlaying = (-.infinity, current.value) }
+        if op == .mediaKey || op == .mediaAppCommand {
+            mediaActionAt = clock.now
+            if let current = nowPlaying { nowPlaying = (-.infinity, current.value) }
+            recheckSong()
+        }
         publish()
         return Empty()
     }
@@ -302,7 +313,7 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             let id = songReads
             songRead = (Task { [weak self] in
                 let song = await controls.nowPlaying()
-                await self?.songWasRead(song, id: id)
+                await self?.songWasRead(song, id: id, started: now)
             }, now, id)
         }
         return nowPlaying?.value
@@ -310,12 +321,31 @@ public actor ControlsHandler: OperationHandler, StateProvider {
 
     static let songReadTimeout: TimeInterval = 15
 
-    private func songWasRead(_ song: NowPlaying?, id: Int) {
+    /// Reads the song a few times over the next 4.5 s; each read that finds
+    /// a change sends the state at once (Play becoming Pause on the iPhone).
+    private func recheckSong() {
+        rechecks?.cancel()
+        rechecks = Task { [weak self] in
+            for delay in Self.recheckDelays {
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled, let self else { return }
+                await self.readSongNow()
+            }
+        }
+    }
+
+    private func readSongNow() {
+        if let current = nowPlaying { nowPlaying = (-.infinity, current.value) }
+        _ = currentSong()
+    }
+
+    private func songWasRead(_ song: NowPlaying?, id: Int, started: TimeInterval) {
         // A read given up on (above) that ends late doesn't clear the new one.
         if songRead?.id == id { songRead = nil }
         let first = nowPlaying == nil
         let changed = first || song != nowPlaying?.value
-        nowPlaying = (clock.now, song)
+        // Started before the last media action: may be the old state, so read again next time.
+        nowPlaying = (started < mediaActionAt ? -.infinity : clock.now, song)
         guard changed else { return }
         Log.controls.debug("Now playing changed: \(song == nil ? "nothing" : "a song in \(song!.app)", privacy: .public)")
         publish()

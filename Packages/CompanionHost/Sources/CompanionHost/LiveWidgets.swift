@@ -35,7 +35,14 @@ public final class LiveWidgets: WidgetDataSource {
         didSet { if oldValue != placedWidgets { resubscribeIfNeeded() } }
     }
     /// Agent state widgets bind to (`state.subscribe`), by path.
-    private var states: [String: StateItem] = [:]
+    private var states: [String: StateItem] = [:] {
+        // The Mac now says what an action expected: show the Mac's state again.
+        didSet { if !expected.isEmpty { expected = expected.filter { states[$0.key] != $0.value.item } } }
+    }
+    /// Level 6: what actions just sent lead to (`ActionRef.expect`), shown
+    /// before the Mac reports it (Play becoming Pause at once).
+    private var expected: [String: (item: StateItem, generation: Int)] = [:]
+    @ObservationIgnored private var expectations = 0
     /// Operations that need the native confirmation sheet (docs 6.7).
     private var needsConfirmation: Set<String> = []
     /// An action waiting for the user's confirmation (UX I9).
@@ -150,6 +157,7 @@ public final class LiveWidgets: WidgetDataSource {
         stateTask?.cancel()
         stateTask = nil
         states = [:]
+        expected = [:]
         session = nil
         report = nil
         samples = [:]
@@ -362,7 +370,7 @@ public final class LiveWidgets: WidgetDataSource {
     public func sample(for metric: String) -> MetricSample? { samples[metric] }
 
     public func state(for path: String) -> StateValue? {
-        if let item = states[path] {
+        if let item = expected[path]?.item ?? states[path] {
             return switch item {
             case let .number(value): .number(value)
             case let .bool(value): .bool(value)
@@ -510,6 +518,7 @@ public final class LiveWidgets: WidgetDataSource {
             return
         }
         pending.insert(action.op)
+        let expectation = expect(action.expect)
         // A new action clears the last failure (S14Fail: "until the next action").
         for (key, state) in actionStates where state == .failed { actionStates[key] = nil }
         lastActionError = nil
@@ -529,9 +538,37 @@ public final class LiveWidgets: WidgetDataSource {
                 let message: String? = if case let .refused(wire) = error { wire.message } else { nil }
                 self.lastActionError = Self.failureSentence(action, row, macMessage: message, macName: self.macName)
                 self.setState(.failed, op, row)
+                self.dropExpectation(expectation)
             }
             self.finished(action.op)
         }
+    }
+
+    /// Shows `values` until the Mac agrees, the action fails or 4 s pass.
+    private func expect(_ values: [String: ParamValue]?) -> Int? {
+        guard let values, !values.isEmpty else { return nil }
+        expectations += 1
+        let generation = expectations
+        for (key, value) in values {
+            let item: StateItem = switch value {
+            case let .string(text): .text(text)
+            case let .number(number): .number(number)
+            case let .bool(flag): .bool(flag)
+            }
+            if states[key] != item { expected[key] = (item, generation) }
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(ActionRef.expectationSeconds))
+            self?.dropExpectation(generation)
+        }
+        return generation
+    }
+
+    private func dropExpectation(_ generation: Int?) {
+        guard let generation else { return }
+        let before = expected.count
+        expected = expected.filter { $0.value.generation != generation }
+        if expected.count != before { Log.widgets.debug("Expected state given up: showing the Mac's") }
     }
 
     private func finished(_ op: String) {
