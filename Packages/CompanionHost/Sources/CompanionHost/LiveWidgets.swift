@@ -26,6 +26,8 @@ public final class LiveWidgets: WidgetDataSource {
     private var metricsTask: Task<Void, Never>?
     private var stateTask: Task<Void, Never>?
     private var subscribedTopics: Set<String> = []
+    /// When each set of topics was last refreshed for a card coming on screen.
+    private var lastRefresh: [String: Date] = [:]
     /// The widgets on the dashboards, so bindings that read an option
     /// (`$config.<key>`, level 2) subscribe to what each placed widget
     /// chose. The app sets it when dashboards load or change.
@@ -194,6 +196,24 @@ public final class LiveWidgets: WidgetDataSource {
     /// State topics the widgets use: the first part of each bound path
     /// ("audio.volume" -> "audio").
     var boundTopics: Set<String> {
+        var topics = Set(drawnNodes.flatMap(Self.topics(in:)))
+        for widget in widgets {
+            for option in widget.options {
+                if let from = option.choicesFrom, let topic = Self.topic(of: from) { topics.insert(topic) }
+            }
+        }
+        return topics
+    }
+
+    private static func topic(of binding: DataBinding) -> String? {
+        switch binding {
+        case let .state(path), let .collection(path): path.split(separator: ".").first.map(String.init)
+        default: nil
+        }
+    }
+
+    /// The state topics one tree reads.
+    static func topics(in root: UINode) -> Set<String> {
         var paths = Set<String>()
         func add(_ binding: DataBinding) {
             switch binding {
@@ -220,11 +240,30 @@ public final class LiveWidgets: WidgetDataSource {
             }
             node.children.forEach(visit)
         }
-        drawnNodes.forEach(visit)
-        for widget in widgets {
-            for option in widget.options { if let from = option.choicesFrom { add(from) } }
-        }
+        visit(root)
         return Set(paths.compactMap { $0.split(separator: ".").first.map(String.init) })
+    }
+
+    /// A card came on screen: one `state.subscribe` request for its topics,
+    /// merged into the current state. At most once per 2 s per set of
+    /// topics, so scrolling past a card doesn't ask again and again.
+    public func refreshState(for node: UINode) {
+        let topics = Self.topics(in: node).intersection(subscribedTopics)
+        guard let session, !topics.isEmpty else { return }
+        let key = topics.sorted().joined(separator: ",")
+        let now = Date()
+        if let last = lastRefresh[key], now.timeIntervalSince(last) < 2 { return }
+        lastRefresh[key] = now
+        Log.widgets.debug("Refreshing state on appear: [\(key, privacy: .public)]")
+        Task { [weak self] in
+            do throws(CompanionSession.RequestError) {
+                let snapshot = try await session.request(.stateSubscribe, StateSubscription(topics: topics.sorted()),
+                                                         as: StateSnapshot.self)
+                self?.states.merge(snapshot.values) { _, new in new }
+            } catch {
+                Log.widgets.info("State refresh failed: \(String(describing: error), privacy: .public)")
+            }
+        }
     }
 
     /// Placed widgets changed: subscribe to what their options now read.

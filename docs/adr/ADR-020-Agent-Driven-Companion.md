@@ -112,6 +112,15 @@ companions still draw something sensible.
 - **`slider.symbol`:** a symbol after the track instead of the label and value text; the label stays for VoiceOver.
 - The catalog isn't tailored per level: Now Playing's `fallback` is what level-2 companions draw.
 
+## Level 4 (2026-12-26, Battery redesign)
+
+Optional fields for cards drawn in status colours instead of the app colour, first used by Battery (Figma WBattery). Battery sets `minRendererLevel: 4` and keeps its level-3 card as `fallback`.
+
+- **`progress.levelBind`:** a level word (`normal`, `warning`, `critical`) from data colours the fill (green, orange, red) instead of the app colour. **`progress.barOnly`:** only the bar.
+- **`value.style: display`:** a large heavy value, unit as large as the number ("51%"). **`value.style: subheadline`:** status text in the label colour. Empty styled values draw nothing.
+- **`symbol.inTitleRow`:** the symbol (name from `bind`) replaces the card's own symbol at the start of the title row; **`symbol.levelBind`** colours it.
+- **`badge.style`:** `chip` (a filled capsule in the level's fill colour with white text; a filled circle with only the symbol on a small card) or `banner` (a full-width filled capsule). **`badge.symbols`:** a symbol per text value. `badge.levels` (level 3) picks the colour.
+
 ## Consequences
 
 - Most features (new metrics, controls, developer views, automations UI) need only an agent update.

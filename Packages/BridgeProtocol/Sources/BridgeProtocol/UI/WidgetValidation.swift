@@ -268,13 +268,17 @@ private struct Walker {
         case let .progress(progress):
             try check(progress.label, path); try check(progress.bind, path)
             if let range = progress.range { try checkRange(range, path) }
+            if let levelBind = progress.levelBind { try check(levelBind, path) }
         case let .badge(badge):
             try check(badge.text, path); try check(badge.thresholds, path)
             if let bind = badge.bind { try check(bind, path) }
             guard badge.text != nil || badge.bind != nil else { throw Violation(message: "a badge needs text or a binding at \(path)") }
+            for (text, name) in badge.symbols ?? [:] { try check(text, path); try checkSymbol(name, path) }
+            for text in (badge.levels ?? [:]).keys { try check(text, path) }
         case let .symbol(symbol):
             try check(symbol.label, path); try checkSymbol(symbol.name, path)
             if let bind = symbol.bind { try check(bind, path) }
+            if let levelBind = symbol.levelBind { try check(levelBind, path) }
         case let .artwork(artwork):
             try check(artwork.label, path); try check(artwork.bind, path); try checkSymbol(artwork.placeholder, path)
             if let labelBind = artwork.labelBind { try check(labelBind, path) }

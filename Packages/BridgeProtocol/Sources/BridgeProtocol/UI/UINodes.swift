@@ -381,13 +381,33 @@ public struct ProgressNode: Codable, Sendable, Equatable {
     public var bind: DataBinding
     public var range: [Double]?
     public var format: ValueFormat?
+    /// A level word ("normal", "warning", "critical") that colours the fill
+    /// instead of the app colour (Battery). Level 4.
+    public var levelBind: DataBinding?
+    /// Only the bar: no number or label above it. Level 4.
+    public var barOnly: Bool?
 
-    public init(label: String, bind: DataBinding, range: [Double]? = nil, format: ValueFormat? = nil) {
+    public init(label: String, bind: DataBinding, range: [Double]? = nil, format: ValueFormat? = nil,
+                levelBind: DataBinding? = nil, barOnly: Bool? = nil) {
         self.label = label
         self.bind = bind
         self.range = range
         self.format = format
+        self.levelBind = levelBind
+        self.barOnly = barOnly
     }
+}
+
+/// How a badge is drawn (level 4).
+public enum BadgeStyle: String, Codable, Sendable {
+    /// Coloured or secondary text (the default).
+    case plain
+    /// A filled capsule in the level's colour with white text; on a small
+    /// card, a filled circle with only the symbol.
+    case chip
+    /// A full-width filled capsule in the level's colour with white text.
+    case banner
+    public init(from decoder: Decoder) throws { self = try decodeTolerant(decoder, fallback: .plain) }
 }
 
 /// A status chip: fixed `text`, or the bound value, coloured by `level` or thresholds.
@@ -403,9 +423,17 @@ public struct BadgeNode: Codable, Sendable, Equatable {
     /// The level of a text value that isn't a level word ("Plugged in":
     /// normal), compared without case. Text not listed is plain. Level 3.
     public var levels: [String: ThresholdLevel]?
+    /// Level 4: chip or banner instead of text.
+    public var style: BadgeStyle?
+    /// Level 4: an SF Symbol per text value ("Plugged in": "bolt.fill"),
+    /// compared without case, drawn before the text.
+    public var symbols: [String: String]?
 
     public init(text: String? = nil, bind: DataBinding? = nil, level: ThresholdLevel? = nil, thresholds: [Threshold]? = nil,
-                inTitleRow: Bool? = nil, levels: [String: ThresholdLevel]? = nil) {
+                inTitleRow: Bool? = nil, levels: [String: ThresholdLevel]? = nil, style: BadgeStyle? = nil,
+                symbols: [String: String]? = nil) {
+        self.style = style
+        self.symbols = symbols
         self.text = text
         self.bind = bind
         self.level = level
@@ -426,8 +454,16 @@ public struct SymbolNode: Codable, Sendable, Equatable {
     /// Drawn in a small rounded tile, filled with the app colour on a list's
     /// selected row (design WOutput). Level 2.
     public var tile: Bool?
+    /// Level 4: replaces the card's own symbol at the start of the title row
+    /// (Battery's level icon). Older companions draw it in place.
+    public var inTitleRow: Bool?
+    /// Level 4: a level word that colours the symbol with the level's fill colour.
+    public var levelBind: DataBinding?
 
-    public init(name: String, label: String, level: ThresholdLevel? = nil, bind: DataBinding? = nil, tile: Bool? = nil) {
+    public init(name: String, label: String, level: ThresholdLevel? = nil, bind: DataBinding? = nil, tile: Bool? = nil,
+                inTitleRow: Bool? = nil, levelBind: DataBinding? = nil) {
+        self.inTitleRow = inTitleRow
+        self.levelBind = levelBind
         self.name = name
         self.label = label
         self.level = level
@@ -579,6 +615,10 @@ public enum Spacing: String, Codable, Sendable {
 
 public enum TextStyle: String, Codable, Sendable {
     case title, headline, body, caption, footnote
+    /// Level 4: a large, heavy number (Battery's "51%").
+    case display
+    /// Level 4: subheadline text in the label colour (Battery's "Charging").
+    case subheadline
     public init(from decoder: Decoder) throws { self = try decodeTolerant(decoder, fallback: .body) }
 }
 

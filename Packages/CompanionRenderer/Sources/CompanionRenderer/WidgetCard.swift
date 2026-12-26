@@ -20,8 +20,10 @@ public struct WidgetCard: View {
     let configuration: [String: ParamValue]
     @Environment(\.widgetsAreStale) private var stale
     @Environment(\.appColour) private var appColour
+    @Environment(\.scenePhase) private var scenePhase
     @State private var allRowsOffer: AllRowsOffer?
     @State private var titleBadge: TitleBadge?
+    @State private var titleSymbol: TitleSymbol?
     @State private var sheetList: SheetList?
 
     /// - Parameters:
@@ -47,6 +49,7 @@ public struct WidgetCard: View {
             titleRow
             content(options)
                 .environment(\.hasTitleRow, true)
+                .environment(\.isCompactCard, size == .small)
                 .opacity(stale ? Theme.staleOpacity : 1)
                 .disabled(stale)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -60,6 +63,10 @@ public struct WidgetCard: View {
         .environment(\.showAllRows, ShowAllRowsAction { [sheet = $sheetList] list in sheet.wrappedValue = SheetList(list: list) })
         .onPreferenceChange(AllRowsPreference.self) { offer in allRowsOffer = offer }
         .onPreferenceChange(TitleBadgePreference.self) { badge in titleBadge = badge }
+        .onPreferenceChange(TitleSymbolPreference.self) { symbol in titleSymbol = symbol }
+        // Current on appear (Now Playing's song), not as of the Mac's last update.
+        .onAppear(perform: refreshState)
+        .onChange(of: scenePhase) { _, phase in if phase == .active { refreshState() } }
         .sheet(item: $sheetList) { item in
             AllRowsSheet(list: item.list, title: item.list.label ?? widget.title, source: source)
                 .environment(\.widgetTitle, widget.title)
@@ -69,12 +76,19 @@ public struct WidgetCard: View {
         }
     }
 
+    private func refreshState() {
+        guard let node = widget.node(for: size) else { return }
+        source.refreshState(for: node)
+    }
+
     private var titleRow: some View {
         HStack(spacing: 7) {
             HStack(spacing: 7) {
-                Image(systemName: widget.symbol ?? Self.symbol(forWidget: widget.id))
+                // Level 4: the definition can set the symbol from data (Battery's level).
+                Image(systemName: titleSymbol?.name ?? widget.symbol ?? Self.symbol(forWidget: widget.id))
                     .font(.subheadline)
-                    .foregroundStyle(Theme.secondaryLabel)
+                    .foregroundStyle(titleSymbol?.colour ?? Theme.secondaryLabel)
+                    .contentTransition(.symbolEffect(.replace))
                     .accessibilityHidden(true)
                 Text(widget.title)
                     .font(.subheadline.weight(.semibold))
@@ -86,7 +100,7 @@ public struct WidgetCard: View {
             .layoutPriority(1)
             Spacer(minLength: 8)
             if let titleBadge {
-                TitleRowBadgeView(badge: titleBadge)
+                TitleRowBadgeView(badge: titleBadge, compact: size == .small)
                     .opacity(stale ? Theme.staleOpacity : 1)
             }
             if let offer = allRowsOffer {

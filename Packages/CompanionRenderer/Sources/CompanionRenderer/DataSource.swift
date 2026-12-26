@@ -23,11 +23,15 @@ public protocol WidgetDataSource: AnyObject {
     /// The picture `op` returns for this id (an album cover, level 3); nil
     /// when there is none or it can't be fetched.
     func artwork(op: String, id: String) async -> Data?
+    /// A card came on screen: fetch the state it shows now (Now Playing's
+    /// song) instead of waiting for the Mac's next update.
+    func refreshState(for node: UINode)
 }
 
 extension WidgetDataSource {
     public func collection(for id: String) -> [Row] { [] }
     public func artwork(op: String, id: String) async -> Data? { nil }
+    public func refreshState(for node: UINode) {}
     public func isPending(_ operation: String) -> Bool { false }
     public func actionState(_ operation: String, rowID: String?) -> ActionState { .idle }
 }

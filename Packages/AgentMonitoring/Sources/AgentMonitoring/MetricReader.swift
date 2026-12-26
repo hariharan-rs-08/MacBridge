@@ -153,10 +153,14 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
             MetricValue(id: "power.state", value: .level(state), source: "IOPowerSources"),
             MetricValue(id: "power.detail", value: .level(Self.batteryDetail(battery)), source: "IOPowerSources"),
             // The title row's chip and the line under the bar (WBattery, 2026-12-26).
-            MetricValue(id: "power.source", value: .level(battery.source == kIOPSACPowerValue ? "Plugged in" : "Not plugged"),
+            MetricValue(id: "power.source", value: .level(battery.source == kIOPSACPowerValue ? "Plugged in" : "Unplugged"),
                         source: "IOPowerSources"),
             MetricValue(id: "power.chargeState", value: .level(Self.chargeState(battery)), source: "IOPowerSources"),
             MetricValue(id: "power.timeLeft", value: .level(Self.timeLeft(battery)), source: "IOPowerSources"),
+        ] + Self.batteryCard(battery, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled).map {
+            MetricValue(id: $0.id, value: .level($0.text), source: "IOPowerSources")
+        } + [
+
             Self.minutes("power.timeToFull", battery.charging ? battery.minutesToFull : nil),
             Self.minutes("power.timeToEmpty", battery.source == kIOPSBatteryPowerValue ? battery.minutesToEmpty : nil),
         ]
@@ -189,6 +193,55 @@ extension SystemMetricReader {
         if battery.charging { return battery.minutesToFull.map { "\(duration($0)) until full" } ?? "" }
         if battery.source == kIOPSBatteryPowerValue { return battery.minutesToEmpty.map { "\(duration($0)) left" } ?? "" }
         return ""
+    }
+
+    /// The Battery card's lines (design WBattery, 2026-12-26).
+    /// - `power.band`: the level's colour, red at 20% or less, orange to 60%, else green.
+    /// - `power.symbol`: the battery symbol for the level.
+    /// - `power.statusLine` / `power.statusDetail`: "Charging" / "48 mins until full";
+    ///   with Low Power Mode on, one line: "Not charging" and `power.statusInline` "• On battery".
+    /// - `power.lowPower`: "Low power mode" while it is on, else "".
+    static func batteryCard(_ battery: BatteryReading, lowPower: Bool) -> [(id: String, text: String)] {
+        let percent = battery.percent
+        let band = percent <= 20 ? "critical" : percent <= 60 ? "warning" : "normal"
+        let symbol = switch percent {
+        case ..<13: "battery.0percent"
+        case ..<38: "battery.25percent"
+        case ..<63: "battery.50percent"
+        case ..<88: "battery.75percent"
+        default: "battery.100percent"
+        }
+        let onAC = battery.source == kIOPSACPowerValue
+        let line = battery.charging ? "Charging" : onAC && battery.charged ? "Fully charged" : "Not charging"
+        let detail: String
+        if battery.charging {
+            detail = battery.minutesToFull.map { "\(cardDuration($0)) until full" } ?? "Calculating time to full…"
+        } else if onAC {
+            detail = "Power adapter"
+        } else {
+            detail = battery.minutesToEmpty.map { "On battery · \(cardDuration($0)) left" } ?? "On battery"
+        }
+        let source = onAC ? "Power adapter" : "On battery"
+        // The small card leaves "Power adapter" out: the chip already says "Plugged in".
+        let compactDetail = !battery.charging && onAC ? "" : detail
+        return [
+            ("power.band", band),
+            ("power.symbol", symbol),
+            ("power.statusLine", line),
+            ("power.statusInline", lowPower ? "• \(source)" : ""),
+            ("power.statusDetail", lowPower ? "" : detail),
+            ("power.statusInlineCompact", lowPower && !onAC ? "• \(source)" : ""),
+            ("power.statusDetailCompact", lowPower ? "" : compactDetail),
+            ("power.lowPower", lowPower ? "Low power mode" : ""),
+        ]
+    }
+
+    /// The card's wording: "1 min", "48 mins", "1 h", "3 h 10 mins".
+    static func cardDuration(_ minutes: Int) -> String {
+        let hours = minutes / 60, rest = minutes % 60
+        let mins = rest == 1 ? "1 min" : "\(rest) mins"
+        if hours == 0 { return mins }
+        return rest == 0 ? "\(hours) h" : "\(hours) h \(mins)"
     }
 
     /// "48 min", "1 h", "3 h 10 min".

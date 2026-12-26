@@ -170,7 +170,7 @@ private struct StackView: View {
 
     /// The children drawn here: title-row chips go to the card's title.
     private var placed: [UINode] {
-        hasTitleRow ? node.children.filter { !$0.isTitleRowBadge } : node.children
+        hasTitleRow ? node.children.filter { !$0.isTitleRowItem } : node.children
     }
 
     var body: some View {
@@ -213,7 +213,7 @@ private struct StackView: View {
         stackContent.background {
             // Zero-size: each reports its text and level to the card's title row.
             if hasTitleRow {
-                ForEach(Array(node.children.filter(\.isTitleRowBadge).enumerated()), id: \.offset) { _, badge in
+                ForEach(Array(node.children.filter(\.isTitleRowItem).enumerated()), id: \.offset) { _, badge in
                     NodeView(node: badge, source: source, row: row, depth: depth + 1)
                 }
             }
@@ -387,8 +387,19 @@ private struct ValueView: View {
         if node.style != nil || node.marquee == true {
             // Level 3: a text value in a text style (a song's title and artist).
             let style = node.style ?? .body
-            if node.marquee == true {
+            if text.isEmpty {
+                // Nothing to say right now (no time from macOS): no line at all.
+                EmptyView()
+            } else if style == .display {
+                // Level 4: Battery's "51%", the unit as large as the number.
+                DisplayNumber(text: text)
+            } else if node.marquee == true {
                 MarqueeText(text: text, font: style.valueFont, colour: style.valueColour)
+            } else if style == .subheadline || style == .footnote {
+                // Short status text: as wide as it is, so a second part can follow
+                // on the same line (Battery's "Not charging • On battery").
+                Text(text).font(style.valueFont).foregroundStyle(style.valueColour)
+                    .lineLimit(1).truncationMode(.tail)
             } else {
                 Text(text).font(style.valueFont).foregroundStyle(style.valueColour)
                     .lineLimit(2).truncationMode(.tail)
@@ -1207,8 +1218,12 @@ private struct ProgressBarView: View {
         let text = value.map { Formatting.string($0, node.format ?? .number) } ?? "–"
         // "Battery 82%" under the title "Battery" repeats it: drop the label.
         let label: String? = node.label.caseInsensitiveCompare(widgetTitle) == .orderedSame ? nil : node.label
+        // Level 4: a level from data colours the fill instead of the app colour.
+        let colour = ThresholdLevel.bound(node.levelBind, source, row: row)?.fill ?? appColour.fill
         VStack(alignment: .leading, spacing: 6) {
-            if typeSize.isAccessibilitySize {
+            if node.barOnly == true {
+                EmptyView()
+            } else if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 0) {
                     if let label { Text(label).font(.footnote).foregroundStyle(Theme.secondaryLabel) }
                     PrimaryNumber(text: text)
@@ -1219,7 +1234,8 @@ private struct ProgressBarView: View {
                     if let label { Text(label).font(.footnote).foregroundStyle(Theme.secondaryLabel) }
                 }
             }
-            Bar(fraction: fraction, colour: appColour.fill)
+            Bar(fraction: fraction, colour: colour)
+                .animation(.default, value: fraction)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(node.label)
@@ -1244,14 +1260,21 @@ private struct BadgeView: View {
             ?? node.levels?.first { $0.key.caseInsensitiveCompare(text) == .orderedSame }?.value
             ?? ThresholdLevel.from(text: text)
         let shown = Self.sentenceCase(text)
+        let symbol = node.symbols?.first { $0.key.caseInsensitiveCompare(text) == .orderedSame }?.value
+        let style = node.style ?? .plain
         if node.inTitleRow == true, hasTitleRow {
             Color.clear
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
-                .preference(key: TitleBadgePreference.self, value: TitleBadge(text: shown, level: level))
+                .preference(key: TitleBadgePreference.self,
+                            value: TitleBadge(text: shown, level: level, symbol: symbol, style: style))
         } else if shown.isEmpty {
             // No time from macOS yet: nothing, not an empty chip.
             EmptyView()
+        } else if style == .banner {
+            FilledBadge(badge: TitleBadge(text: shown, level: level, symbol: symbol, style: style), wide: true)
+        } else if style == .chip {
+            FilledBadge(badge: TitleBadge(text: shown, level: level, symbol: symbol, style: style), wide: false)
         } else {
             inPlace(shown, level: level)
         }
@@ -1292,6 +1315,7 @@ private struct SymbolView: View {
     let row: Row?
     @Environment(\.appColour) private var appColour
     @Environment(\.rowIsSelected) private var selected
+    @Environment(\.hasTitleRow) private var hasTitleRow
     @ScaledMetric(relativeTo: .subheadline) private var tileSize: CGFloat = 30
 
     /// The bound name when it is a plausible SF Symbol name, else `name`.
@@ -1305,7 +1329,14 @@ private struct SymbolView: View {
     }
 
     var body: some View {
-        if node.tile == true {
+        let bound = ThresholdLevel.bound(node.levelBind, source, row: row)
+        if node.inTitleRow == true, hasTitleRow {
+            // Level 4: the card's title symbol (Battery's level icon).
+            Color.clear
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+                .preference(key: TitleSymbolPreference.self, value: TitleSymbol(name: name, colour: bound?.fill))
+        } else if node.tile == true {
             // A rounded tile: the app colour on the selected row (WOutput).
             Image(systemName: name)
                 .font(.subheadline.weight(.semibold))
@@ -1316,7 +1347,7 @@ private struct SymbolView: View {
                 .accessibilityHidden(true)
         } else {
             Image(systemName: name)
-                .foregroundStyle(node.level?.color ?? appColour.text)
+                .foregroundStyle(bound?.fill ?? node.level?.color ?? appColour.text)
                 .accessibilityLabel(node.label)
         }
     }

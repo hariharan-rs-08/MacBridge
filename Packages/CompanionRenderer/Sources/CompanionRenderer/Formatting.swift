@@ -161,6 +161,16 @@ extension TextStyle {
         case .body: .body
         case .caption: .caption
         case .footnote: .footnote
+        case .display: .largeTitle.weight(.heavy)
+        case .subheadline: .subheadline.weight(.medium)
         }
+    }
+}
+
+extension ThresholdLevel {
+    /// A level word from data ("normal", "warning", "critical").
+    @MainActor static func bound(_ binding: DataBinding?, _ source: any WidgetDataSource, row: Row?) -> ThresholdLevel? {
+        guard let binding, let text = currentText(binding, source, row: row) else { return nil }
+        return ThresholdLevel(rawValue: text.lowercased()) ?? from(text: text)
     }
 }

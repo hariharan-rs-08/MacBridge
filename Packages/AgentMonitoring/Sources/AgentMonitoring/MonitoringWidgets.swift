@@ -136,8 +136,8 @@ public enum MonitoringWidgets {
 
     // MARK: - Battery
 
-    static let batteryLevels = [Threshold(below: 20, level: .warning), Threshold(below: 10, level: .critical)]
-    /// "Plugged in" (green) or "Not plugged" in the card's title row.
+    /// The previous card (level 3 fallback): "Plugged in" (green) or
+    /// "Unplugged" in the card's title row.
     static let batterySource: UINode = .badge(BadgeNode(bind: .metric("power.source"), inTitleRow: true,
                                                          levels: ["Plugged in": .normal]))
     /// Under the bar: "Charging" or "Fully charged" (green) or "Not charging", then the time.
@@ -151,21 +151,43 @@ public enum MonitoringWidgets {
         batterySource,
     ])
 
+    // Level 4 (Figma WBattery, 2026-12-26): one layout for small and medium,
+    // in the level's colours only, never the app colour.
+    /// `compact` (small): no "Power adapter" line; the chip says "Plugged in".
+    static func batteryCard(compact: Bool) -> UINode {
+        let suffix = compact ? "Compact" : ""
+        return vstack([
+        // Title row: the level icon at the start, the plug chip at the end.
+        .symbol(SymbolNode(name: "battery.75percent", label: "Battery level", bind: .metric("power.symbol"),
+                           inTitleRow: true, levelBind: .metric("power.band"))),
+        .badge(BadgeNode(bind: .metric("power.source"), inTitleRow: true,
+                         levels: ["Plugged in": .normal, "Unplugged": .warning], style: .chip,
+                         symbols: ["Plugged in": "bolt.fill", "Unplugged": "bolt.slash.fill"])),
+        .value(ValueNode(label: "Battery", bind: .metric("power.battery"), format: .percent, style: .display)),
+        .progress(ProgressNode(label: "Battery", bind: .metric("power.battery"), range: [0, 100], format: .percent,
+                               levelBind: .metric("power.band"), barOnly: true)),
+        vstack([
+            hstack([
+                .value(ValueNode(label: "Status", bind: .metric("power.statusLine"), format: .number, style: .subheadline)),
+                .value(ValueNode(label: "Power source", bind: .metric("power.statusInline" + suffix), format: .number, style: .footnote)),
+            ], .small),
+            .value(ValueNode(label: "Details", bind: .metric("power.statusDetail" + suffix), format: .number, style: .footnote)),
+        ]),
+        .badge(BadgeNode(bind: .metric("power.lowPower"), levels: ["Low power mode": .warning], style: .banner,
+                         symbols: ["Low power mode": "battery.25percent"])),
+        ])
+    }
+
     public static let power = WidgetDefinition(
-        id: "power.overview", title: "Battery",
+        id: "power.overview", minRendererLevel: 4, title: "Battery",
         root: vstack([
             .progress(ProgressNode(label: "Battery", bind: .metric("power.battery"), range: [0, 100], format: .percent)),
             hstack([caption("Thermal state"), .badge(BadgeNode(bind: .metric("thermal.state")))]),
         ]),
+        // Level 3 companions keep the previous card.
+        fallback: batteryMedium,
         summary: "Level, charging and time left", symbol: "battery.75percent", sizes: [.small, .medium],
-        layouts: [
-            // WBattery small: "82%", "Charging", "48 min until full".
-            .small: vstack([
-                .value(ValueNode(bind: .metric("power.battery"), format: .percent, thresholds: batteryLevels)),
-                chargeState, timeLeft, batterySource,
-            ]),
-            .medium: batteryMedium,
-        ])
+        layouts: [.small: batteryCard(compact: true), .medium: batteryCard(compact: false)])
 
     public static let all = [cpu, memory, network, disk, power]
 

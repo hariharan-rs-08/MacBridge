@@ -32,12 +32,14 @@ extension TextStyle {
         case .body: .subheadline
         case .caption: .caption
         case .footnote: .footnote
+        case .display: .largeTitle.weight(.heavy)
+        case .subheadline: .subheadline.weight(.medium)
         }
     }
 
     var valueColour: Color {
         switch self {
-        case .title, .headline: Theme.label
+        case .title, .headline, .display, .subheadline: Theme.label
         case .body, .caption, .footnote: Theme.secondaryLabel
         }
     }
