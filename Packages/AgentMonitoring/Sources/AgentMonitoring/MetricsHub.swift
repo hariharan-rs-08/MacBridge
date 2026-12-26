@@ -45,9 +45,7 @@ public actor MetricsHub: StreamingOperationHandler {
         let groups = try Self.groups(in: request)
         var values: [MetricValue] = []
         for group in groups.sorted(by: { $0.rawValue < $1.rawValue }) {
-            let read = lastValues[group] ?? reader.read(group)
-            lastValues[group] = read
-            values += read
+            values += await current(group)
         }
         Log.monitoring.debug("metrics.snapshot: \(Self.names(groups), privacy: .public), \(values.count, privacy: .public) values")
         return MetricsSnapshot(capturedAt: Date(), values: values)
@@ -60,10 +58,8 @@ public actor MetricsHub: StreamingOperationHandler {
         let id = UUID()
         let (events, continuation) = AsyncStream.makeStream(of: (any BridgeBody).self, bufferingPolicy: .bufferingNewest(1))
         var subscriber = Subscriber(groups: groups, profile: profile, continuation: continuation)
-        for group in groups {
-            let values = lastValues[group] ?? reader.read(group)
-            lastValues[group] = values
-            for value in values { subscriber.latest[value.id] = value }
+        for group in groups.sorted(by: { $0.rawValue < $1.rawValue }) {
+            for value in await current(group) { subscriber.latest[value.id] = value }
         }
         subscribers[id] = subscriber
         Log.monitoring.info("Metrics subscriber \(id.uuidString, privacy: .public) added: \(Self.names(groups), privacy: .public), profile \(profile.rawValue, privacy: .public) (\(self.subscribers.count, privacy: .public) total)")
@@ -80,6 +76,23 @@ public actor MetricsHub: StreamingOperationHandler {
         guard let group = MetricGroup(metricID: metric) else { return nil }
         if samplers[group] == nil { lastValues[group] = reader.read(group) }
         return lastValues[group]?.first { $0.id == metric }?.value?.number
+    }
+
+    /// The values to start with: the sampler's newest while one runs;
+    /// otherwise a fresh read (values kept from before could be an hour
+    /// old). A rate needs two reads, so the first one is followed by a
+    /// second 0.3 s later instead of showing "unavailable".
+    private func current(_ group: MetricGroup) async -> [MetricValue] {
+        if samplers[group] != nil, let values = lastValues[group] { return values }
+        var values = reader.read(group)
+        if values.contains(where: { $0.availability == .unsupported && $0.value == nil }),
+           SystemMetricReader.rateGroups.contains(group) {
+            try? await Task.sleep(for: .milliseconds(300))
+            if samplers[group] != nil, let sampled = lastValues[group] { return sampled }
+            values = reader.read(group)
+        }
+        lastValues[group] = values
+        return values
     }
 
     /// Reads `group` now and sends it to its subscribers, instead of at the
@@ -144,8 +157,12 @@ public actor MetricsHub: StreamingOperationHandler {
         let state = Self.signposter.beginInterval("sample", "\(group.rawValue, privacy: .public)")
         let values = reader.read(group)
         Self.signposter.endInterval("sample", state)
+        // Metrics of an interface or volume that went away: dropped, not
+        // kept with their last value.
+        let gone = Set((lastValues[group] ?? []).map(\.id)).subtracting(values.map(\.id))
         lastValues[group] = values
         for (id, var subscriber) in subscribers where subscriber.groups.contains(group) {
+            for metric in gone { subscriber.latest[metric] = nil }
             for value in values { subscriber.latest[value.id] = value }
             subscribers[id] = subscriber
             subscriber.continuation.yield(Self.snapshot(subscriber))

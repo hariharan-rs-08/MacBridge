@@ -121,6 +121,20 @@ Optional fields for cards drawn in status colours instead of the app colour, fir
 - **`symbol.inTitleRow`:** the symbol (name from `bind`) replaces the card's own symbol at the start of the title row; **`symbol.levelBind`** colours it.
 - **`badge.style`:** `chip` (a filled capsule in the level's fill colour with white text; a filled circle with only the symbol on a small card) or `banner` (a full-width filled capsule). **`badge.symbols`:** a symbol per text value. `badge.levels` (level 3) picks the colour.
 
+## Level 5 (2026-12-26, accurate sizes)
+
+- **`format: storage`:** disk space in Finder's units (1 GB = 1000³ bytes), as About This Mac and Finder show it. `bytes` stays for memory (1 GB = 1024³ bytes, as Activity Monitor shows it). Disk sets `minRendererLevel: 5` and keeps the same card with `bytes` as `fallback`.
+
+## Level 6 (2026-12-26, AI cards)
+
+- **Built-in icons:** `SymbolNode.image` names an icon built into the companion (`BundledIcon`: `brand.claude`, `brand.antigravity`, `limit.fivehour`). Logos keep their colours; glyphs take the symbol's colour. `name` stays the SF Symbol older companions (and hosts without the icon) draw. With `inTitleRow`, the logo replaces the card's title symbol. Brand logos can't come from the Mac: adding one is an iPhone update (decision log, "AI cards").
+- **`SymbolNode.labelColour`:** the label colour instead of the app colour.
+- **`StackNode.spread`** (horizontal): the last child hugs the trailing edge; the others take the rest of the width, aligned leading (so a stretching title keeps its width). Older companions draw the last child after the others.
+- **`StackNode.centred`** (vertical): centred in the card's remaining space; its text centred, up to 3 lines (Antigravity's problem states).
+- **`WidgetDefinition.image`:** a built-in logo for Add Widget and the title row, instead of `symbol`.
+- **App icons:** `ArtworkNode.icon` draws an app icon as macOS does (transparent, not clipped, 20–120 pt) and reads `bind` from the list row. The Mac answers `apps.icon` (`ArtworkRequest` with a bundle ID, `Artwork` with a 96 px PNG) only for apps in `apps.launchable` or `apps.running`, to devices with one of the `apps` topic's permissions, with its own rate limit (120 in 10 s) so a list's icons don't use up the device's reads. The iPhone keeps 64 pictures (covers and icons) per session. Open Apps and Running Apps set `minRendererLevel: 6` with their rows without icons as `fallback`.
+- Claude and Antigravity set `minRendererLevel: 6`, with their level 4 cards as `fallback`. Now Playing uses `spread` without raising its level.
+
 ## Consequences
 
 - Most features (new metrics, controls, developer views, automations UI) need only an agent update.

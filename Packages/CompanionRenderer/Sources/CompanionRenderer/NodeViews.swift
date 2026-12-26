@@ -33,7 +33,7 @@ struct NodeView: View {
         case let .progress(node): ProgressBarView(node: node, source: source, row: row)
         case let .badge(node): BadgeView(node: node, source: source, row: row)
         case let .symbol(node): SymbolView(node: node, source: source, row: row)
-        case let .artwork(node): ArtworkView(node: node, source: source)
+        case let .artwork(node): ArtworkView(node: node, source: source, row: row)
         case let .unknown(type): PlaceholderView(type: type)
         }
     }
@@ -225,6 +225,11 @@ private struct StackView: View {
         let spacing = (node.spacing ?? .medium).points
         let nodes = placed
         switch node.axis {
+        case .vertical where node.centred == true:
+            // Level 6: centred in the card's remaining space.
+            VStack(alignment: .center, spacing: spacing) { children(nodes) }
+                .environment(\.centredText, true)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         case .vertical:
             VStack(alignment: .leading, spacing: spacing) { children(nodes) }
         case .horizontal:
@@ -236,6 +241,15 @@ private struct StackView: View {
                     children(Array(nodes.dropLast()))
                     Spacer(minLength: 8)
                     NodeView(node: chip, source: source, row: row, depth: depth + 1)
+                }
+            } else if node.spread == true, nodes.count >= 2, let last = nodes.last {
+                // Level 6: the last child hugs the trailing edge ("45%" … limit
+                // icon; Now Playing's Open Music). The others take the rest of the
+                // width, so a stretching title keeps it all (no shared Spacer).
+                HStack(spacing: spacing) {
+                    HStack(spacing: spacing) { children(Array(nodes.dropLast())) }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    NodeView(node: last, source: source, row: row, depth: depth + 1)
                 }
             } else {
                 HStack(spacing: spacing) { children(nodes) }
@@ -306,9 +320,13 @@ private struct StackView: View {
     nonisolated static func rowSplit(_ nodes: [UINode]) -> RowSplit? {
         var index = 0
         var leading: UINode?
-        if let first = nodes.first, case .symbol = first {
-            leading = first
-            index = 1
+        if let first = nodes.first {
+            switch first {
+            case .symbol, .artwork:     // an app's icon before its name (level 6)
+                leading = first
+                index = 1
+            default: break
+            }
         }
         guard index < nodes.count, case let .value(value) = nodes[index], value.label == nil else { return nil }
         let title = nodes[index]
@@ -358,7 +376,11 @@ private struct TextView: View {
         Text(node.text)
             .font(style.font)
             .foregroundStyle(style == .caption || style == .footnote ? Theme.secondaryLabel : Theme.label)
+            .lineLimit(centred ? 3 : nil)
+            .multilineTextAlignment(centred ? .center : .leading)
     }
+
+    @Environment(\.centredText) private var centred
 }
 
 private struct ValueView: View {
@@ -371,6 +393,7 @@ private struct ValueView: View {
     @Environment(\.rowRole) private var rowRole
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.widgetConfiguration) private var configuration
+    @Environment(\.centredText) private var centred
 
     var body: some View {
         let value = currentValue(node.bind, source, row: row)
@@ -395,6 +418,11 @@ private struct ValueView: View {
                 DisplayNumber(text: text)
             } else if node.marquee == true {
                 MarqueeText(text: text, font: style.valueFont, colour: style.valueColour)
+            } else if centred {
+                // Level 6: a centred message, up to 3 lines.
+                Text(text).font(style.valueFont).foregroundStyle(style.valueColour)
+                    .lineLimit(3).truncationMode(.tail)
+                    .multilineTextAlignment(.center)
             } else if style == .subheadline || style == .footnote {
                 // Short status text: as wide as it is, so a second part can follow
                 // on the same line (Battery's "Not charging • On battery").
@@ -1304,6 +1332,12 @@ private struct SymbolView: View {
     @Environment(\.rowIsSelected) private var selected
     @Environment(\.hasTitleRow) private var hasTitleRow
     @ScaledMetric(relativeTo: .subheadline) private var tileSize: CGFloat = 30
+    /// A built-in icon matches an SF Symbol at body size.
+    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 20
+
+    private func colour(_ bound: ThresholdLevel?) -> Color {
+        bound?.fill ?? node.level?.color ?? (node.labelColour == true ? Theme.label : appColour.text)
+    }
 
     /// The bound name when it is a plausible SF Symbol name, else `name`.
     private var name: String {
@@ -1322,7 +1356,8 @@ private struct SymbolView: View {
             Color.clear
                 .frame(width: 0, height: 0)
                 .accessibilityHidden(true)
-                .preference(key: TitleSymbolPreference.self, value: TitleSymbol(name: name, colour: bound?.fill))
+                .preference(key: TitleSymbolPreference.self,
+                            value: TitleSymbol(name: name, colour: bound?.fill, icon: BundledIcon.available(node.image)))
         } else if node.tile == true {
             // A rounded tile: the app colour on the selected row (WOutput).
             Image(systemName: name)
@@ -1332,9 +1367,17 @@ private struct SymbolView: View {
                 .background(selected ? appColour.fill : Theme.tertiaryFill,
                             in: RoundedRectangle(cornerRadius: tileSize * 0.27, style: .continuous))
                 .accessibilityHidden(true)
+        } else if let icon = BundledIcon.available(node.image) {
+            // Level 6: a built-in icon (the 5-hour limit glyph).
+            icon.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: iconSize, height: iconSize)
+                .foregroundStyle(colour(bound))
+                .accessibilityLabel(node.label)
         } else {
             Image(systemName: name)
-                .foregroundStyle(bound?.fill ?? node.level?.color ?? appColour.text)
+                .foregroundStyle(colour(bound))
                 .accessibilityLabel(node.label)
         }
     }

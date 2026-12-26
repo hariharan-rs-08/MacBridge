@@ -156,6 +156,10 @@ enum NetworkSampler {
 
 // MARK: - Disk
 
+struct DriveCounters: Sendable {
+    var read: UInt64, written: UInt64
+}
+
 struct DiskCapacity: Sendable {
     var total: Int64
     var availableForImportantUsage: Int64   // includes purgeable space the system can free
@@ -226,22 +230,34 @@ enum DiskSampler {
         return DiskCapacity(total: Int64(total), availableForImportantUsage: important, availableNow: Int64(now))
     }
 
-    /// Cumulative bytes read/written by all block storage drivers (IOKit).
-    static func ioBytes() -> (read: UInt64, written: UInt64) {
+    /// Cumulative bytes read and written per physical drive (IOKit block
+    /// storage drivers), by registry entry ID. Disk images are left out:
+    /// their bytes are already counted on the drive holding the image.
+    static func driveCounters() -> [UInt64: DriveCounters] {
         var iterator: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &iterator) == KERN_SUCCESS else {
-            return (0, 0)
+            return [:]
         }
         defer { IOObjectRelease(iterator) }
-        var read: UInt64 = 0, written: UInt64 = 0
+        var result: [UInt64: DriveCounters] = [:]
         while case let service = IOIteratorNext(iterator), service != 0 {
             defer { IOObjectRelease(service) }
-            guard let stats = IORegistryEntryCreateCFProperty(service, "Statistics" as CFString, kCFAllocatorDefault, 0)?
-                .takeRetainedValue() as? [String: Any] else { continue }
-            read += (stats["Bytes (Read)"] as? NSNumber)?.uint64Value ?? 0
-            written += (stats["Bytes (Write)"] as? NSNumber)?.uint64Value ?? 0
+            var id: UInt64 = 0
+            guard !isVirtual(service), IORegistryEntryGetRegistryEntryID(service, &id) == KERN_SUCCESS,
+                  let stats = IORegistryEntryCreateCFProperty(service, "Statistics" as CFString, kCFAllocatorDefault, 0)?
+                    .takeRetainedValue() as? [String: Any] else { continue }
+            result[id] = DriveCounters(read: (stats["Bytes (Read)"] as? NSNumber)?.uint64Value ?? 0,
+                                       written: (stats["Bytes (Write)"] as? NSNumber)?.uint64Value ?? 0)
         }
-        return (read, written)
+        return result
+    }
+
+    /// A disk image or other virtual drive: the device above the driver
+    /// says "Virtual Interface" as its physical interconnect.
+    private static func isVirtual(_ service: io_object_t) -> Bool {
+        let options = IOOptionBits(kIORegistryIterateParents | kIORegistryIterateRecursively)
+        let found = IORegistryEntrySearchCFProperty(service, kIOServicePlane, "Protocol Characteristics" as CFString, kCFAllocatorDefault, options)
+        return ((found as? [String: Any])?["Physical Interconnect"] as? String) == "Virtual Interface"
     }
 }
 

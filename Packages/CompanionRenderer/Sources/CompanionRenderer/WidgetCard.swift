@@ -24,6 +24,8 @@ public struct WidgetCard: View {
     @State private var allRowsOffer: AllRowsOffer?
     @State private var titleBadge: TitleBadge?
     @State private var titleSymbol: TitleSymbol?
+    /// A built-in logo in the title row, the height of the title text.
+    @ScaledMetric(relativeTo: .subheadline) private var titleIconSize: CGFloat = 15
     @State private var sheetList: SheetList?
 
     /// - Parameters:
@@ -85,11 +87,20 @@ public struct WidgetCard: View {
         HStack(spacing: 7) {
             HStack(spacing: 7) {
                 // Level 4: the definition can set the symbol from data (Battery's level).
-                Image(systemName: titleSymbol?.name ?? widget.symbol ?? Self.symbol(forWidget: widget.id))
-                    .font(.subheadline)
-                    .foregroundStyle(titleSymbol?.colour ?? Theme.secondaryLabel)
-                    .contentTransition(.symbolEffect(.replace))
-                    .accessibilityHidden(true)
+                if let icon = titleSymbol?.icon ?? BundledIcon.available(widget.image) {
+                    // Level 6: a built-in logo (Claude, Antigravity).
+                    icon.image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: titleIconSize, height: titleIconSize)
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: titleSymbol?.name ?? widget.symbol ?? Self.symbol(forWidget: widget.id))
+                        .font(.subheadline)
+                        .foregroundStyle(titleSymbol?.colour ?? Theme.secondaryLabel)
+                        .contentTransition(.symbolEffect(.replace))
+                        .accessibilityHidden(true)
+                }
                 Text(widget.title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.label)

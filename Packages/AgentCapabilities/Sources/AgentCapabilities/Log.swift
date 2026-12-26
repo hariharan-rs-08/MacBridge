@@ -7,4 +7,6 @@ import os
 enum Log {
     static let controls = Logger(subsystem: "com.macbridge", category: "controls")
     static let developer = Logger(subsystem: "com.macbridge", category: "developer")
+    static let claude = Logger(subsystem: "com.macbridge", category: "claude")
+    static let antigravity = Logger(subsystem: "com.macbridge", category: "antigravity")
 }

@@ -4,16 +4,6 @@
     "" : {
 
     },
-    "“%@” asks for “%@”" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "“%1$@” asks for “%2$@”"
-          }
-        }
-      }
-    },
     "%@ · %@" : {
       "localizations" : {
         "en" : {
@@ -83,13 +73,19 @@
     "Allow" : {
 
     },
-    "Allow “%@” to connect?" : {
-
-    },
     "Allow this device?" : {
 
     },
+    "Allow “%@” to connect?" : {
+
+    },
     "Allowed while this Mac is locked" : {
+
+    },
+    "Antigravity" : {
+
+    },
+    "Antigravity CLI" : {
 
     },
     "App bundle ID" : {
@@ -110,7 +106,13 @@
     "Automations…" : {
 
     },
+    "CPU %" : {
+
+    },
     "Cancel" : {
+
+    },
+    "Check Now" : {
 
     },
     "Check this code matches your device:" : {
@@ -119,7 +121,16 @@
     "Choose Pair a Device in the menu to add one." : {
 
     },
+    "Claude" : {
+
+    },
+    "Claude Code" : {
+
+    },
     "Codes Don't Match" : {
+
+    },
+    "Connect Claude Code" : {
 
     },
     "Connected" : {
@@ -143,9 +154,6 @@
     "Couldn't save" : {
 
     },
-    "CPU %" : {
-
-    },
     "Current" : {
 
     },
@@ -164,13 +172,16 @@
     "Devices…" : {
 
     },
+    "Disconnect" : {
+
+    },
     "Disk used %" : {
 
     },
-    "Don’t Allow" : {
+    "Done" : {
 
     },
-    "Done" : {
+    "Don’t Allow" : {
 
     },
     "Edit" : {
@@ -179,16 +190,22 @@
     "Every %lld minutes" : {
 
     },
-    "Every day at…" : {
+    "Every N minutes" : {
 
     },
-    "Every N minutes" : {
+    "Every day at…" : {
 
     },
     "Example" : {
 
     },
     "Export Diagnostics…" : {
+
+    },
+    "Finish in Terminal, then click Sign In." : {
+
+    },
+    "Finish signing in in your browser, then click Check Now." : {
 
     },
     "Folders with test results" : {
@@ -201,6 +218,9 @@
 
     },
     "History" : {
+
+    },
+    "Install in Terminal…" : {
 
     },
     "It disconnects now and must be paired again to come back." : {
@@ -251,16 +271,22 @@
     "No trusted networks yet. Pairing a device, or Share on This Network in the menu, adds the current one." : {
 
     },
+    "Not Now" : {
+
+    },
     "Not between…" : {
 
     },
     "Not connected" : {
 
     },
-    "Not Now" : {
+    "Not installed" : {
 
     },
     "Not recommended: on public networks other people could try to connect. Paired devices still need their keys." : {
+
+    },
+    "Not signed in. Click Sign In in Terminal…" : {
 
     },
     "Notifications" : {
@@ -278,13 +304,13 @@
     "Outcome" : {
 
     },
-    "Pair a device" : {
-
-    },
     "Pair a Device" : {
 
     },
     "Pair a Device…" : {
+
+    },
+    "Pair a device" : {
 
     },
     "Pairing code" : {
@@ -332,13 +358,16 @@
     "Send to connected devices" : {
 
     },
+    "Settings file unreadable" : {
+
+    },
     "Settings…" : {
 
     },
-    "Share on every network" : {
+    "Share on This Network" : {
 
     },
-    "Share on This Network" : {
+    "Share on every network" : {
 
     },
     "Shortcuts devices may run" : {
@@ -350,6 +379,25 @@
     "Show on this Mac" : {
 
     },
+    "Shows what’s left of your Antigravity quota (Gemini; Claude and GPT) in the Antigravity widget. MacBridge uses Google’s Antigravity CLI: Install runs Google’s installer in Terminal (antigravity.google/cli/install.sh, into ~/.local/bin; your shell profile isn’t changed), and Sign In runs “agy login”, which opens your browser. MacBridge then runs “agy usage --json” at most every 5 minutes while a device shows the widget. It never sees your Google account or sign-in. Devices need the “See activity” permission." : {
+
+    },
+    "Shows your Pro or Max plan’s 5-hour and weekly usage limits, and today’s Claude Code sessions, in the Claude widget. MacBridge adds a status line to Claude Code (~/.claude/settings.json) that saves what Claude Code reports after each reply on this Mac; a status line you already have keeps working. Limits update when Claude Code replies, so use of Claude elsewhere shows at its next reply. Nothing is sent to Anthropic or anywhere else. Devices need the “See activity” permission." : {
+
+    },
+    "Sign In in Terminal…" : {
+
+    },
+    "Signed in. %lld model groups read at %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Signed in. %1$lld model groups read at %2$@."
+          }
+        }
+      }
+    },
     "Started" : {
 
     },
@@ -357,6 +405,9 @@
 
     },
     "Test results, simulators, repositories and running builds. Devices also need the permission in Devices." : {
+
+    },
+    "The Antigravity CLI isn’t installed." : {
 
     },
     "This code has expired, or was used." : {
@@ -424,6 +475,16 @@
     },
     "You can change this later in Devices." : {
 
+    },
+    "“%@” asks for “%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” asks for “%2$@”"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

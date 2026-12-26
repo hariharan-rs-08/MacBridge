@@ -13,6 +13,8 @@ enum Formatting {
             (value / 100).formatted(.percent.precision(.fractionLength(0)))
         case .bytes:
             Int64(max(0, value)).formatted(.byteCount(style: .memory, spellsOutZero: false))
+        case .storage:
+            Int64(max(0, value)).formatted(.byteCount(style: .decimal, spellsOutZero: false))
         case .bytesPerSecond:
             Int64(max(0, value)).formatted(.byteCount(style: .decimal, spellsOutZero: false)) + "/s"
         case .celsius:

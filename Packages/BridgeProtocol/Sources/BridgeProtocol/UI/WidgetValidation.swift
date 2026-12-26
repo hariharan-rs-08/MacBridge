@@ -35,6 +35,8 @@ public struct ValidatedWidget: Sendable, Equatable, Identifiable {
     /// Level 2 metadata (empty or nil from older agents).
     public var summary: String? = nil
     public var symbol: String? = nil
+    /// Level 6: a built-in logo for Add Widget (`BundledIcon`).
+    public var image: String? = nil
     /// Sizes offered, small to large (all three when the agent names none).
     public var sizes: [WidgetSize] = WidgetSize.allCases
     /// Checked layouts per size; sizes without one draw the status's node.
@@ -155,6 +157,7 @@ public enum CatalogLoader {
         guard !usingFallback, rendererLevel >= 2 else { return widget }
         widget.summary = definition.summary.map { String($0.prefix(limits.maxStringLength)) }
         if let symbol = definition.symbol, symbol.count <= 64, isIdentifier(symbol) { widget.symbol = symbol }
+        if let image = definition.image, image.count <= 64, isIdentifier(image) { widget.image = image }
         widget.sizes = definition.offeredSizes
         for (key, node) in definition.layouts ?? [:] {
             guard let size = WidgetSize(rawValue: key) else {
@@ -276,7 +279,7 @@ private struct Walker {
             for (text, name) in badge.symbols ?? [:] { try check(text, path); try checkSymbol(name, path) }
             for text in (badge.levels ?? [:]).keys { try check(text, path) }
         case let .symbol(symbol):
-            try check(symbol.label, path); try checkSymbol(symbol.name, path)
+            try check(symbol.label, path); try checkSymbol(symbol.name, path); try checkSymbol(symbol.image, path)
             if let bind = symbol.bind { try check(bind, path) }
             if let levelBind = symbol.levelBind { try check(levelBind, path) }
         case let .artwork(artwork):
@@ -285,7 +288,7 @@ private struct Walker {
             guard CatalogLoader.isIdentifier(artwork.op), artwork.op.count <= limits.maxStringLength else {
                 throw Violation(message: "invalid artwork operation at \(path)")
             }
-            if let size = artwork.size, !ArtworkNode.sizeRange.contains(size) {
+            if let size = artwork.size, !(artwork.icon == true ? ArtworkNode.iconSizeRange : ArtworkNode.sizeRange).contains(size) {
                 throw Violation(message: "artwork size must be 32–120 at \(path)")
             }
         case let .unknown(type):

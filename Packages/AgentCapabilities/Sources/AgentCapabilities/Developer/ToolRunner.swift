@@ -15,14 +15,16 @@ public enum ToolRunner {
         case failed(Int32)
     }
 
+    /// `directory`: the working folder (default: the app's).
     public static func run(_ executable: String, _ arguments: [String], environment: [String: String] = [:],
-                           timeout: TimeInterval, outputLimit: Int = 1 << 20) async throws(Failure) -> Output {
+                           directory: URL? = nil, timeout: TimeInterval, outputLimit: Int = 1 << 20) async throws(Failure) -> Output {
         let started = Date()
         let tool = URL(fileURLWithPath: executable).lastPathComponent
         let result: Result<Output, Failure> = await withCheckedContinuation { continuation in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: executable)
             process.arguments = arguments
+            if let directory { process.currentDirectoryURL = directory }
             process.environment = ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(), "LANG": "en_US.UTF-8"].merging(environment) { _, new in new }
             let pipe = Pipe()
             process.standardOutput = pipe

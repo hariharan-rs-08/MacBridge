@@ -25,6 +25,9 @@ extension OperationID {
     public static let mediaAppCommand: OperationID = "media.app.command"
     /// The current song's album cover, by the id in `media.artworkID`.
     public static let mediaArtwork: OperationID = "media.artwork"
+    /// An app's icon (Open Apps, Running Apps; level 6): `ArtworkRequest`
+    /// with the bundle ID as `id`, answered with `Artwork` (a PNG).
+    public static let appsIcon: OperationID = "apps.icon"
     public static let shortcutsRun: OperationID = "shortcuts.run"
     public static let grantsRequest: OperationID = "grants.request"
     public static let commandOutcome: OperationID = "command.outcome"
@@ -125,13 +128,15 @@ public struct MediaKeyPress: BridgeBody {
     public init(key: String) { self.key = key }
 }
 
-/// `media.artwork` request: the id from `media.artworkID`.
+/// `media.artwork` request: the id from `media.artworkID`; `apps.icon`: a
+/// bundle ID from `apps.launchable` or `apps.running`.
 public struct ArtworkRequest: BridgeBody {
     public var id: String
     public init(id: String) { self.id = id }
 }
 
 /// `media.artwork` answer: a JPEG of at most `maxBytes`, 240 px or less.
+/// `apps.icon` answer: a PNG (transparent), 96 px; `jpeg` holds it all the same.
 public struct Artwork: BridgeBody {
     public static let maxBytes = 64 * 1024
     public var id: String

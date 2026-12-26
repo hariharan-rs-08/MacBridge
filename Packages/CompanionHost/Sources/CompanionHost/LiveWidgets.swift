@@ -52,9 +52,10 @@ public final class LiveWidgets: WidgetDataSource {
     private var actionStates: [String: ActionState] = [:]
     /// Bumped per action so an old "done" timer doesn't clear a newer state.
     private var actionGeneration: [String: Int] = [:]
-    /// Album covers by id, newest last (at most `artworkCacheSize`).
-    @ObservationIgnored private var artworks: [(id: String, data: Data)] = []
-    static let artworkCacheSize = 8
+    /// Album covers and app icons by operation and id, newest last (at most
+    /// `artworkCacheSize`: a few covers and the icons of the app lists).
+    @ObservationIgnored private var artworks: [(key: String, data: Data)] = []
+    static let artworkCacheSize = 64
 
     public struct ConfirmationRequest: Identifiable, Sendable {
         public let id = UUID()
@@ -382,18 +383,19 @@ public final class LiveWidgets: WidgetDataSource {
     public func isPending(_ operation: String) -> Bool { pending.contains(operation) }
 
     public func artwork(op: String, id: String) async -> Data? {
-        if let cached = artworks.first(where: { $0.id == id }) { return cached.data }
+        let key = "\(op)|\(id)"
+        if let cached = artworks.first(where: { $0.key == key }) { return cached.data }
         guard let session, availableOperations.contains(op) else { return nil }
         do {
             let answer = try await session.request(OperationID(rawValue: op), ArtworkRequest(id: id), as: Artwork.self)
             guard answer.id == id, answer.jpeg.count <= Artwork.maxBytes else { return nil }
-            artworks.removeAll { $0.id == id }
-            artworks.append((id, answer.jpeg))
+            artworks.removeAll { $0.key == key }
+            artworks.append((key, answer.jpeg))
             if artworks.count > Self.artworkCacheSize { artworks.removeFirst(artworks.count - Self.artworkCacheSize) }
-            Log.widgets.debug("Album cover \(id, privacy: .public) fetched (\(answer.jpeg.count, privacy: .public) bytes)")
+            Log.widgets.debug("Picture \(op, privacy: .public) \(id, privacy: .public) fetched (\(answer.jpeg.count, privacy: .public) bytes)")
             return answer.jpeg
         } catch {
-            Log.widgets.info("Album cover \(id, privacy: .public) not fetched: \(String(describing: error), privacy: .public)")
+            Log.widgets.info("Picture \(op, privacy: .public) \(id, privacy: .public) not fetched: \(String(describing: error), privacy: .public)")
             return nil
         }
     }

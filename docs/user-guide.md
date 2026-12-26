@@ -37,6 +37,21 @@ Settings.
   and an app colour (MacBridge, Black, Blue, Orange, Purple, Pink). They
   change buttons, charts and controls on this device only; warnings and
   delete buttons keep their own colours.
+- **Claude widget** (Pro, Max or Ultra plan): on the Mac, open **Settings ›
+  Claude** and click **Connect Claude Code**. MacBridge adds a status line
+  to Claude Code; after Claude Code's next reply the widget shows the
+  5-hour and weekly usage limits (green, orange from 75%, red from 90%)
+  and when they reset, in small or medium. Limits update when Claude Code replies, so use of
+  Claude on the web or in the apps shows at its next reply. **Disconnect**
+  puts your previous status line back and deletes the saved data.
+- **Antigravity widget:** on the Mac, open **Settings › Antigravity**. If
+  the Antigravity CLI isn't installed, **Install in Terminal…** runs
+  Google's installer (into `~/.local/bin`, your shell profile isn't
+  changed); then **Sign In in Terminal…** runs `agy login` (your browser
+  opens) and **Check Now** confirms. The widget shows how much of the 5-hour
+  and weekly quota is used for the model group closest to a limit (named
+  in the title row), coloured like Claude's, read at most every 5 minutes
+  while a device shows it.
 - **Menu (•••) › Automations / Alerts** on the iPhone; **Automations…** on
   the Mac to create them.
 

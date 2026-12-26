@@ -11,14 +11,27 @@ public protocol MetricReader: Sendable {
 /// The real Mac (S6 readers).
 public final class SystemMetricReader: MetricReader, @unchecked Sendable {
     private let lock = NSLock()
-    private var lastTicks: [CPUTicks]?
-    private var lastNetwork: (at: TimeInterval, rx: UInt64, tx: UInt64)?
-    private var lastInterfaces: [String: InterfaceCounters] = [:]
-    private var lastDisk: (at: TimeInterval, read: UInt64, written: UInt64)?
+    private var lastTicks: (at: TimeInterval, value: [CPUTicks])?
+    private var lastNetwork: (at: TimeInterval, value: [String: InterfaceCounters])?
+    private var lastDisk: (at: TimeInterval, value: [UInt64: DriveCounters])?
+    /// The last answer per rate group, given again for a read within
+    /// `minimumWindow` (two reads milliseconds apart give noise).
+    private var lastAnswer: [MetricGroup: (at: TimeInterval, values: [MetricValue])] = [:]
+    private let uptime: @Sendable () -> TimeInterval
+
+    /// A rate over less than this is noise: the last answer is reused.
+    static let minimumWindow: TimeInterval = 0.2
+    /// A rate over more than this isn't "now" (nobody watched for an hour):
+    /// the baseline starts again. Above the slowest interval (60 s).
+    static let maximumWindow: TimeInterval = 75
+    /// Groups whose values are rates between two reads.
+    public static let rateGroups: Set<MetricGroup> = [.cpu, .network, .disk]
     /// Failure kinds already logged: each is logged once, not per sample.
     private var reportedFailures: Set<String> = []
 
-    public init() {}
+    public init(uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.uptime = uptime
+    }
 
     /// Logs a reader failure the first time it happens (called under `lock`).
     private func reportOnce(_ kind: String) {
@@ -28,23 +41,37 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
 
     public func read(_ group: MetricGroup) -> [MetricValue] {
         lock.withLock {
-            switch group {
-            case .cpu: cpu()
+            let now = uptime()
+            let isRate = Self.rateGroups.contains(group)
+            if isRate, let last = lastAnswer[group], now - last.at < Self.minimumWindow { return last.values }
+            let values: [MetricValue] = switch group {
+            case .cpu: cpu(now)
             case .memory: memory()
-            case .network: network()
-            case .disk: disk()
+            case .network: network(now)
+            case .disk: disk(now)
             case .power: power()
             case .thermal: [MetricValue(id: "thermal.state", value: .level(PowerSampler.thermal), source: "ProcessInfo.thermalState")]
             case .unknown: []
             }
+            if isRate { lastAnswer[group] = (now, values) }
+            return values
         }
     }
 
-    private func cpu() -> [MetricValue] {
+    /// Seconds since `baseline`, when it is recent enough for a rate "now".
+    private static func window<T>(_ baseline: (at: TimeInterval, value: T)?, now: TimeInterval) -> (seconds: TimeInterval, value: T)? {
+        guard let baseline else { return nil }
+        let seconds = now - baseline.at
+        guard seconds >= minimumWindow, seconds <= maximumWindow else { return nil }
+        return (seconds, baseline.value)
+    }
+
+    private func cpu(_ now: TimeInterval) -> [MetricValue] {
         let ticks = CPUSampler.ticks()
         if ticks.isEmpty { reportOnce("cpu (host_processor_info)") }
-        defer { lastTicks = ticks }
-        guard let previous = lastTicks, previous.count == ticks.count, !ticks.isEmpty else {
+        let baseline = Self.window(lastTicks, now: now)
+        lastTicks = ticks.isEmpty ? nil : (now, ticks)
+        guard let previous = baseline?.value, previous.count == ticks.count, !ticks.isEmpty else {
             return ["cpu.total", "cpu.user", "cpu.system", "cpu.idle"].map {
                 MetricValue(id: $0, value: nil, availability: .unsupported, source: "host_processor_info")
             }
@@ -79,58 +106,81 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
         ]
     }
 
-    private func network() -> [MetricValue] {
-        // Physical interfaces only: tunnels carry the same bytes again.
+    private func network(_ now: TimeInterval) -> [MetricValue] {
+        // Physical interfaces only: tunnels and bridges carry the same bytes again.
         let counters = NetworkSampler.counters().filter { $0.key.hasPrefix("en") }
         if counters.isEmpty { reportOnce("network (no en* interface counters)") }
-        let rx = counters.values.reduce(0) { $0 &+ $1.rx }, tx = counters.values.reduce(0) { $0 &+ $1.tx }
-        let now = ProcessInfo.processInfo.systemUptime
-        defer { lastNetwork = (now, rx, tx) }
-        guard let last = lastNetwork, now > last.at else {
-            lastInterfaces = counters
+        let baseline = Self.window(lastNetwork, now: now)
+        lastNetwork = (now, counters)
+        guard let (seconds, before) = baseline else {
             return ["net.rx", "net.tx"].map { MetricValue(id: $0, value: nil, availability: .unsupported, source: "IFMIB_IFDATA") }
         }
-        let seconds = now - last.at
-        defer { lastInterfaces = counters }
+        // Per interface, and only interfaces in both reads: one that came or
+        // went (a USB Ethernet adapter) must not show as a jump in the total.
+        let deltas = Self.networkDeltas(before: before, now: counters)
         var values = [
-            MetricValue(id: "net.rx", value: .bytesPerSecond(Double(rx &- last.rx) / seconds), source: "IFMIB_IFDATA"),
-            MetricValue(id: "net.tx", value: .bytesPerSecond(Double(tx &- last.tx) / seconds), source: "IFMIB_IFDATA"),
+            MetricValue(id: "net.rx", value: .bytesPerSecond(Double(deltas.values.reduce(0) { $0 + $1.rx }) / seconds), source: "IFMIB_IFDATA"),
+            MetricValue(id: "net.tx", value: .bytesPerSecond(Double(deltas.values.reduce(0) { $0 + $1.tx }) / seconds), source: "IFMIB_IFDATA"),
         ]
-        for (name, now) in counters.sorted(by: { $0.key < $1.key }) {
-            guard let before = lastInterfaces[name] else { continue }
-            values.append(MetricValue(id: "net.\(name).rx", value: .bytesPerSecond(Double(now.rx &- before.rx) / seconds), source: "IFMIB_IFDATA"))
-            values.append(MetricValue(id: "net.\(name).tx", value: .bytesPerSecond(Double(now.tx &- before.tx) / seconds), source: "IFMIB_IFDATA"))
+        for (name, delta) in deltas.sorted(by: { $0.key < $1.key }) {
+            values.append(MetricValue(id: "net.\(name).rx", value: .bytesPerSecond(Double(delta.rx) / seconds), source: "IFMIB_IFDATA"))
+            values.append(MetricValue(id: "net.\(name).tx", value: .bytesPerSecond(Double(delta.tx) / seconds), source: "IFMIB_IFDATA"))
         }
         return values
     }
 
-    private func disk() -> [MetricValue] {
+    /// Bytes moved per interface between two reads. A counter that went
+    /// down was reset (the interface came back): it counts from zero.
+    static func networkDeltas(before: [String: InterfaceCounters], now: [String: InterfaceCounters]) -> [String: InterfaceCounters] {
+        var result: [String: InterfaceCounters] = [:]
+        for (name, current) in now {
+            guard let previous = before[name] else { continue }
+            result[name] = InterfaceCounters(rx: current.rx >= previous.rx ? current.rx - previous.rx : current.rx,
+                                             tx: current.tx >= previous.tx ? current.tx - previous.tx : current.tx)
+        }
+        return result
+    }
+
+    private func disk(_ now: TimeInterval) -> [MetricValue] {
         var values: [MetricValue] = []
-        if let capacity = DiskSampler.capacity() {
+        let boot = DiskSampler.capacity()
+        if let boot {
             // The startup volume, unsuffixed (renderer level 1 widgets).
-            values += Self.capacityValues(capacity, suffix: "")
+            values += Self.capacityValues(boot, suffix: "")
         } else {
             reportOnce("disk capacity (volume resource values)")
         }
         // Every mounted local volume, by ID (Disk's volume option).
         for volume in DiskSampler.volumes() {
-            guard let capacity = volume.path == "/" ? DiskSampler.capacity() : DiskSampler.capacity(of: volume.path) else { continue }
+            guard let capacity = volume.path == "/" ? boot : DiskSampler.capacity(of: volume.path) else { continue }
             values += Self.capacityValues(capacity, suffix: "." + volume.id)
         }
-        let io = DiskSampler.ioBytes()
-        let now = ProcessInfo.processInfo.systemUptime
-        if let last = lastDisk, now > last.at {
-            let seconds = now - last.at
-            values.append(MetricValue(id: "disk.read", value: .bytesPerSecond(Double(io.read &- last.read) / seconds), source: "IOBlockStorageDriver"))
-            values.append(MetricValue(id: "disk.write", value: .bytesPerSecond(Double(io.written &- last.written) / seconds), source: "IOBlockStorageDriver"))
+        let drives = DiskSampler.driveCounters()
+        let baseline = Self.window(lastDisk, now: now)
+        lastDisk = (now, drives)
+        guard let (seconds, before) = baseline else {
+            return values + ["disk.read", "disk.write"].map { MetricValue(id: $0, value: nil, availability: .unsupported, source: "IOBlockStorageDriver") }
         }
-        lastDisk = (now, io.read, io.written)
+        // Per drive, and only drives in both reads: a disk attached or
+        // ejected in between must not show as a jump.
+        var read: UInt64 = 0, written: UInt64 = 0
+        for (id, current) in drives {
+            guard let previous = before[id] else { continue }
+            read += current.read >= previous.read ? current.read - previous.read : 0
+            written += current.written >= previous.written ? current.written - previous.written : 0
+        }
+        values.append(MetricValue(id: "disk.read", value: .bytesPerSecond(Double(read) / seconds), source: "IOBlockStorageDriver"))
+        values.append(MetricValue(id: "disk.write", value: .bytesPerSecond(Double(written) / seconds), source: "IOBlockStorageDriver"))
         return values
     }
 
     /// `disk.total`, `disk.available`, `disk.used` (bytes), `disk.usedPercent`, with `suffix` (".boot", ".<uuid>").
     static func capacityValues(_ capacity: DiskCapacity, suffix: String) -> [MetricValue] {
-        let total = max(0, capacity.total), available = max(0, min(capacity.availableForImportantUsage, capacity.total))
+        // "Available" as Finder shows it (purgeable space counts as free).
+        // Some volumes (exFAT, some USB drives) report 0 for that: then what
+        // is free right now, or they would all show as 100% used.
+        let free = capacity.availableForImportantUsage > 0 ? capacity.availableForImportantUsage : capacity.availableNow
+        let total = max(0, capacity.total), available = max(0, min(free, capacity.total))
         let used = total > 0 ? Double(total - available) / Double(total) * 100 : 0
         return [
             MetricValue(id: "disk.total" + suffix, value: .bytes(UInt64(total)), source: "volumeTotalCapacity"),

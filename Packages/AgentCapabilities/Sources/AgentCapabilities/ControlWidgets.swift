@@ -117,7 +117,9 @@ public enum ControlWidgets {
         limit: 1, emptyText: ""))
 
     static let playingMedium: UINode = .stack(StackNode(axis: .vertical, spacing: .medium, children: [
-        .stack(StackNode(axis: .horizontal, spacing: .medium, children: [artwork, songLines, mediaButtons])),
+        // The buttons at the trailing edge, also beside the short "Not
+        // playing" text (level 6 `spread`; older companions draw them after the text).
+        .stack(StackNode(axis: .horizontal, spacing: .medium, children: [artwork, songLines, mediaButtons], spread: true)),
         volumeRow, volumeFixed,
     ]))
 
@@ -199,36 +201,55 @@ public enum ControlWidgets {
         summary: "Run Shortcuts you chose on the Mac", symbol: "square.stack.3d.up", sizes: [.small],
         layouts: [.small: shortcutsList(limit: 2, showsAll: true)])
 
-    public static let launcher = WidgetDefinition(
-        id: "apps.launcher", title: "Open Apps",
-        root: .list(ListNode(bind: .collection("apps.launchable"), row: .stack(StackNode(axis: .horizontal, children: [
+    /// The app's icon before its name (level 6), from `apps.icon`.
+    static let appIcon: UINode = .artwork(ArtworkNode(bind: .item("id"), op: OperationID.appsIcon.rawValue, placeholder: "app.dashed",
+                                                      label: "App icon", size: 30, icon: true))
+
+    /// One button: Open while the app is closed, Quit while it runs (level 2;
+    /// older companions show both).
+    static func launcherRow(icon: Bool) -> UINode {
+        .stack(StackNode(axis: .horizontal, children: (icon ? [appIcon] : []) + [
             .value(ValueNode(bind: .item("label"), format: .number)),
             .badge(BadgeNode(bind: .item("status"))),
-            // One button: Open while the app is closed, Quit while it runs
-            // (level 2; older companions show both).
             .stack(StackNode(axis: .horizontal, children: [
                 .button(ButtonNode(label: "Open", symbol: "arrow.up.forward.app", action: ActionRef(op: "apps.launch", params: ["bundleID": .string("$item.id")]))),
             ], whenItem: "notRunning")),
             .stack(StackNode(axis: .horizontal, children: [
                 .button(ButtonNode(label: "Quit", symbol: "xmark.circle", action: ActionRef(op: "processes.quit", params: ["bundleID": .string("$item.id")]))),
             ], whenItem: "running")),
-        ])), limit: 30, emptyText: "Choose apps in MacBridge Settings on the Mac.")),
+        ]))
+    }
+
+    static func launcherList(icon: Bool) -> UINode {
+        .list(ListNode(bind: .collection("apps.launchable"), row: launcherRow(icon: icon), limit: 30,
+                       emptyText: "Choose apps in MacBridge Settings on the Mac."))
+    }
+
+    public static let launcher = WidgetDefinition(
+        id: "apps.launcher", minRendererLevel: 6, title: "Open Apps",
+        root: launcherList(icon: true),
+        // Companions before level 6: the rows without icons.
+        fallback: launcherList(icon: false),
         summary: "Open and quit the apps you chose", symbol: "square.grid.2x2", sizes: [.medium])
 
-    static let runningRow: UINode = .stack(StackNode(axis: .horizontal, children: [
-        .value(ValueNode(bind: .item("label"), format: .number)),
-        .button(ButtonNode(label: "Quit", symbol: "xmark.circle", action: ActionRef(op: "processes.quit", params: ["bundleID": .string("$item.id")]))),
-    ]))
+    static func runningRow(icon: Bool) -> UINode {
+        .stack(StackNode(axis: .horizontal, children: (icon ? [appIcon] : []) + [
+            .value(ValueNode(bind: .item("label"), format: .number)),
+            .button(ButtonNode(label: "Quit", symbol: "xmark.circle", action: ActionRef(op: "processes.quit", params: ["bundleID": .string("$item.id")]))),
+        ]))
+    }
 
     /// Medium shows 4 apps and Large 9; "All N" opens the rest.
     static func runningList(limit: Int) -> UINode {
-        .list(ListNode(label: "Running Apps", bind: .collection("apps.running"), row: runningRow, limit: limit,
+        .list(ListNode(label: "Running Apps", bind: .collection("apps.running"), row: runningRow(icon: true), limit: limit,
                        emptyText: "No apps are open.", showsAll: true))
     }
 
     public static let running = WidgetDefinition(
-        id: "apps.running", title: "Running Apps",
-        root: .list(ListNode(bind: .collection("apps.running"), row: runningRow, limit: 30, emptyText: "No apps are open.")),
+        id: "apps.running", minRendererLevel: 6, title: "Running Apps",
+        root: .list(ListNode(bind: .collection("apps.running"), row: runningRow(icon: true), limit: 30, emptyText: "No apps are open.")),
+        // Companions before level 6: the rows without icons.
+        fallback: .list(ListNode(bind: .collection("apps.running"), row: runningRow(icon: false), limit: 30, emptyText: "No apps are open.")),
         summary: "Quit apps that are open on the Mac", symbol: "macwindow.on.rectangle", sizes: [.medium, .large],
         layouts: [.medium: runningList(limit: 4), .large: runningList(limit: 9)])
 

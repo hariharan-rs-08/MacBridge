@@ -101,25 +101,31 @@ public enum MonitoringWidgets {
         .picker("volume", "Disk", default: DiskVolume.bootID, from: .state("disk.volumes")),
         .toggle("freeFirst", "Show free space first", default: false),
         .slider("warnBelow", "Warn when free space is under", default: 50_000_000_000,
+                // `bytes`: the options sheet shows it in Finder units already,
+                // and level 4 companions don't know `storage`.
                 range: 10_000_000_000...200_000_000_000, step: 10_000_000_000, format: .bytes,
                 sentence: "Warn when free space is under {value}"),
     ]
 
     static func diskMetric(_ name: String) -> DataBinding { .metric("disk.\(name).$config.volume") }
-    static let diskFree: UINode = .value(ValueNode(label: "Free", bind: diskMetric("available"), format: .bytes,
-                                                   thresholds: [Threshold(below: 50_000_000_000, level: .warning, configKey: "warnBelow")]))
-    static let diskUsed: UINode = .value(ValueNode(label: "Used", bind: diskMetric("used"), format: .bytes))
     static let diskBar: UINode = .progress(ProgressNode(label: "Used", bind: diskMetric("usedPercent"), range: [0, 100], format: .percent))
-    /// Free then used, or used then free (`freeFirst`).
-    static let diskSpace: [UINode] = [
-        .stack(StackNode(axis: .vertical, spacing: .small, children: [diskFree, diskUsed], when: ConfigCondition(key: "freeFirst", equals: .bool(true)))),
-        .stack(StackNode(axis: .vertical, spacing: .small, children: [diskUsed, diskFree], when: ConfigCondition(key: "freeFirst", equals: .bool(false)))),
-    ]
-    static let diskSize: UINode = .value(ValueNode(label: "Size", bind: diskMetric("total"), format: .bytes))
-    static let diskMedium = vstack(diskSpace + [diskBar, diskSize])
+    /// Free and used (in the `freeFirst` order), the bar and the size.
+    /// `storage` sizes match Finder (1 GB = 1000³ bytes); level 4
+    /// companions get `bytes` (1024³) in the fallback.
+    static func diskCard(_ format: ValueFormat) -> UINode {
+        let free: UINode = .value(ValueNode(label: "Free", bind: diskMetric("available"), format: format,
+                                            thresholds: [Threshold(below: 50_000_000_000, level: .warning, configKey: "warnBelow")]))
+        let used: UINode = .value(ValueNode(label: "Used", bind: diskMetric("used"), format: format))
+        return vstack([
+            .stack(StackNode(axis: .vertical, spacing: .small, children: [free, used], when: ConfigCondition(key: "freeFirst", equals: .bool(true)))),
+            .stack(StackNode(axis: .vertical, spacing: .small, children: [used, free], when: ConfigCondition(key: "freeFirst", equals: .bool(false)))),
+            diskBar,
+            .value(ValueNode(label: "Size", bind: diskMetric("total"), format: format)),
+        ])
+    }
 
     public static let disk = WidgetDefinition(
-        id: "disk.overview", title: "Disk",
+        id: "disk.overview", minRendererLevel: 5, title: "Disk",
         // Level 1: the startup volume, no options.
         root: vstack([
             .progress(ProgressNode(label: "Used", bind: .metric("disk.usedPercent"), range: [0, 100], format: .percent)),
@@ -127,11 +133,10 @@ public enum MonitoringWidgets {
             .value(ValueNode(label: "Read", bind: .metric("disk.read"), format: .bytesPerSecond)),
             .value(ValueNode(label: "Write", bind: .metric("disk.write"), format: .bytesPerSecond)),
         ]),
+        // Level 4 companions keep sizes in 1024³ units.
+        fallback: diskCard(.bytes),
         summary: "Space used and free", symbol: "internaldrive", sizes: [.small, .medium],
-        layouts: [
-            .small: vstack(diskSpace + [diskBar, diskSize]),
-            .medium: diskMedium,
-        ],
+        layouts: [.small: diskCard(.storage), .medium: diskCard(.storage)],
         options: diskOptions)
 
     // MARK: - Battery

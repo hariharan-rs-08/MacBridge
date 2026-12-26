@@ -205,6 +205,17 @@ struct DashboardGrid: View {
                 Button("Move Later") { nudge(entry.id, by: 1) }
             }
         }
+        // Long press outside editing: Remove Widget, red with its icon (2026-12-26).
+        .contextMenu {
+            if !editing {
+                Button(role: .destructive) {
+                    remove(entry.id)
+                } label: {
+                    Label("Remove Widget", systemImage: "trash")
+                }
+                .tint(Theme.critical)
+            }
+        }
         .overlay(alignment: .topLeading) {
             if editing && !lifted {
                 RemoveWidgetButton(title: title) { remove(entry.id) }

@@ -23,6 +23,8 @@ MacBridge connects your iPhone or iPad to your own Mac on your own network
 | Webhook secrets | Mac Keychain | Shown once |
 | Audit log | `…/MacBridge/Audit/` | Who did what, outcome; no command contents; 30 days |
 | Offline copy of dashboards | iPhone app container | No keys or addresses |
+| Claude Code status (Claude widget, only after **Connect**) | `…/MacBridge/ClaudeCode/sessions/` (one file per session, newest only) | What Claude Code gives its status line: model, project folder, cost estimate, context use, plan usage limits. Deleted after 8 days or on **Disconnect**; sent only to paired devices with "See activity" |
+| Antigravity quota (Antigravity widget) | In memory only | Read with Google's `agy usage --json`; agy keeps its own sign-in in the Keychain, which MacBridge never reads. `…/MacBridge/Antigravity/` holds agy's working folder and the Terminal scripts for installing and signing in |
 
 ## Diagnostics
 

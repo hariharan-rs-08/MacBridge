@@ -76,7 +76,7 @@ struct MetricsHubTests {
     @Test func realReadersOnThisMac() async throws {
         let reader = SystemMetricReader()
         #expect(reader.read(.cpu).first?.availability == .unsupported, "CPU needs two samples")
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(300))
         let cpu = reader.read(.cpu)
         guard case let .percent(total)? = cpu.first(where: { $0.id == "cpu.total" })?.value else { Issue.record("no cpu.total"); return }
         #expect((0...100).contains(total))
@@ -127,7 +127,7 @@ struct OverheadTests {
         let reader = SystemMetricReader()
         _ = reader.read(.cpu)
         _ = reader.read(.network)
-        try await Task.sleep(for: .milliseconds(200))
+        try await Task.sleep(for: .milliseconds(300))
         let cpu = reader.read(.cpu)
         let cores = cpu.filter { $0.id.hasPrefix("cpu.core.") }
         guard case let .count(count)? = cpu.first(where: { $0.id == "cpu.cores" })?.value else { Issue.record("no core count"); return }

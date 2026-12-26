@@ -137,7 +137,8 @@ struct WidgetOptionsSheet: View {
         switch format {
         case .percent?:
             (value / 100).formatted(.percent.precision(.fractionLength(0)))
-        case .bytes?:
+        case .bytes?, .storage?:
+            // Option values are disk sizes so far: Finder units.
             Int64(max(0, value)).formatted(.byteCount(style: .file, spellsOutZero: false))
         case .bytesPerSecond?:
             Int64(max(0, value)).formatted(.byteCount(style: .decimal, spellsOutZero: false)) + "/s"

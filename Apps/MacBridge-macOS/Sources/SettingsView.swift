@@ -20,6 +20,10 @@ struct SettingsView: View {
                 .tabItem { Label("Controls", systemImage: "slider.horizontal.3") }
             DeveloperSettingsView(developer: developer)
                 .tabItem { Label("Developer", systemImage: "hammer") }
+            ClaudeSettingsView(usage: FeatureHandlers.claudeUsage)
+                .tabItem { Label("Claude", systemImage: "sparkle") }
+            AntigravitySettingsView(usage: FeatureHandlers.antigravityUsage)
+                .tabItem { Label("Antigravity", systemImage: "atom") }
         }
         .frame(width: 560, height: 460)
     }
@@ -198,5 +202,153 @@ struct DeveloperSettingsView: View {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         return panel.runModal() == .OK ? panel.url : nil
+    }
+}
+
+/// Claude widget: connects Claude Code's status line (ClaudeCodeLink).
+struct ClaudeSettingsView: View {
+    let usage: ClaudeUsageState
+    private let link = ClaudeCodeLink()
+    @State private var status: ClaudeCodeLink.Status = .notConnected
+    @State private var problem: String?
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Claude Code") {
+                    switch status {
+                    case .connected: Text("Connected")
+                    case .notConnected: Text("Not connected")
+                    case .unreadableSettings: Text("Settings file unreadable").foregroundStyle(.red)
+                    }
+                }
+                if status == .connected {
+                    Button("Disconnect") { change { try link.disconnect() } }
+                } else {
+                    Button("Connect Claude Code") { change { try link.connect() } }
+                        .disabled(status == .unreadableSettings)
+                }
+                if let problem {
+                    Text(problem).foregroundStyle(.red)
+                }
+            } footer: {
+                Text("""
+                Shows your Pro or Max plan’s 5-hour and weekly usage limits, and today’s Claude Code sessions, in the \
+                Claude widget. MacBridge adds a status line to Claude Code (~/.claude/settings.json) that saves what \
+                Claude Code reports after each reply on this Mac; a status line you already have keeps working. \
+                Limits update when Claude Code replies, so use of Claude elsewhere shows at its next reply. Nothing \
+                is sent to Anthropic or anywhere else. Devices need the “See activity” permission.
+                """)
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { status = link.status }
+    }
+
+    private func change(_ action: () throws -> Void) {
+        do {
+            try action()
+            problem = nil
+        } catch {
+            problem = error.localizedDescription
+            Log.ui.error("Claude Code link change failed: \(error.localizedDescription, privacy: .public)")
+        }
+        status = link.status
+        usage.linkChanged()
+        Log.ui.info("Claude Code link is now \(String(describing: status), privacy: .public)")
+    }
+}
+
+/// Antigravity widget: finds Google's `agy`, installs it and signs in
+/// through Terminal (visible to the person), and checks the quota.
+struct AntigravitySettingsView: View {
+    let usage: AntigravityUsageState
+    private let cli = AntigravityCLI()
+    @State private var installedAt: String?
+    @State private var checking = false
+    @State private var summary: String?
+    @State private var problem: String?
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Antigravity CLI") {
+                    Text(installedAt.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? String(localized: "Not installed"))
+                }
+                if installedAt == nil {
+                    Button("Install in Terminal…") { openInTerminal(.install) }
+                } else {
+                    Button("Sign In in Terminal…") { openInTerminal(.signIn) }
+                }
+                HStack {
+                    Button("Check Now") { check() }
+                        .disabled(checking || installedAt == nil)
+                    if checking { ProgressView().controlSize(.small) }
+                }
+                if let summary { Text(summary) }
+                if let problem { Text(problem).foregroundStyle(.red) }
+            } footer: {
+                Text("""
+                Shows what’s left of your Antigravity quota (Gemini; Claude and GPT) in the Antigravity widget. \
+                MacBridge uses Google’s Antigravity CLI: Install runs Google’s installer in Terminal \
+                (antigravity.google/cli/install.sh, into ~/.local/bin; your shell profile isn’t changed), and \
+                Sign In runs “agy login”, which opens your browser. MacBridge then runs “agy usage --json” at most \
+                every 5 minutes while a device shows the widget. It never sees your Google account or sign-in. \
+                Devices need the “See activity” permission.
+                """)
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear {
+            installedAt = cli.executable
+            if let last = usage.lastRead { describe(last.result, at: last.at) }
+        }
+    }
+
+    private func openInTerminal(_ task: AntigravityCLI.TerminalTask) {
+        do {
+            let script = try cli.terminalScript(task)
+            let configuration = NSWorkspace.OpenConfiguration()
+            if let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") {
+                NSWorkspace.shared.open([script], withApplicationAt: terminal, configuration: configuration)
+            } else {
+                NSWorkspace.shared.open(script)
+            }
+            problem = nil
+            summary = task == .install
+                ? String(localized: "Finish in Terminal, then click Sign In.")
+                : String(localized: "Finish signing in in your browser, then click Check Now.")
+            Log.ui.info("Opened Terminal for Antigravity (\(task == .install ? "install" : "sign in", privacy: .public))")
+        } catch {
+            problem = error.localizedDescription
+            Log.ui.error("Couldn't open Terminal for Antigravity: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    private func check() {
+        checking = true
+        Task {
+            let result = await usage.checkNow()
+            checking = false
+            installedAt = cli.executable
+            describe(result, at: Date())
+        }
+    }
+
+    private func describe(_ result: Result<AntigravityUsage, AntigravityProblem>, at date: Date) {
+        switch result {
+        case let .success(read):
+            problem = nil
+            summary = String(localized: "Signed in. \(read.groups.count) model groups read at \(date.formatted(date: .omitted, time: .shortened)).")
+        case .failure(.notInstalled):
+            summary = nil
+            problem = String(localized: "The Antigravity CLI isn’t installed.")
+        case .failure(.signedOut):
+            summary = nil
+            problem = String(localized: "Not signed in. Click Sign In in Terminal…")
+        case let .failure(.failed(message)):
+            summary = nil
+            problem = message
+        }
     }
 }

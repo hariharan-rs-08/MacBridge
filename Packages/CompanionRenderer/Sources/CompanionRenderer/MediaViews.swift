@@ -235,12 +235,40 @@ struct MarqueeText: View {
 struct ArtworkView: View {
     let node: ArtworkNode
     let source: any WidgetDataSource
+    var row: Row? = nil
     @State private var loaded: (id: String, image: Image)?
 
     var body: some View {
-        let id = currentText(node.bind, source) ?? ""
+        let id = currentText(node.bind, source, row: row) ?? ""
+        if node.icon == true {
+            iconBody(id)
+        } else {
+            artworkBody(id)
+        }
+    }
+
+    /// Level 6: an app icon as macOS draws it; a plain symbol until it arrives.
+    private func iconBody(_ id: String) -> some View {
+        let side = CGFloat(min(max(node.size ?? 30, ArtworkNode.iconSizeRange.lowerBound), ArtworkNode.iconSizeRange.upperBound))
+        return ZStack {
+            if !id.isEmpty, let loaded, loaded.id == id {
+                loaded.image.resizable().interpolation(.high).scaledToFit()
+            } else {
+                Image(systemName: node.placeholder)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(side * 0.18)
+                    .foregroundStyle(Theme.secondaryLabel)
+            }
+        }
+        .frame(width: side, height: side)
+        .accessibilityHidden(true)      // the row's name says which app
+        .task(id: id) { await load(id) }
+    }
+
+    private func artworkBody(_ id: String) -> some View {
         let side = CGFloat(min(max(node.size ?? 60, ArtworkNode.sizeRange.lowerBound), ArtworkNode.sizeRange.upperBound))
-        ZStack {
+        return ZStack {
             if !id.isEmpty, let loaded {
                 // The previous cover stays until the next one arrives.
                 loaded.image.resizable().scaledToFill()
@@ -262,7 +290,7 @@ struct ArtworkView: View {
     }
 
     private func accessibilityText(id: String) -> String {
-        guard let labelBind = node.labelBind, let title = currentText(labelBind, source), !title.isEmpty else { return node.label }
+        guard let labelBind = node.labelBind, let title = currentText(labelBind, source, row: row), !title.isEmpty else { return node.label }
         return "\(node.label), \(title)"
     }
 

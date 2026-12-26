@@ -196,6 +196,9 @@ public protocol SystemControls: Sendable {
     func launch(bundleID: String) async throws(ControlError)
     /// Regular (Dock) apps only.
     func runningApps() -> [RunningApp]
+    /// The app's icon as a 96 px PNG (Open Apps, Running Apps), nil when
+    /// the app isn't installed.
+    func appIcon(bundleID: String) -> Data?
     func quit(bundleID: String, force: Bool) throws(ControlError)
 
     func isInstalled(bundleID: String) -> Bool
@@ -323,6 +326,7 @@ public final class FakeSystemControls: SystemControls, @unchecked Sendable {
 
 extension SystemControls {
     public func nowPlayingArtwork() async -> NowPlayingArtwork? { nil }
+    public func appIcon(bundleID: String) -> Data? { nil }
     public func isRunning(bundleID: String) -> Bool { runningApps().contains { $0.bundleID == bundleID } }
     public func requestAccessibility() {}
 }

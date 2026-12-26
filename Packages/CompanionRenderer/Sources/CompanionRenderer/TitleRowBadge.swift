@@ -1,5 +1,10 @@
 import BridgeProtocol
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#else
+import AppKit
+#endif
 
 // The card's title row can carry data (level 3 and 4): a status chip at its
 // trailing end (`BadgeNode.inTitleRow`: Memory's pressure, Battery's plug
@@ -44,6 +49,35 @@ struct TitleBadgePreference: PreferenceKey {
 struct TitleSymbol: Equatable, Sendable {
     let name: String
     let colour: Color?
+    /// Level 6: a built-in logo drawn instead of `name`.
+    var icon: BundledIcon? = nil
+}
+
+extension BundledIcon {
+    /// The image's name in the app's asset catalog.
+    var assetName: String {
+        switch self {
+        case .claude: "BrandClaude"
+        case .antigravity: "BrandAntigravity"
+        case .fiveHourLimit: "LimitFiveHour"
+        }
+    }
+
+    /// The icon named `name`, when this app has it (the iPhone app's asset
+    /// catalog; previews and other hosts fall back to the SF Symbol).
+    static func available(_ name: String?) -> BundledIcon? {
+        guard let name, let icon = BundledIcon(rawValue: name) else { return nil }
+        #if canImport(UIKit)
+        return UIImage(named: icon.assetName) != nil ? icon : nil
+        #else
+        return NSImage(named: icon.assetName) != nil ? icon : nil
+        #endif
+    }
+
+    /// Logos keep their colours; glyphs take the foreground colour.
+    var image: Image {
+        Image(assetName).renderingMode(isGlyph ? .template : .original)
+    }
 }
 
 struct TitleSymbolPreference: PreferenceKey {
@@ -162,5 +196,31 @@ struct DisplayNumber: View {
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .contentTransition(.numericText())
+    }
+}
+
+/// A widget's icon outside its card (Add Widget): its built-in logo when
+/// the app has it (level 6), else its SF Symbol in `colour`.
+public struct WidgetIconView: View {
+    let widget: ValidatedWidget
+    let colour: Color
+    @ScaledMetric(relativeTo: .title3) private var logoSize: CGFloat = 22
+
+    public init(widget: ValidatedWidget, colour: Color) {
+        self.widget = widget
+        self.colour = colour
+    }
+
+    public var body: some View {
+        if let icon = BundledIcon.available(widget.image) {
+            icon.image
+                .resizable()
+                .scaledToFit()
+                .frame(width: logoSize, height: logoSize)
+        } else {
+            Image(systemName: widget.symbol ?? WidgetCard.symbol(forWidget: widget.id))
+                .font(.title3)
+                .foregroundStyle(colour)
+        }
     }
 }

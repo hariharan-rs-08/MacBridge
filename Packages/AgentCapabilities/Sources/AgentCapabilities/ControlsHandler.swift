@@ -25,6 +25,9 @@ public actor ControlsHandler: OperationHandler, StateProvider {
     /// The current song's album cover, read once per song (`artworkChecked`
     /// is the song key last asked), served by `media.artwork`.
     private var artwork: NowPlayingArtwork?
+    /// App icons sent to devices, by bundle ID (at most `iconCacheSize`).
+    private var icons: [String: Data] = [:]
+    static let iconCacheSize = 64
     private var artworkChecked: String?
     /// The song being read now, if any, and when it started.
     private var songRead: (task: Task<Void, Never>, at: TimeInterval, id: Int)?
@@ -66,6 +69,9 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             OperationPolicy(.mediaKey, kind: .command, permission: .mediaControl),
             OperationPolicy(.mediaAppCommand, kind: .command, permission: .mediaControl),
             OperationPolicy(.mediaArtwork, kind: .read, permission: .mediaControl),
+            // Any of the apps topic's permissions (checked in `iconAnswer`); its
+            // own limit, so a list's icons don't use up the device's reads.
+            OperationPolicy(.appsIcon, kind: .read, permission: nil, rateLimit: RateLimit(120, per: 10), continuous: true),
             OperationPolicy(.shortcutsRun, kind: .command, permission: .shortcutsExecute, allowedWhileLocked: false),
         ]
     }
@@ -98,6 +104,7 @@ public actor ControlsHandler: OperationHandler, StateProvider {
         }
         let device = context.deviceID?.uuidString ?? "local"
         if op == .mediaArtwork { return try artworkAnswer(request, device: device) }
+        if op == .appsIcon { return try await iconAnswer(request, context: context, device: device) }
         let started = Date()
         do throws(ControlError) {
             try await run(op, request)
@@ -198,6 +205,29 @@ public actor ControlsHandler: OperationHandler, StateProvider {
         }
         Log.controls.debug("Album cover \(body.id, privacy: .public) sent to \(device, privacy: .public) (\(artwork.jpeg.count, privacy: .public) bytes)")
         return Artwork(id: body.id, jpeg: artwork.jpeg)
+    }
+
+    /// An app's icon, only for an app the device can see in Open Apps or
+    /// Running Apps (not a way to ask which apps are installed).
+    private func iconAnswer(_ request: IncomingMessage, context: RequestContext, device: String) async throws(WireError) -> any BridgeBody {
+        let allowed = topics["apps"] ?? []
+        guard context.deviceID == nil || !context.grants.isDisjoint(with: allowed) else {
+            throw WireError(code: .permissionNotGranted, message: "This device can’t see the Mac’s apps.")
+        }
+        guard let body = request.body(as: ArtworkRequest.self), !body.id.isEmpty, body.id.count <= 255 else {
+            throw WireError(code: .invalidInput, message: "Missing app.")
+        }
+        let id = body.id
+        if let png = icons[id] { return Artwork(id: id, jpeg: png) }
+        let listed = await settings().launchableApps.contains(id) || controls.runningApps().contains { $0.bundleID == id }
+        guard listed, let png = controls.appIcon(bundleID: id), png.count <= Artwork.maxBytes else {
+            Log.controls.debug("No icon for \(id, privacy: .public) asked by \(device, privacy: .public)")
+            throw WireError(code: .unsupported, message: "No icon for that app.")
+        }
+        if icons.count >= Self.iconCacheSize { icons.removeAll() }
+        icons[id] = png
+        Log.controls.debug("Icon of \(id, privacy: .public) sent to \(device, privacy: .public) (\(png.count, privacy: .public) bytes)")
+        return Artwork(id: id, jpeg: png)
     }
 
     /// Reads the cover once per song; the id is "" when it has none.

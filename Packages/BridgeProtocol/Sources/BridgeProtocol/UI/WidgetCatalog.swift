@@ -21,6 +21,9 @@ public struct WidgetDefinition: Codable, Sendable, Equatable, Identifiable {
     public var summary: String?
     /// SF Symbol shown beside the title. Level 2.
     public var symbol: String?
+    /// Level 6: an icon built into the companion (`BundledIcon`, a logo)
+    /// shown in Add Widget instead of `symbol` when the companion has it.
+    public var image: String?
     /// Sizes the widget comes in; nil means every size. Level 2.
     public var sizes: [WidgetSize]?
     /// A layout per size (keyed by `WidgetSize` raw value); `root` is used
@@ -32,7 +35,8 @@ public struct WidgetDefinition: Codable, Sendable, Equatable, Identifiable {
 
     public init(id: String, minRendererLevel: Int = 1, title: String, root: UINode, fallback: UINode? = nil,
                 summary: String? = nil, symbol: String? = nil, sizes: [WidgetSize]? = nil,
-                layouts: [WidgetSize: UINode]? = nil, options: [WidgetOption]? = nil) {
+                layouts: [WidgetSize: UINode]? = nil, options: [WidgetOption]? = nil, image: String? = nil) {
+        self.image = image
         self.id = id
         self.minRendererLevel = minRendererLevel
         self.title = title

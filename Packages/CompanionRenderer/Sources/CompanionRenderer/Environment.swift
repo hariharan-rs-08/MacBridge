@@ -17,6 +17,8 @@ extension EnvironmentValues {
     @Entry var promotesValues: Bool = false
     /// How a value or badge is drawn inside a list row.
     @Entry var rowRole: RowRole = .none
+    /// Level 6: inside a centred stack: text centred, up to 3 lines.
+    @Entry var centredText: Bool = false
 }
 
 /// Inside a list row: the first value is the row's title and the badges after

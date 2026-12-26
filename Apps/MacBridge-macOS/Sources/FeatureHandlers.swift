@@ -13,6 +13,10 @@ import BridgeProtocol
 enum FeatureHandlers {
     /// Kept for the app's lifetime.
     @MainActor private static var powerWatcher: PowerSourceWatcher?
+    /// The Claude widget's state; Settings › Claude tells it when the link changes.
+    @MainActor static let claudeUsage = ClaudeUsageState()
+    /// The Antigravity widget's state; Settings › Antigravity checks through it.
+    @MainActor static let antigravityUsage = AntigravityUsageState()
 
     @MainActor
     static func register(with controller: AgentController, controls settings: ControlSettingsStore, developer: DeveloperSettingsStore,
@@ -32,6 +36,8 @@ enum FeatureHandlers {
             await state.add(controls)
             await state.add(developerHandler)
             await state.add(DiskVolumeState())
+            await state.add(claudeUsage)
+            await state.add(antigravityUsage)
         }
         controller.register(state)
         // Automations (FR-10, docs 6.8).
@@ -63,7 +69,8 @@ enum FeatureHandlers {
         WebhookRunner.shared.configure(engine: engine, store: webhooks)
 
         do {
-            let catalog = try CatalogHandler(widgets: MonitoringWidgets.all + ControlWidgets.all + DeveloperWidgets.all + [AutomationWidgets.macros])
+            let catalog = try CatalogHandler(widgets: MonitoringWidgets.all + ControlWidgets.all + DeveloperWidgets.all
+                                             + ClaudeWidgets.all + AntigravityWidgets.all + [AutomationWidgets.macros])
             controller.register(catalog)
         } catch {
             Log.app.fault("The widget catalog couldn't be encoded; ui.catalog is not registered: \(String(describing: error), privacy: .public)")

@@ -126,9 +126,17 @@ public struct StackNode: Codable, Sendable, Equatable {
     /// Drawn only while the state value at `key` equals `equals` (Now
     /// Playing's buttons by `media.state`). Level 3.
     public var whenState: ConfigCondition?
+    /// Level 6, horizontal stacks: the last child at the trailing edge (the
+    /// AI cards' "45%" … limit icon). Older companions draw it after the others.
+    public var spread: Bool?
+    /// Level 6, vertical stacks: centred in the space the card has left, its
+    /// text centred and up to 3 lines (Antigravity's "Not signed in").
+    public var centred: Bool?
 
     public init(axis: Axis, spacing: Spacing? = nil, children: [UINode], when: ConfigCondition? = nil, whenItem: String? = nil,
-                whenState: ConfigCondition? = nil) {
+                whenState: ConfigCondition? = nil, spread: Bool? = nil, centred: Bool? = nil) {
+        self.spread = spread
+        self.centred = centred
         self.axis = axis
         self.spacing = spacing
         self.children = children
@@ -309,10 +317,17 @@ public struct ArtworkNode: Codable, Sendable, Equatable {
     public var label: String
     public var labelBind: DataBinding?
     public var size: Double?
+    /// Level 6: an app icon (`apps.icon`): drawn as it is (transparent, not
+    /// clipped), the placeholder symbol plain until it arrives. Reads `bind`
+    /// from the list row too.
+    public var icon: Bool?
 
     public static let sizeRange: ClosedRange<Double> = 32...120
+    public static let iconSizeRange: ClosedRange<Double> = 20...120
 
-    public init(bind: DataBinding, op: String, placeholder: String, label: String, labelBind: DataBinding? = nil, size: Double? = nil) {
+    public init(bind: DataBinding, op: String, placeholder: String, label: String, labelBind: DataBinding? = nil, size: Double? = nil,
+                icon: Bool? = nil) {
+        self.icon = icon
         self.bind = bind
         self.op = op
         self.placeholder = placeholder
@@ -443,6 +458,17 @@ public struct BadgeNode: Codable, Sendable, Equatable {
     }
 }
 
+/// Icons built into the companion (level 6), named by `SymbolNode.image`.
+/// Logos keep their own colours; glyphs take the symbol's colour.
+public enum BundledIcon: String, CaseIterable, Sendable {
+    case claude = "brand.claude"
+    case antigravity = "brand.antigravity"
+    case fiveHourLimit = "limit.fivehour"
+
+    /// Drawn in the symbol's colour (a template), not its own colours.
+    public var isGlyph: Bool { self == .fiveHourLimit }
+}
+
 /// An SF Symbol (no remote images), with the label VoiceOver reads.
 public struct SymbolNode: Codable, Sendable, Equatable {
     public var name: String
@@ -459,9 +485,17 @@ public struct SymbolNode: Codable, Sendable, Equatable {
     public var inTitleRow: Bool?
     /// Level 4: a level word that colours the symbol with the level's fill colour.
     public var levelBind: DataBinding?
+    /// Level 6: an icon built into the companion (`BundledIcon`), drawn
+    /// instead of `name` when the companion has it (brand logos, the 5-hour
+    /// limit glyph). Older companions draw `name`.
+    public var image: String?
+    /// Level 6: drawn in the label colour instead of the app colour.
+    public var labelColour: Bool?
 
     public init(name: String, label: String, level: ThresholdLevel? = nil, bind: DataBinding? = nil, tile: Bool? = nil,
-                inTitleRow: Bool? = nil, levelBind: DataBinding? = nil) {
+                inTitleRow: Bool? = nil, levelBind: DataBinding? = nil, image: String? = nil, labelColour: Bool? = nil) {
+        self.image = image
+        self.labelColour = labelColour
         self.inTitleRow = inTitleRow
         self.levelBind = levelBind
         self.name = name
@@ -622,8 +656,10 @@ public enum TextStyle: String, Codable, Sendable {
     public init(from decoder: Decoder) throws { self = try decodeTolerant(decoder, fallback: .body) }
 }
 
+/// `bytes`: memory, 1 GB = 1024³ bytes (Activity Monitor). `storage`
+/// (level 5): disk space, 1 GB = 1000³ bytes (Finder, About This Mac).
 public enum ValueFormat: String, Codable, Sendable {
-    case number, percent, bytes, bytesPerSecond, celsius, duration
+    case number, percent, bytes, storage, bytesPerSecond, celsius, duration
     public init(from decoder: Decoder) throws { self = try decodeTolerant(decoder, fallback: .number) }
 }
 

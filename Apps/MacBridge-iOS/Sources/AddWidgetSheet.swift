@@ -52,9 +52,8 @@ struct AddWidgetSheet: View {
 
     private func row(_ widget: ValidatedWidget) -> some View {
         HStack(spacing: 13) {
-            Image(systemName: widget.symbol ?? WidgetCard.symbol(forWidget: widget.id))
-                .font(.title3)
-                .foregroundStyle(appColour.text)
+            // A logo (Claude, Antigravity) when the app has it (level 6).
+            WidgetIconView(widget: widget, colour: appColour.text)
                 .frame(minWidth: 28)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
