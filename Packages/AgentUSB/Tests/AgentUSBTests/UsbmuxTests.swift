@@ -53,7 +53,7 @@ struct UsbmuxTests {
     }
 
     @Test func failedPipesBackOff() {
-        #expect((0...6).map { USBBridge.retryDelay(failures: $0) } == [1, 1, 2, 4, 8, 8, 8],
-                "1 s after a normal drop, then 1, 2, 4 and at most 8 s while dials keep failing")
+        #expect((0...6).map { USBBridge.retryDelay(failures: $0) } == [1, 1, 2, 2, 2, 2, 2],
+                "1 s after a normal drop, then 1 and at most 2 s while dials keep failing, so unlocking reconnects quickly")
     }
 }

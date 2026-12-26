@@ -39,6 +39,8 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
     @State private var sidebar = SidebarBridge()
     @State private var sidebarShown = false
     @State private var layout: DashboardLayout = .compact
+    /// A card's resize handle is held: the page stops scrolling.
+    @State private var resizing = false
 
     private var model: DashboardsModel { controller.dashboards }
     private var widgets: LiveWidgets { controller.widgets }
@@ -85,18 +87,20 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
                     naming = nil
                 }
             }
-            .confirmationDialog(pageDeleteTitle, isPresented: $confirmingPageDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { Task { await model.deletePage() } }
+            // Alerts, not confirmation dialogs: from a toolbar menu a dialog
+            // shows as a popover pointing at the whole screen on iPad.
+            .alert(pageDeleteTitle, isPresented: $confirmingPageDelete) {
                 Button("Cancel", role: .cancel) {}
+                Button("Delete Page", role: .destructive) { Task { await model.deletePage() } }
             } message: {
                 pageDeleteMessage
             }
-            .confirmationDialog(dashboardDeleteTitle, isPresented: $confirmingDashboardDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { Task { await model.deleteDashboard() } }
+            .alert(dashboardDeleteTitle, isPresented: $confirmingDashboardDelete) {
                 Button("Cancel", role: .cancel) {}
+                Button("Delete Dashboard", role: .destructive) { Task { await model.deleteDashboard() } }
             } message: {
                 if model.dashboards.count > 1 {
-                    Text("Its pages and widgets are removed from this device.")
+                    Text("Its pages and widgets are removed on every device paired with this Mac.")
                 } else {
                     Text("This is your only dashboard. MacBridge starts a new, empty one.")
                 }
@@ -236,7 +240,7 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
     private func pageScreen(_ page: DashboardPage, sidebar: Bool) -> some View {
         screen(pageName: page.name, sidebar: sidebar) {
             DashboardGrid(page: page, model: model, widgets: widgets, macName: title, connected: connected,
-                          openOptions: { optionsFor = $0 }, addWidget: startAdding)
+                          openOptions: { optionsFor = $0 }, addWidget: startAdding, scrollLocked: $resizing)
         }
     }
 
@@ -259,6 +263,7 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
                 }
                 .padding()
             }
+            .scrollDisabled(resizing)
             .background(Theme.background.ignoresSafeArea())
             .modifier(DashboardTitle(macName: title, pageName: inSidebar ? pageName : title,
                                      sidebarShown: { if inSidebar { sidebarShown = $0 } }))
@@ -526,9 +531,14 @@ struct Span: LayoutValueKey {
 
 /// Rows of children that span 1…n columns; a child that doesn't fit starts
 /// a new row; each row is as tall as its tallest child.
+///
+/// `spans` gives each child's columns in order. A child's `Span` layout value
+/// is only a fallback: on iOS 27 `.reorderable()` wraps each card, so the
+/// value never reached the grid and every card was one column wide.
 struct SpanGrid: Layout {
     var columns: Int
     var spacing: CGFloat
+    var spans: [Int] = []
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 360
@@ -560,7 +570,7 @@ struct SpanGrid: Layout {
         var rows: [Row] = []
         var row = Row()
         for (index, subview) in subviews.enumerated() {
-            let span = min(max(subview[Span.self], 1), columns)
+            let span = min(max(spans.indices.contains(index) ? spans[index] : subview[Span.self], 1), columns)
             if row.used + span > columns {
                 rows.append(row)
                 row = Row()

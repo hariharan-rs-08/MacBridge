@@ -11,6 +11,7 @@ struct MacBridgeApp: App {
     @State private var controller = CompanionController(dependencies: AppEnvironment.dependencies())
     @Environment(\.scenePhase) private var scenePhase
     @State private var pathMonitor = PathWatcher()
+    @State private var backgroundGrace = BackgroundGrace()
     /// The animated splash runs once per cold launch, never in demo mode.
     @State private var showsSplash = AppEnvironment.demoScreen == nil
     /// The app settles from 95% as the splash opens (Splash board, sp-app).
@@ -57,8 +58,16 @@ struct MacBridgeApp: App {
             Log.app.notice("Scene phase: \(String(describing: phase), privacy: .public)")
             guard AppEnvironment.demoScreen == nil else { return }
             switch phase {
-            case .active: Task { await controller.enterForeground() }
-            case .background: Task { await controller.enterBackground() }
+            case .active:
+                // Back within the grace period: still connected, nothing to redo.
+                if backgroundGrace.cancel() {
+                    Log.app.notice("Back within the background grace period: connection kept")
+                }
+                Task { await controller.enterForeground() }
+            case .background:
+                // Locking the phone for a moment shouldn't drop the Mac: keep
+                // the session (and the USB pipes) for a short while first.
+                backgroundGrace.begin { await controller.enterBackground() }
             default: break
             }
         }
@@ -125,5 +134,61 @@ final class PathWatcher: @unchecked Sendable {
             self.last = path.status
         }
         monitor.start(queue: DispatchQueue(label: "macbridge.path"))
+    }
+}
+
+/// Keeps the connection open for a short while after the app leaves the
+/// screen (a lock and unlock, a quick look at another app), using a
+/// background task so iOS doesn't suspend the app meanwhile. When the time
+/// is up, or iOS asks for it back sooner, the session closes as before.
+@MainActor
+final class BackgroundGrace {
+    static let duration: Duration = .seconds(25)
+
+    private var task: UIBackgroundTaskIdentifier = .invalid
+    private var timer: Task<Void, Never>?
+
+    /// Runs `close` after `duration`, or at once when iOS ends the background time.
+    func begin(close: @escaping @MainActor () async -> Void) {
+        guard timer == nil else { return }
+        Log.app.info("Background: keeping the connection for \(Self.duration.components.seconds, privacy: .public) s")
+        task = UIApplication.shared.beginBackgroundTask(withName: "MacBridge connection grace") { [weak self] in
+            Log.app.notice("Background time ended early: closing the connection now")
+            self?.finish(close)
+        }
+        timer = Task { [weak self] in
+            try? await Task.sleep(for: Self.duration)
+            guard !Task.isCancelled else { return }
+            Log.app.info("Background grace period over: closing the connection")
+            self?.finish(close)
+        }
+    }
+
+    /// Stops a running grace period; true if one was running (still connected).
+    @discardableResult
+    func cancel() -> Bool {
+        guard let timer else { return false }
+        timer.cancel()
+        self.timer = nil
+        endTask()
+        return true
+    }
+
+    private func finish(_ close: @escaping @MainActor () async -> Void) {
+        guard timer != nil else { return }
+        timer?.cancel()
+        timer = nil
+        let ending = task
+        task = .invalid
+        Task {
+            await close()
+            if ending != .invalid { UIApplication.shared.endBackgroundTask(ending) }
+        }
+    }
+
+    private func endTask() {
+        guard task != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(task)
+        task = .invalid
     }
 }

@@ -189,7 +189,7 @@ private struct StackView: View {
     }
 
     private func children(_ nodes: [UINode]) -> some View {
-        ForEach(Array(nodes.enumerated()), id: \.offset) { _, child in
+        ForEach(Array(Self.withoutRepeatedCaptions(nodes).enumerated()), id: \.offset) { _, child in
             NodeView(node: child, source: source, row: row, depth: depth + 1)
         }
     }
@@ -219,6 +219,18 @@ private struct StackView: View {
             children(split.rest)
         }
         .frame(minHeight: Theme.minimumTarget)
+    }
+
+    /// A chart already says "Last 5 minutes" under itself; a caption node
+    /// with the same words right after it (layouts written before that) is dropped.
+    static func withoutRepeatedCaptions(_ nodes: [UINode]) -> [UINode] {
+        var kept: [UINode] = []
+        for node in nodes {
+            if case let .text(text) = node, case let .chart(chart)? = kept.last,
+               let seconds = chart.windowSeconds, text.text == Formatting.window(seconds) { continue }
+            kept.append(node)
+        }
+        return kept
     }
 
     struct RowSplit {
@@ -570,6 +582,8 @@ private struct ButtonView: View {
             Button(role: isDestructive ? .destructive : nil, action: perform) {
                 Text(node.label)
                     .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                    .fixedSize()
                     .frame(minHeight: Theme.minimumTarget - 14)
             }
             .buttonStyle(.bordered)
@@ -651,7 +665,8 @@ private struct SliderView: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
                 Text(node.label).font(.footnote).foregroundStyle(Theme.secondaryLabel)
-                Spacer()
+                    .lineLimit(1)
+                Spacer(minLength: 4)
                 Text(Formatting.string(current, format))
                     .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.label)
             }
@@ -702,7 +717,10 @@ private struct ToggleView: View {
             }
         )) {
             Text(node.label).font(.subheadline).foregroundStyle(Theme.label)
+                .lineLimit(1)
+                .fixedSize()
         }
+        .fixedSize(horizontal: true, vertical: false)
         .tint(appColour.fill)
         .frame(minHeight: Theme.minimumTarget)
         .disabled(!source.isAvailable(node.action.op))

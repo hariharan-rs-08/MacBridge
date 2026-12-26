@@ -24,6 +24,16 @@
         }
       }
     },
+    "%@ · %@ · Connected by cable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@ · Connected by cable"
+          }
+        }
+      }
+    },
     "%@ · Paired %@" : {
       "localizations" : {
         "en" : {
@@ -74,6 +84,9 @@
 
     },
     "Allow “%@” to connect?" : {
+
+    },
+    "Allow this device?" : {
 
     },
     "Allowed while this Mac is locked" : {
@@ -154,6 +167,9 @@
     "Disk used %" : {
 
     },
+    "Don’t Allow" : {
+
+    },
     "Done" : {
 
     },
@@ -200,6 +216,12 @@
 
     },
     "MacBridge listens only on these networks. It recognises them by their router, without reading the Wi-Fi name." : {
+
+    },
+    "MacBridge, sharing" : {
+
+    },
+    "MacBridge, sharing paused" : {
 
     },
     "Memory used %" : {

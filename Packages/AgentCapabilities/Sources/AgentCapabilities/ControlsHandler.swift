@@ -250,7 +250,8 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             let song = await currentSong()
             values["media.title"] = .text(song?.title ?? "Not Playing")
             values["media.artist"] = .text(song?.artist ?? "")
-            values["media.app"] = .text(song.flatMap { Self.mediaApps[$0.app] } ?? "")
+            // The player's name: Music, Spotify, or a browser playing a video.
+            values["media.app"] = .text(song.flatMap { $0.app.isEmpty ? nil : Self.mediaApps[$0.app] ?? controls.appName(bundleID: $0.app) } ?? "")
             values["media.playing"] = .bool(song?.playing ?? false)
         }
         return StateSnapshot(values: values)

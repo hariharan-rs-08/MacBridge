@@ -47,7 +47,19 @@ permission. See `Lab/Results/S7-Media.md`.
 - Volume availability is reported per output device and checked again when the default output changes. Outputs without a settable volume (HDMI, DisplayPort, AirPlay, some USB DACs) report `unsupported`, and the widget says the device controls its own volume. There is no fallback to volume-key events.
 - If Apple adds a public Now Playing API, a new adapter can replace the per-app path without protocol changes, because the capability model already reports per-app availability.
 
+## Update 2026-12-26: System Now Playing
+
+Track metadata now comes from the Mac's system Now Playing, the same source
+as the menu bar's player, so a YouTube video in Chrome, Dia or Safari shows
+in the Now Playing widget, not only Music and Spotify.
+
+- Since macOS 15.4, MediaRemote (`MRMediaRemoteGetNowPlayingInfo`) answers only Apple's own processes. MacBridge therefore runs Apple's `/usr/bin/perl` with its bundled `now-playing.pl`, which loads `NowPlayingBridge.dylib` (in the app's Resources) and prints one JSON line: title, artist, album, playing, the player's process ID. The app itself never loads the library.
+- `SystemNowPlaying` runs it at most every 5 s while a device follows `media`, with a 2 s timeout and a 4 KB output cap, and maps the process ID to the app's name.
+- It's a private API. If a macOS update breaks it, MacBridge logs it once and reads Music and Spotify with AppleScript as before.
+- Play, pause and skip still use the media keys, which already go to the system's current player.
+
 ## Security and privacy
 
 - Apple Events scripts are fixed and parameterized; no script text comes from the companion (6.7).
 - Track metadata is sent only to devices with `media.control`.
+- The Now Playing reader starts `/usr/bin/perl` with two fixed paths inside the app bundle; nothing from a device reaches its command line, and it only reads.

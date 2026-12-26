@@ -20,6 +20,9 @@ struct DashboardGrid: View {
     let connected: Bool
     let openOptions: (DashboardWidget) -> Void
     let addWidget: () -> Void
+    /// True while a resize handle is held: the page doesn't scroll, so
+    /// pulling a card down makes it taller instead of moving the page.
+    @Binding var scrollLocked: Bool
 
     @Environment(\.dashboardLayout) private var layout
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -27,6 +30,9 @@ struct DashboardGrid: View {
 
     /// The card whose handle is being dragged.
     @State private var resize: ResizeDrag?
+    /// True from the moment a finger is on a handle until it lifts, or the
+    /// system cancels the drag (then `onEnded` never runs).
+    @GestureState private var holdingHandle = false
     /// Sizes and order just chosen, shown until the model has them.
     @State private var pendingSizes: [UUID: WidgetSize] = [:]
     @State private var pendingOrder: [UUID]?
@@ -88,6 +94,11 @@ struct DashboardGrid: View {
             }
         }
         .sensoryFeedback(.selection, trigger: resize?.live)
+        .onChange(of: holdingHandle) { _, holding in
+            scrollLocked = holding
+            // A cancelled drag (a call, the app leaving the screen) still settles.
+            if !holding, resize != nil { resizeEnded() }
+        }
         .onChange(of: page.widgets) { _, _ in
             // The model has the change now (or someone else's).
             pendingSizes = [:]
@@ -97,6 +108,7 @@ struct DashboardGrid: View {
             guard !editing else { return }
             focusedCard = nil
             resize = nil
+            scrollLocked = false
             dragging = nil
             dragOrder = nil
         }
@@ -143,7 +155,8 @@ struct DashboardGrid: View {
     }
 
     private var grid: some View {
-        SpanGrid(columns: columns, spacing: spacing) {
+        SpanGrid(columns: columns, spacing: spacing,
+                 spans: entries.map { metrics.span(of: shownSize($0, widgets.widget(kind: $0.kind))) }) {
             cards
         }
         .coordinateSpace(.named(Self.space))
@@ -212,7 +225,9 @@ struct DashboardGrid: View {
             guard editing, resize == nil, dragging == nil else { return .ignored }
             return keyPressed(press, entry: entry, widget: widget, size: size)
         }
-        .modifier(LegacyCardDrag(id: entry.id, enabled: editing && resize == nil, dragging: $dragging, order: $dragOrder,
+        // `editing`, not `editing && resize == nil`: turning the modifier off
+        // swaps the card's view, which cancelled the handle's drag (iOS 18-26).
+        .modifier(LegacyCardDrag(id: entry.id, enabled: editing, dragging: $dragging, order: $dragOrder,
                                  entries: { entries.map(\.id) }, commit: commitDrag))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frames.rects[entry.id] = $0 }
         .layoutValue(key: Span.self, value: metrics.span(of: size))
@@ -243,8 +258,11 @@ struct DashboardGrid: View {
 
     private func handle(_ entry: DashboardWidget, _ widget: ValidatedWidget, _ size: WidgetSize, title: String) -> some View {
         ResizeHandle()
+            // Distance 0: the handle owns the touch from the start, before the
+            // page's scroll or the card's move can take it.
             .highPriorityGesture(
-                DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.space))
+                DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+                    .updating($holdingHandle) { _, holding, _ in holding = true }
                     .onChanged { value in resizeChanged(entry, widget, size, value.translation) }
                     .onEnded { _ in resizeEnded() }
             )
@@ -266,7 +284,9 @@ struct DashboardGrid: View {
 
     private func resizeChanged(_ entry: DashboardWidget, _ widget: ValidatedWidget, _ size: WidgetSize, _ translation: CGSize) {
         if resize?.id != entry.id {
-            guard let frame = frames.rects[entry.id] else { return }
+            // A touch that hasn't moved yet isn't a resize: no lift for a tap.
+            guard hypot(translation.width, translation.height) >= 4, resize == nil,
+                  let frame = frames.rects[entry.id] else { return }
             Log.ui.debug("Resize started")
             resize = ResizeDrag(id: entry.id, start: size, startFrame: frame, offered: widget.sizes, live: size)
         }
@@ -284,8 +304,12 @@ struct DashboardGrid: View {
 
     private func resizeEnded() {
         guard let drag = resize else { return }
-        pendingSizes[drag.id] = drag.live
         withAnimation(animation) { resize = nil }
+        guard drag.live != drag.start else {
+            Log.ui.info("Resize ended at the same size (\(drag.live.rawValue, privacy: .public))")
+            return
+        }
+        pendingSizes[drag.id] = drag.live
         Log.ui.info("Resize settled on \(drag.live.rawValue, privacy: .public)")
         Task { await model.setSize(drag.id, to: drag.live) }
     }

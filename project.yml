@@ -56,6 +56,9 @@ targets:
       - path: Apps/Shared/AppIcon.icon
         type: file
         buildPhase: resources
+      # Run with Apple's perl to read the system Now Playing (ADR-017).
+      - path: Apps/MacBridge-macOS/NowPlayingBridge/now-playing.pl
+        buildPhase: resources
     info:
       path: Apps/MacBridge-macOS/Info.plist
       properties:
@@ -94,6 +97,29 @@ targets:
       - package: AgentCatalog
       - package: AgentStore
       - package: AgentRuntime
+      # Copied into Resources, not linked: only now-playing.pl loads it, never the app.
+      - target: NowPlayingBridge
+        link: false
+        embed: true
+        codeSign: true
+        copy:
+          destination: resources
+
+  # Reads MediaRemote's Now Playing inside Apple's perl (ADR-017): since
+  # macOS 15.4 MediaRemote answers Apple's processes only.
+  NowPlayingBridge:
+    type: library.dynamic
+    platform: macOS
+    sources:
+      - path: Apps/MacBridge-macOS/NowPlayingBridge/NowPlayingBridge.m
+    settings:
+      base:
+        PRODUCT_NAME: NowPlayingBridge
+        EXECUTABLE_PREFIX: ""
+        CLANG_ENABLE_OBJC_ARC: YES
+        SKIP_INSTALL: YES
+        CODE_SIGN_IDENTITY[sdk=macosx*]: Apple Development
+        OTHER_LDFLAGS: ["-framework", "Foundation"]
 
   # Universal iPhone/iPad companion: native flows + renderer (ADR-020).
   MacBridge-iOS:

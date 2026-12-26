@@ -50,10 +50,12 @@ public actor USBBridge {
     static let shortLived: Duration = .seconds(2)
 
     /// Seconds before dialling again after `failures` failed pipes in a row:
-    /// 1, 2, 4, then 8. While the companion isn't running (or isn't paired)
-    /// every dial fails at once.
+    /// 1, then 2. While the companion isn't running (the iPhone is locked,
+    /// or the app isn't open) every dial fails at once. A refused dial only
+    /// goes to usbmuxd on this Mac, so it stays cheap; waiting up to 8 s made
+    /// the cable the slowest way back after unlocking.
     public static func retryDelay(failures: Int) -> Int {
-        failures <= 0 ? 1 : min(8, 1 << (failures - 1))
+        failures <= 1 ? 1 : 2
     }
 
     /// - Parameter dial: opens a raw pipe to the iPhone's port (usbmuxd
@@ -120,7 +122,7 @@ public actor USBBridge {
 
     /// Keeps the device's pipes topped up, one loop per device so retries
     /// can't multiply. While pipes keep failing it probes with a single pipe
-    /// and waits 1, 2, 4, then 8 s between dials.
+    /// and waits 1, then 2 s between dials.
     private func supervise(_ device: Int) async {
         await withTaskGroup(of: PipeOutcome.self) { group in
             var running = 0
@@ -143,7 +145,7 @@ public actor USBBridge {
                     failures += 1
                 }
                 let delay = Self.retryDelay(failures: failures)
-                if failures == 1 || failures == 4 {       // log the change, not every retry
+                if failures == 1 || failures == 2 {       // log the change, not every retry
                     Log.usb.info("Device \(device, privacy: .public): USB pipes are failing; retrying every \(delay, privacy: .public) s until the companion answers")
                 }
                 try? await Task.sleep(for: .seconds(delay))

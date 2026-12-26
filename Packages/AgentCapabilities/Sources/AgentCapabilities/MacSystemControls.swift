@@ -3,7 +3,8 @@ import ApplicationServices
 import CoreAudio
 import Foundation
 
-/// The real Mac (ADR-017, spike S7). Public APIs only.
+/// The real Mac (ADR-017, spike S7). Public APIs, except the system Now
+/// Playing, read through Apple's perl (`SystemNowPlaying`).
 public final class MacSystemControls: SystemControls, @unchecked Sendable {
     public let changes: AsyncStream<Void>
     private let continuation: AsyncStream<Void>.Continuation
@@ -11,8 +12,13 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
     private var listenedDevice: AudioObjectID = 0
     private var observers: [NSObjectProtocol] = []
     private let audioQueue = DispatchQueue(label: "macbridge.audio")
+    /// The menu bar's Now Playing (any app or browser); nil outside the app bundle.
+    private let systemNowPlaying: SystemNowPlaying?
+    /// Whether the last system Now Playing reading worked, so changes log once.
+    private var systemNowPlayingWorks: Bool?
 
-    public init() {
+    public init(systemNowPlaying: SystemNowPlaying? = .bundled()) {
+        self.systemNowPlaying = systemNowPlaying
         (changes, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
@@ -301,7 +307,30 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
     static let nowPlayingApps = ["com.apple.Music", "com.spotify.client"]
     private var automationRefused: Set<String> = []
 
+    /// The system Now Playing when it can be read (it covers Music and
+    /// Spotify too); otherwise Music and Spotify through AppleScript.
     public func nowPlaying() async -> NowPlaying? {
+        if let systemNowPlaying {
+            let reading = await systemNowPlaying.read()
+            let works = reading.failure == nil
+            let changed = lock.withLock { () -> Bool in
+                defer { systemNowPlayingWorks = works }
+                return systemNowPlayingWorks != works
+            }
+            if changed {
+                if let failure = reading.failure {
+                    Log.controls.error("System Now Playing unavailable (\(failure, privacy: .public)); reading Music and Spotify instead")
+                } else {
+                    Log.controls.notice("System Now Playing is being read")
+                }
+            }
+            if works { return reading.song }
+        }
+        return await appleScriptNowPlaying()
+    }
+
+    /// Music, then Spotify: a playing song first, else a paused one.
+    private func appleScriptNowPlaying() async -> NowPlaying? {
         var paused: NowPlaying?
         for bundleID in Self.nowPlayingApps {
             // Only apps already running: asking launches the app otherwise.

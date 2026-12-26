@@ -71,3 +71,22 @@ enum CatalogLoaderProbe {
         !text.isEmpty && text.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || "._-".contains($0) }
     }
 }
+
+@Suite("Battery wording (WBattery)")
+struct BatteryDetailTests {
+    @Test func theLineUnderTheStateNeverShowsADash() {
+        let ac = "AC Power", battery = "Battery Power"
+        #expect(SystemMetricReader.batteryDetail(BatteryReading(percent: 82, charging: true, source: ac, minutesToFull: 48)) == "48 min until full")
+        #expect(SystemMetricReader.batteryDetail(BatteryReading(percent: 82, charging: true, source: ac)) == "Calculating time to full…")
+        #expect(SystemMetricReader.batteryDetail(BatteryReading(percent: 60, charging: false, source: battery, minutesToEmpty: 190)) == "3 h 10 min left")
+        #expect(SystemMetricReader.batteryDetail(BatteryReading(percent: 100, charging: false, source: ac, charged: true)) == "On power adapter")
+        #expect(SystemMetricReader.batteryDetail(BatteryReading(percent: 80, charging: false, source: ac)) == "Not charging")
+        #expect(SystemMetricReader.duration(60) == "1 h")
+    }
+
+    @Test func smallBatteryHasNoTimeRows() throws {
+        let small = try #require(MonitoringWidgets.power.layouts?["small"])
+        let json = String(decoding: try JSONEncoder().encode(small), as: UTF8.self)
+        #expect(json.contains("power.detail") && !json.contains("power.timeToFull"))
+    }
+}

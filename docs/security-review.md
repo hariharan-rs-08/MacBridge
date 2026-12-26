@@ -27,6 +27,7 @@ Tick each item for every release; link the evidence.
 - [ ] Apps and Shortcuts only from the Mac user's lists
 - [ ] External tools: absolute paths, fixed arguments, no shell, timeout, output cap
 - [ ] Hostile git repositories refused before git runs (DeveloperTests)
+- [ ] Now Playing: `/usr/bin/perl` runs only the bundled `now-playing.pl` with the bundled `NowPlayingBridge.dylib` (both signed in the app), with no input from a device; the app never loads the library (ADR-017)
 
 ## Storage and privacy
 - [ ] Signed stores refuse edited files; quarantined, never overwritten

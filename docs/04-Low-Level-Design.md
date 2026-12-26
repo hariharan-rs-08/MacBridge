@@ -290,7 +290,7 @@ Rules:
 
 - One state machine per selected Mac, in `BridgeCore`, exposed to SwiftUI as one `@Observable` model. Views never keep their own connection flags.
 - Every reconnect goes through `Authenticating` and `Negotiating` again, then re-subscribes (5.5).
-- `Suspended`: on `scenePhase == .background` the client sends `goodbye(backgrounding)` and closes. iOS would suspend the socket anyway; closing cleanly lets the agent free the session at once.
+- `Suspended`: on `scenePhase == .background` the client keeps the session for a 25 s grace period (a background task), so locking the phone for a moment doesn't drop the Mac. Back in time, nothing reconnects. When the grace ends, or iOS ends the background time sooner, the client sends `goodbye(backgrounding)` and closes. iOS would suspend the socket anyway; closing cleanly lets the agent free the session at once.
 - A `goodbye` from the agent does not count towards the 2-minute failure window.
 - Backoff: 0.5 s base, doubling, capped at 30 s, full jitter. A network path change (`NWPathMonitor`) or a USB link coming up skips the wait.
 - In `Failed`, a slow probe runs every 60 s while the app is in the foreground.

@@ -135,7 +135,10 @@ public enum ControlWidgets {
             .value(ValueNode(bind: .item("label"), format: .number)),
             .badge(BadgeNode(bind: .item("status"))),
             .button(ButtonNode(label: "Open", symbol: "arrow.up.forward.app", action: ActionRef(op: "apps.launch", params: ["bundleID": .string("$item.id")]))),
-            .button(ButtonNode(label: "Quit", symbol: "xmark.circle", action: ActionRef(op: "processes.quit", params: ["bundleID": .string("$item.id")]))),
+            // Quit only for an app that's running (level 2; older companions show it always).
+            .stack(StackNode(axis: .horizontal, children: [
+                .button(ButtonNode(label: "Quit", symbol: "xmark.circle", action: ActionRef(op: "processes.quit", params: ["bundleID": .string("$item.id")]))),
+            ], whenItem: "running")),
         ])), limit: 30, emptyText: "Choose apps in MacBridge Settings on the Mac.")),
         summary: "Open and quit the apps you chose", symbol: "square.grid.2x2", sizes: [.medium])
 

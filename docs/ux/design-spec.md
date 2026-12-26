@@ -531,7 +531,7 @@ A new automation joins "Automatic", switched on, with last result "Not run yet".
 |---|---|
 | New Dashboard | Title "New Dashboard", name field (default "Dashboard N"), Cancel / Create |
 | Rename Dashboard / Rename Page / New Page | Name field, Cancel / Rename (or Create; default "Page N") |
-| Delete dashboard | "Delete “My Dashboard”?" · "Its pages and widgets are removed from this device." (only one: "This is your only dashboard. MacBridge starts a new, empty one.") · Cancel / Delete |
+| Delete dashboard | "Delete “My Dashboard”?" · "Its pages and widgets are removed on every device paired with this Mac." (only one: "This is your only dashboard. MacBridge starts a new, empty one.") · Cancel / Delete |
 | Delete page | "Delete “Activity”?" · "Its 5 widgets are removed from this dashboard." (only one: "This is the only page. An empty one takes its place.") · Cancel / Delete |
 | Duplicate | New dashboard named "<name> copy", placed after the original |
 | Export done | Notice: "“My Dashboard” was saved to Files." · OK |

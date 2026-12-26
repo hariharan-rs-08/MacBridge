@@ -142,11 +142,15 @@ public enum MonitoringWidgets {
     // MARK: - Battery
 
     static let batteryLevels = [Threshold(below: 20, level: .warning), Threshold(below: 10, level: .critical)]
+    /// "Charging", then "48 min until full" (or "3 h 10 min left",
+    /// "On power adapter"): never a row of "–" when macOS has no time.
+    static let batteryState: [UINode] = [
+        .badge(BadgeNode(bind: .metric("power.state"))),
+        .badge(BadgeNode(bind: .metric("power.detail"))),
+    ]
     static let batteryMedium = vstack([
         .progress(ProgressNode(label: "Battery", bind: .metric("power.battery"), range: [0, 100], format: .percent)),
-        hstack([.badge(BadgeNode(bind: .metric("power.state"))),
-                .value(ValueNode(label: "Until full", bind: .metric("power.timeToFull"), format: .duration))]),
-        .value(ValueNode(label: "Time left", bind: .metric("power.timeToEmpty"), format: .duration)),
+    ] + batteryState + [
         hstack([caption("Thermal state"), .badge(BadgeNode(bind: .metric("thermal.state")))]),
     ])
 
@@ -158,11 +162,10 @@ public enum MonitoringWidgets {
         ]),
         summary: "Level, charging and time left", symbol: "battery.75percent", sizes: [.small, .medium, .large],
         layouts: [
+            // WBattery small: "82%", "Charging", "48 min until full".
             .small: vstack([
                 .value(ValueNode(bind: .metric("power.battery"), format: .percent, thresholds: batteryLevels)),
-                .badge(BadgeNode(bind: .metric("power.state"))),
-                .value(ValueNode(label: "Until full", bind: .metric("power.timeToFull"), format: .duration)),
-            ]),
+            ] + batteryState),
             .medium: batteryMedium,
             .large: batteryMedium,
         ])

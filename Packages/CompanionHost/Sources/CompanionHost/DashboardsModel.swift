@@ -213,19 +213,36 @@ public final class DashboardsModel {
         if await save(named) { selectedDashboardID = named.id }
     }
 
+    /// Deletes the selected dashboard. It leaves the screen at once and comes
+    /// back if the Mac refuses. Whether it was the only one is decided before
+    /// the request: the Mac's new list can arrive before its answer, and
+    /// counting afterwards made deleting one of two start an extra dashboard.
     public func deleteDashboard() async {
-        guard let selected, let session else { return }
+        guard let selected else { return }
+        guard let session else {
+            Log.dashboards.info("Delete of dashboard \(selected.id, privacy: .public) skipped: not connected")
+            notice = "Connect to the Mac to change dashboards."
+            return
+        }
+        let before = dashboards
+        let wasOnly = before.count <= 1
+        dashboards.removeAll { $0.id == selected.id }
+        selectedDashboardID = dashboards.first?.id
+        selectedPage = 0
+        editing = false
         do throws(CompanionSession.RequestError) {
             _ = try await session.request(.dashboardsDelete, DashboardDelete(id: selected.id, revision: selected.revision), as: Empty.self)
-            Log.dashboards.info("Dashboard \(selected.id, privacy: .public) deleted")
-            let wasOnly = dashboards.count <= 1
-            dashboards.removeAll { $0.id == selected.id }
-            selectedDashboardID = nil
-            selectedPage = 0
-            editing = false
+            Log.dashboards.info("Dashboard \(selected.id, privacy: .public) deleted (\(before.count - 1, privacy: .public) left)")
+            let remaining = dashboards
+            if let agentID { cache.update(agentID) { $0.dashboards = remaining } }
             // The only dashboard: MacBridge starts a new, empty one (design S08Dashboards).
             if wasOnly { await createDashboard(named: "My Dashboard") }
         } catch {
+            Log.dashboards.error("Delete of dashboard \(selected.id, privacy: .public) refused; showing it again")
+            if !dashboards.contains(where: { $0.id == selected.id }) {
+                dashboards = before
+                selectedDashboardID = selected.id
+            }
             show(error)
         }
     }

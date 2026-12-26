@@ -99,6 +99,11 @@ items that were waiting for a decision; each can be changed after testing.
 | USB pairing confirmation (2026-12-26) | No comparison code over the cable; the Mac asks "Allow this device?". Risk recorded in ADR-016 |
 | Renderer level 2 (2026-12-26) | Widget sizes, per-size layouts, options with `$config` substitution, "All N" lists (ADR-020) |
 | "Couldn't reach" while pairing | After 30 s per address, not the design's 10 s: the first pairing must survive the Local Network prompt (f3ab3d2) |
+| Now Playing source | The Mac's system Now Playing through Apple's perl and a bundled library (private MediaRemote), so browser video shows; Music and Spotify through AppleScript if it stops working (ADR-017, 2026-12-26) |
+| Battery wording | One line under the state ("48 min until full", "3 h 10 min left", "On power adapter") instead of "Until full" and "Time left" rows showing "–" (2026-12-26) |
+| Open Apps | Quit shows only for running apps; Open stays on every row and brings a running app to the front (2026-12-26) |
+| Locking the phone | The session stays up for 25 s after the app leaves the screen (background task), then closes as before. A quick lock and unlock no longer reconnects (2026-12-26) |
+| USB retry after the app closes | The Mac dials the cable again every 1–2 s, not up to 8 s: a refused dial only reaches usbmuxd, so unlocking reconnects over USB in about a second (2026-12-26) |
 | iPad sidebar | Pages are plain tabs, not a TabSection (the top bar showed a section as one tab); selected rows use the system style, not the design's light fill. Hiding the sidebar (⌃⌘S) uses UITabBarController, as SwiftUI has no API for it |
 | Lock when I leave (automation template) | Not built: the Mac has no "device left" trigger and no Lock Screen operation |
 | Alerts read and delete | Kept on each device: the Mac's alert model has neither, so deleting only hides the alert on that device |

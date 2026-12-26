@@ -151,6 +151,7 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
             MetricValue(id: "power.battery", value: .percent(Double(battery.percent)), source: "IOPowerSources"),
             MetricValue(id: "power.charging", value: .level(battery.charging ? "charging" : "notCharging"), source: "IOPowerSources"),
             MetricValue(id: "power.state", value: .level(state), source: "IOPowerSources"),
+            MetricValue(id: "power.detail", value: .level(Self.batteryDetail(battery)), source: "IOPowerSources"),
             Self.minutes("power.timeToFull", battery.charging ? battery.minutesToFull : nil),
             Self.minutes("power.timeToEmpty", battery.source == kIOPSBatteryPowerValue ? battery.minutesToEmpty : nil),
         ]
@@ -158,6 +159,26 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
 }
 
 extension SystemMetricReader {
+    /// The line under the state in the Battery widget: the time to full or
+    /// left, or what the state means when macOS has no time (WBattery:
+    /// "48 min until full").
+    static func batteryDetail(_ battery: BatteryReading) -> String {
+        if battery.charging {
+            return battery.minutesToFull.map { "\(duration($0)) until full" } ?? "Calculating time to full…"
+        }
+        if battery.source == kIOPSBatteryPowerValue {
+            return battery.minutesToEmpty.map { "\(duration($0)) left" } ?? "Calculating time left…"
+        }
+        return battery.charged ? "On power adapter" : "Not charging"
+    }
+
+    /// "48 min", "1 h", "3 h 10 min".
+    static func duration(_ minutes: Int) -> String {
+        let hours = minutes / 60, rest = minutes % 60
+        if hours == 0 { return "\(rest) min" }
+        return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
+    }
+
     /// A time left in seconds (`count`, shown with format `duration`);
     /// unsupported when it doesn't apply or macOS is still estimating.
     static func minutes(_ id: String, _ minutes: Int?) -> MetricValue {
