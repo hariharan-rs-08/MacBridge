@@ -176,4 +176,29 @@ Lines starting `nw_` come from Network.framework itself, not from MacBridge.
 | 8.5 | iPhone language set to another language / pseudo-language (scheme option) | No clipped or hard-coded English layout breaks |
 | 8.6 | `scripts/release-mac.sh` without a Developer ID certificate | A development zip and the message that notarization was skipped |
 
+## Design checks (2026-12-26, compare with the design canvas)
+
+| # | Check | Expected |
+|---|---|---|
+| D.1 | Home Screen, light, dark and tinted; Mac Dock and Finder | The bridge icon; the water is translucent teal; no white edges |
+| D.2 | Cold launch of the iPhone app | The splash: road, piers, water, logo, then the app (about 2 s). With Reduce Motion on, a fade |
+| D.3 | Mac menu bar: sharing, paused, failed | The bridge glyph, the paused glyph, the warning triangle; dimmed while starting |
+| D.4 | Pair with the cable | iPhone: "Confirm on your Mac". Mac: "Allow this device?", "Connected by cable", no code. Allow → "Paired" for about 1 s |
+| D.5 | Pair with a QR code | Both screens show the same code; Paired screen; the comparison code is still required |
+| D.6 | Sleep the Mac / switch user / pause sharing / quit the agent | The status chip and message card for each; the values fade; controls are disabled |
+| D.7 | Quit an app from Open Apps | Sheet "Quit “App” on <Mac>?", red button "Quit App", then Face ID; the row shows "Quitting…", then "✓ Done" |
+| D.8 | Quit a process that refuses | The row says "Failed"; a reason line under the grid; tapping retries |
+| D.9 | Edit: toolbar | At rest: Dashboards menu, Edit, More. In Edit: page menu, +, Done |
+| D.10 | Edit: resize a CPU card by its handle | Snaps to small / medium / large with a tick; other cards make room |
+| D.11 | Edit: hold and drag a card | It moves; the others reflow. VoiceOver: Move Earlier / Later actions |
+| D.12 | Edit: tap Disk, choose a volume, set Warn under 50 GB | The card shows that volume; the warning colour appears below 50 GB; other devices see the change |
+| D.13 | Add Widget sheet | Searchable list with descriptions; "Added" after adding; it stays open |
+| D.14 | Sound Output (medium, then large) | Current output pinned; "All N" opens the full list, which stays open; switching shows "Switching…"; outputs without volume say "Volume is set on …" |
+| D.15 | Now Playing while Music plays | Song and artist; "Not Playing" when nothing plays |
+| D.16 | Test Results with a failing test | The failing row opens Failed Tests with each message |
+| D.17 | Automations › + | "Start from an example" with Quiet evening, Battery is full, Presentation mode; the new one appears and is owned by this device |
+| D.18 | Alerts | Unread dots; swipe to read or delete; Read All |
+| D.19 | Largest text size (AX5) | One column; label above value; rings become bars; no clipped text |
+| D.20 | Build expiry: 7 days left (change the date) | The banner; How opens "Renew This Build" with Copy |
+
 Screens can be previewed without a Mac: launch the app with `-demo welcome|awaiting|problem|connected|reconnecting|asleep|unreachable|update|identity|removed`.

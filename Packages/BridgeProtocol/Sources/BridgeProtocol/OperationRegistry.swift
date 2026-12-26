@@ -92,6 +92,7 @@ public struct OperationRegistry: Sendable {
         OperationSpec(.audioSetVolume, request: SetVolume.self, response: Empty.self, idempotent: true),
         OperationSpec(.audioSetMute, request: SetMute.self, response: Empty.self, idempotent: true),
         OperationSpec(.audioSetOutput, request: SetOutput.self, response: Empty.self, idempotent: true),
+        OperationSpec(.audioSetDeviceVolume, request: SetDeviceVolume.self, response: Empty.self, idempotent: true),
         OperationSpec(.mediaKey, request: MediaKeyPress.self, response: Empty.self, idempotent: false),
         OperationSpec(.mediaAppCommand, request: MediaAppCommand.self, response: Empty.self, idempotent: false),
         OperationSpec(.shortcutsRun, request: RunShortcut.self, response: Empty.self, idempotent: false),
@@ -114,6 +115,9 @@ public struct OperationRegistry: Sendable {
         OperationSpec(.notificationsHistory, request: Empty.self, response: NotificationHistory.self, event: NotificationHistory.self, idempotent: true),
         OperationSpec(.notificationsPreferences, request: NotificationPreferences.self, response: NotificationPreferences.self, idempotent: true),
         OperationSpec(.notificationsPost, request: PostAlert.self, response: Empty.self, idempotent: false),
+        // New Automation: start from an example (design 2026-12)
+        OperationSpec(.automationTemplates, request: Empty.self, response: AutomationTemplateList.self, idempotent: true),
+        OperationSpec(.automationCreateFromTemplate, request: CreateFromTemplate.self, response: AutomationCreated.self, idempotent: false),
     ])
 
     /// Deepest JSON nesting accepted in a frame, checked on the raw bytes

@@ -14,7 +14,8 @@
    asked.
 2. Open MacBridge on both devices. The iPhone shows "*Mac name* is connected
    by cable": tap **Pair over USB**.
-3. Compare the 6-digit codes and click **Allow** on the Mac, as above.
+3. The iPhone says "Confirm on your Mac". Click **Allow** on the Mac: no
+   code is needed over the cable.
 
 A device paired by cable connects over USB at once. Wi-Fi works when the
 Mac is on a trusted network; pair once with a code, or trust the network in
@@ -22,9 +23,14 @@ Settings.
 
 ## Everyday use
 
-- The dashboard shows the Mac's activity and controls. **Edit** to add,
-  move, resize or remove widgets and pages; every device paired with the
-  Mac sees the same dashboards. On iPad: ⌘E edit, ⌘[ / ⌘] pages.
+- The dashboard shows the Mac's activity and controls. Tap **Edit**:
+  - **+** adds a widget, the red **−** removes one;
+  - drag the corner handle to resize, hold and drag a card to move it;
+  - tap a card to change its options (for example which disk to show);
+  - the page menu renames, adds, moves and deletes pages.
+  Every device paired with the Mac sees the same dashboards. Switch or
+  create dashboards from the menu at the top left. On iPad: ⌘E edit,
+  ⌘[ / ⌘] pages.
 - The status chip says how you're connected (Wi-Fi or USB). With a cable
   attached and the app open, MacBridge uses USB.
 - **Menu (•••) › Automations / Alerts** on the iPhone; **Automations…** on

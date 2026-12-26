@@ -17,13 +17,52 @@ public struct WidgetDefinition: Codable, Sendable, Equatable, Identifiable {
     public var title: String               // already localized by the agent
     public var root: UINode
     public var fallback: UINode?           // shown by renderers below minRendererLevel
+    /// One line for Add Widget ("Load now and over the last minutes"). Level 2.
+    public var summary: String?
+    /// SF Symbol shown beside the title. Level 2.
+    public var symbol: String?
+    /// Sizes the widget comes in; nil means every size. Level 2.
+    public var sizes: [WidgetSize]?
+    /// A layout per size (keyed by `WidgetSize` raw value); `root` is used
+    /// for sizes without one. Level 2.
+    public var layouts: [String: UINode]?
+    /// Settings people can change for one placed widget; values are stored in
+    /// `DashboardWidget.configuration` and read through `$config.<key>`. Level 2.
+    public var options: [WidgetOption]?
 
-    public init(id: String, minRendererLevel: Int = 1, title: String, root: UINode, fallback: UINode? = nil) {
+    public init(id: String, minRendererLevel: Int = 1, title: String, root: UINode, fallback: UINode? = nil,
+                summary: String? = nil, symbol: String? = nil, sizes: [WidgetSize]? = nil,
+                layouts: [WidgetSize: UINode]? = nil, options: [WidgetOption]? = nil) {
         self.id = id
         self.minRendererLevel = minRendererLevel
         self.title = title
         self.root = root
         self.fallback = fallback
+        self.summary = summary
+        self.symbol = symbol
+        self.sizes = sizes
+        self.layouts = layouts.map { Dictionary(uniqueKeysWithValues: $0.map { ($0.key.rawValue, $0.value) }) }
+        self.options = options
+    }
+
+    /// Sizes offered, in order small, medium, large.
+    public var offeredSizes: [WidgetSize] {
+        guard let sizes, !sizes.isEmpty else { return WidgetSize.allCases }
+        return WidgetSize.allCases.filter(sizes.contains)
+    }
+
+    /// The nearest offered size to `size` (a dashboard may hold a size the widget no longer offers).
+    public func fitting(_ size: WidgetSize) -> WidgetSize {
+        let offered = offeredSizes
+        if offered.contains(size) { return size }
+        let order = WidgetSize.allCases
+        let index = order.firstIndex(of: size) ?? 1
+        return offered.min { abs(order.firstIndex(of: $0)! - index) < abs(order.firstIndex(of: $1)! - index) } ?? size
+    }
+
+    /// The layout to draw at `size`.
+    public func layout(for size: WidgetSize) -> UINode {
+        layouts?[fitting(size).rawValue] ?? root
     }
 }
 

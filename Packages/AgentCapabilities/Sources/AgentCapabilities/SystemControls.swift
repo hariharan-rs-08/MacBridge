@@ -1,4 +1,5 @@
 import Foundation
+import BridgeProtocol
 
 /// Why a control couldn't run, mapped to wire errors by the handler.
 public enum ControlError: Error, Sendable, Equatable {
@@ -12,12 +13,110 @@ public enum MediaKey: String, Sendable, CaseIterable {
     case playPause, next, previous
 }
 
+/// What kind of output a device is, for its symbol and the line under its
+/// name in Sound Output ("Built-in", "Bluetooth", "HDMI").
+public enum AudioOutputKind: String, Sendable, Equatable, CaseIterable {
+    case builtInSpeakers, headphones, bluetooth, airPlay, display, usb, virtual, other
+
+    /// SF Symbol for the row.
+    public var symbol: String {
+        switch self {
+        case .builtInSpeakers: "desktopcomputer"
+        case .headphones: "headphones"
+        case .bluetooth, .usb, .other, .virtual: "hifispeaker"
+        case .airPlay: "airplayaudio"
+        case .display: "display"
+        }
+    }
+}
+
 public struct AudioOutput: Sendable, Equatable {
     public var id: String               // the device UID
     public var name: String
-    public init(id: String, name: String) {
+    public var kind: AudioOutputKind
+    /// The line under the name: "Built-in", "Bluetooth", "HDMI", "USB"…
+    public var detail: String
+    /// The Mac can set this output's volume (many HDMI and some USB outputs can't).
+    public var hasVolume: Bool
+    /// 0–100 when `hasVolume`.
+    public var volume: Double?
+
+    public init(id: String, name: String, kind: AudioOutputKind = .other, detail: String = "",
+                hasVolume: Bool = false, volume: Double? = nil) {
         self.id = id
         self.name = name
+        self.kind = kind
+        self.detail = detail
+        self.hasVolume = hasVolume
+        self.volume = volume
+    }
+
+    public var symbol: String { kind.symbol }
+
+    /// The sentence shown instead of a slider when the Mac can't set the volume.
+    public var volumeNote: String { "Volume is set on \(name)" }
+
+    /// The kind and detail line from Core Audio's transport type
+    /// (`kAudioDevicePropertyTransportType`) and, for built-in devices, the
+    /// selected data source (`kAudioDevicePropertyDataSource`: headphones
+    /// plugged into the jack). Pure, so it can be tested without hardware.
+    public static func describe(transport: UInt32, dataSource: UInt32?) -> (kind: AudioOutputKind, detail: String) {
+        switch transport {
+        case fourCC("bltn"):
+            // 'hdpn' is the headphone jack's data source; 'ispk' the speakers.
+            if dataSource == fourCC("hdpn") { return (.headphones, "Headphones") }
+            return (.builtInSpeakers, "Built-in")
+        case fourCC("blue"), fourCC("blea"): return (.bluetooth, "Bluetooth")
+        case fourCC("airp"): return (.airPlay, "AirPlay")
+        case fourCC("hdmi"): return (.display, "HDMI")
+        case fourCC("dprt"): return (.display, "DisplayPort")
+        case fourCC("thun"): return (.display, "Thunderbolt")
+        case fourCC("usb "): return (.usb, "USB")
+        case fourCC("1394"): return (.other, "FireWire")
+        case fourCC("pci "): return (.other, "PCI")
+        case fourCC("virt"), fourCC("grup"): return (.virtual, "Virtual")
+        case fourCC("cont"): return (.airPlay, "Continuity")
+        default: return (.other, "Other")
+        }
+    }
+
+    /// A Core Audio four-character code.
+    public static func fourCC(_ text: String) -> UInt32 {
+        text.utf8.prefix(4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+    }
+
+    /// The `audio.outputs` row (Sound Output). `id` and `label` stay for the
+    /// level-1 output picker.
+    public func row(currentID: String?) -> [String: ParamValue] {
+        let current = id == currentID
+        var row: [String: ParamValue] = [
+            "id": .string(id), "label": .string(name), "detail": .string(detail), "kind": .string(kind.rawValue),
+            "symbol": .string(symbol), "isCurrent": .bool(current), "hasVolume": .bool(hasVolume),
+            "status": .string(current ? "Playing here" : ""),
+        ]
+        if hasVolume, let volume {
+            row["volume"] = .number(volume.rounded())
+            row["volumeNote"] = .string("")
+        } else {
+            row["volumeNote"] = .string(volumeNote)
+        }
+        return row
+    }
+}
+
+/// What is playing in Music or Spotify (read with AppleScript, only from an
+/// app that is already running).
+public struct NowPlaying: Sendable, Equatable {
+    public var title: String
+    public var artist: String
+    /// Bundle ID of the app playing.
+    public var app: String
+    public var playing: Bool
+    public init(title: String, artist: String, app: String, playing: Bool) {
+        self.title = title
+        self.artist = artist
+        self.app = app
+        self.playing = playing
     }
 }
 
@@ -52,6 +151,8 @@ public protocol SystemControls: Sendable {
     func setVolume(_ percent: Double) throws(ControlError)
     func setMute(_ muted: Bool) throws(ControlError)
     func setOutput(_ id: String) throws(ControlError)
+    /// Sets one output's volume (0–100), current or not.
+    func setDeviceVolume(_ id: String, _ percent: Double) throws(ControlError)
 
     var accessibilityTrusted: Bool { get }
     func press(_ key: MediaKey) throws(ControlError)
@@ -64,6 +165,8 @@ public protocol SystemControls: Sendable {
 
     func isInstalled(bundleID: String) -> Bool
     func mediaAppCommand(bundleID: String, command: MediaKey) async throws(ControlError)
+    /// The song in Music or Spotify, asking only apps that are running; nil when neither plays one.
+    func nowPlaying() async -> NowPlaying?
 
     func shortcutNames() async -> [String]
     func runShortcut(_ name: String) async throws(ControlError)
@@ -81,11 +184,13 @@ public final class FakeSystemControls: SystemControls, @unchecked Sendable {
     private var log: [String] = []
     public var accessibilityTrusted: Bool
     public var shortcuts: [String]
+    public var playing: NowPlaying?
     public let changes: AsyncStream<Void>
     private let continuation: AsyncStream<Void>.Continuation
 
     public init(audio: AudioState = AudioState(volume: 50, muted: false, outputID: "speakers",
-                                               outputs: [AudioOutput(id: "speakers", name: "Speakers"), AudioOutput(id: "buds", name: "Headphones")]),
+                                               outputs: [AudioOutput(id: "speakers", name: "Speakers", kind: .builtInSpeakers, detail: "Built-in", hasVolume: true, volume: 50),
+                                                         AudioOutput(id: "buds", name: "Headphones", kind: .bluetooth, detail: "Bluetooth", hasVolume: true, volume: 30)]),
                 running: [RunningApp] = [RunningApp(bundleID: "com.apple.Safari", name: "Safari")],
                 installed: Set<String> = ["com.apple.Safari", "com.apple.Music", "com.apple.Notes"],
                 accessibilityTrusted: Bool = true, shortcuts: [String] = ["Start focus", "Dim lights"]) {
@@ -122,6 +227,17 @@ public final class FakeSystemControls: SystemControls, @unchecked Sendable {
         continuation.yield()
     }
 
+    public func setDeviceVolume(_ id: String, _ percent: Double) throws(ControlError) {
+        guard let index = lock.withLock({ state.outputs.firstIndex { $0.id == id } }) else { throw .notFound(id) }
+        guard lock.withLock({ state.outputs[index].hasVolume }) else { throw .unsupported("no software volume") }
+        lock.withLock {
+            state.outputs[index].volume = percent
+            if state.outputID == id { state.volume = percent }
+        }
+        record("device volume \(id) \(Int(percent))")
+        continuation.yield()
+    }
+
     public func press(_ key: MediaKey) throws(ControlError) {
         guard accessibilityTrusted else { throw .osPermissionRequired("Accessibility") }
         record("key \(key.rawValue)")
@@ -155,6 +271,8 @@ public final class FakeSystemControls: SystemControls, @unchecked Sendable {
         guard installed.contains(bundleID) else { throw .unsupported(bundleID) }
         record("app \(bundleID) \(command.rawValue)")
     }
+
+    public func nowPlaying() async -> NowPlaying? { playing }
 
     public func shortcutNames() async -> [String] { shortcuts }
 

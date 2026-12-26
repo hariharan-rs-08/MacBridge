@@ -23,6 +23,10 @@ extension OperationID {
     public static let notificationsPreferences: OperationID = "notifications.preferences"
     /// A step that raises an alert (Mac notification + companion history).
     public static let notificationsPost: OperationID = "notifications.post"
+    /// New Automation: the examples the Mac can create (read-only).
+    public static let automationTemplates: OperationID = "automation.templates"
+    /// New Automation: creates one example on the Mac, owned by the device.
+    public static let automationCreateFromTemplate: OperationID = "automation.createFromTemplate"
 }
 
 /// What starts an automation. Tagged by `type`; unknown types decode to
@@ -199,6 +203,53 @@ public struct AutomationRun: BridgeBody, Identifiable {
 public struct AutomationHistory: BridgeBody {
     public var runs: [AutomationRun]
     public init(runs: [AutomationRun]) { self.runs = runs }
+}
+
+// MARK: - New Automation (templates)
+
+/// An example a device can start from ("Start from an example. You can
+/// change it later."). The Mac decides what each one does; the device only
+/// shows the list and picks one.
+public struct AutomationTemplate: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var name: String
+    /// When it runs, in a few words ("Every day at 21:00").
+    public var summary: String
+    /// SF Symbol.
+    public var symbol: String
+    /// True when a trigger starts it (a switch in the list); false for one
+    /// run by hand (a Run button).
+    public var isAutomatic: Bool
+
+    public init(id: String, name: String, summary: String, symbol: String, isAutomatic: Bool) {
+        self.id = id
+        self.name = name
+        self.summary = summary
+        self.symbol = symbol
+        self.isAutomatic = isAutomatic
+    }
+}
+
+/// `automation.templates`.
+public struct AutomationTemplateList: BridgeBody {
+    public var templates: [AutomationTemplate]
+    public init(templates: [AutomationTemplate]) { self.templates = templates }
+}
+
+/// `automation.createFromTemplate`.
+public struct CreateFromTemplate: BridgeBody {
+    public var templateID: String
+    public init(templateID: String) { self.templateID = templateID }
+}
+
+/// The automation a template created (it also arrives on `automations.list`).
+public struct AutomationCreated: BridgeBody {
+    public var id: UUID
+    public var revision: Int
+    public init(id: UUID, revision: Int) {
+        self.id = id
+        self.revision = revision
+    }
 }
 
 // MARK: - Notifications (6a)

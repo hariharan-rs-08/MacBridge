@@ -70,7 +70,7 @@ struct ControlDeckTests {
 
     @Test func mediaControlsDriveTheMacAndShowItsState() async throws {
         let s = try await setUp(grants: [.mediaControl])
-        #expect(s.phone.widgets.widgets.map(\.id) == ["media.controls", "media.apps", "apps.launcher", "apps.running", "shortcuts.list"])
+        #expect(s.phone.widgets.widgets.map(\.id) == ["media.controls", "audio.output", "media.apps", "shortcuts.list", "apps.launcher", "apps.running"])
         #expect(s.phone.widgets.state(for: "audio.muted") == .bool(false))
         #expect(s.phone.widgets.state(for: "audio.outputs")?.rows?.count == 2)
 
@@ -92,7 +92,7 @@ struct ControlDeckTests {
         let row = try #require(s.phone.widgets.collection(for: "apps.running").first)
         let quit = ActionRef(op: "processes.quit", params: ["bundleID": .string("$item.id")])
         s.phone.widgets.perform(quit, controlValue: nil, row: row)
-        #expect(s.phone.widgets.confirmationRequest?.title == "Quit Safari on the Mac?")
+        #expect(s.phone.widgets.confirmationRequest?.title == "Quit “Safari” on Studio Mac?")
         #expect(s.system.calls.isEmpty, "nothing happens before the confirmation")
         s.phone.widgets.confirm()
         #expect(await eventually { s.system.calls == ["quit com.apple.Safari force=false"] })

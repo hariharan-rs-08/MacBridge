@@ -41,17 +41,52 @@ public final class CompanionController {
         case rateLimited
         case other(String)
 
+        /// The problem in one line (logs and tests).
         public var message: String {
+            [title, detail].compactMap { $0 }.joined(separator: " ")
+        }
+
+        /// The first sentence, shown as the screen's title.
+        public var title: String {
             switch self {
-            case .notAPairingCode: "That isn't a MacBridge pairing code."
-            case .expired: "This code has expired. Ask the Mac for a new one."
-            case .rejected: "The Mac didn't allow this device."
-            case .wrongMac: "Couldn't verify this Mac. Make sure you scanned the code on your own Mac's screen."
-            case .addressNotAllowed: "This code points outside your local network and can't be used."
-            case let .unreachable(name): "Couldn't reach \(name). Make sure this device is on the same network as the Mac."
-            case let .cableLost(name): "Lost the cable connection to \(name). Check the cable, keep MacBridge open on both devices, and try again."
-            case .rateLimited: "Too many attempts. Wait a minute, then scan a new code."
+            case .notAPairingCode: String(localized: "That isn’t a MacBridge pairing code.")
+            case .expired: String(localized: "This code has expired.")
+            case .rejected: String(localized: "The Mac didn’t allow this device.")
+            case .wrongMac: String(localized: "Couldn’t verify this Mac.")
+            case .addressNotAllowed: String(localized: "This code can’t be used.")
+            case let .unreachable(name): String(localized: "Couldn’t reach \(name).")
+            case let .cableLost(name): String(localized: "Lost the cable connection to \(name).")
+            case .rateLimited: String(localized: "Too many attempts.")
+            case .other: String(localized: "Couldn’t pair.")
+            }
+        }
+
+        /// The line below the title, if there is one.
+        public var detail: String? {
+            switch self {
+            case .notAPairingCode, .rejected: nil
+            case .expired: String(localized: "Ask the Mac for a new one.")
+            case .wrongMac: String(localized: "Make sure you scanned the code on your own Mac’s screen.")
+            case .addressNotAllowed: String(localized: "It points outside your local network.")
+            case .unreachable: String(localized: "Make sure this device is on the same network as the Mac.")
+            case .cableLost: String(localized: "Check the cable, keep MacBridge open on both devices, and try again.")
+            case .rateLimited: String(localized: "Wait a minute, then scan a new code.")
             case let .other(text): text
+            }
+        }
+
+        /// SF Symbol for the problem screen.
+        public var symbol: String {
+            switch self {
+            case .notAPairingCode: "qrcode"
+            case .expired: "clock.badge.exclamationmark"
+            case .rejected: "desktopcomputer.trianglebadge.exclamationmark"
+            case .wrongMac: "exclamationmark.shield"
+            case .addressNotAllowed: "network.slash"
+            case .unreachable: "wifi.exclamationmark"
+            case .cableLost: "cable.connector.slash"
+            case .rateLimited: "hourglass"
+            case .other: "exclamationmark.triangle"
             }
         }
     }
@@ -381,9 +416,9 @@ public final class CompanionController {
             case .pairRejected: .rejected
             case .pairKeyMismatch: .wrongMac
             case .rateLimited: .rateLimited
-            default: .other("The Mac refused: \(code.rawValue)")
+            default: .other(String(localized: "The Mac refused: \(code.rawValue)"))
             }
-        case let .protocolFailure(detail): .other("Something went wrong while pairing (\(detail)).")
+        case let .protocolFailure(detail): .other(String(localized: "Something went wrong while pairing (\(detail))."))
         }
     }
 
@@ -393,6 +428,7 @@ public final class CompanionController {
         Log.controller.info("Connecting to paired Mac \(mac.agentID, privacy: .public) (\(mac.hosts.count, privacy: .public) address(es) [\(mac.hosts.joined(separator: ", "), privacy: .public)], port \(mac.port, privacy: .public))")
         await session?.disconnect()
         widgets.reset()
+        widgets.macName = mac.agentName
         widgets.showCached(for: mac.agentID)
         dashboards.showCached(for: mac.agentID)
         stateTask?.cancel()

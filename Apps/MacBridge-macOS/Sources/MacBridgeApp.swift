@@ -15,8 +15,7 @@ struct MacBridgeApp: App {
         MenuBarExtra {
             MenuContent(controller: delegate.controller, windows: delegate.windows)
         } label: {
-            Image(systemName: delegate.controller.menuSymbol)
-                .accessibilityLabel("MacBridge")
+            delegate.controller.menuBarIcon
         }
         .menuBarExtraStyle(.menu)
     }
@@ -115,11 +114,40 @@ enum Onboarding {
 }
 
 extension AgentController {
-    var menuSymbol: String {
+    /// The Two Spans template glyph (Kit: Menu-bar icon). macOS colours it.
+    /// Sharing shows the solid bridge, paused swaps the piers for a pause
+    /// symbol, a failure keeps the warning triangle, and every other state
+    /// shows the bridge dimmed.
+    @ViewBuilder
+    var menuBarIcon: some View {
         switch sharing {
-        case .on: "laptopcomputer.and.iphone"
-        case .paused, .off, .starting, .asleep, .otherUser, .untrustedNetwork, .offline: "laptopcomputer"
-        case .failed: "exclamationmark.triangle"
+        case .on:
+            Image("MenuBarSharing")
+                .accessibilityLabel("MacBridge, sharing")
+        case .paused:
+            Image("MenuBarPaused")
+                .accessibilityLabel("MacBridge, sharing paused")
+        case .failed:
+            Image(systemName: "exclamationmark.triangle")
+                .accessibilityLabel("MacBridge")
+        case .off, .starting, .asleep, .otherUser, .untrustedNetwork, .offline:
+            Image(nsImage: MenuBarGlyph.dimmedSharing)
+                .accessibilityLabel("MacBridge")
         }
     }
+}
+
+/// The status item draws its label as an image and ignores SwiftUI opacity,
+/// so the dimmed glyph is a template image with the reduced alpha drawn in.
+@MainActor
+enum MenuBarGlyph {
+    static let dimmedSharing: NSImage = {
+        guard let source = NSImage(named: "MenuBarSharing") else { return NSImage() }
+        let image = NSImage(size: source.size, flipped: false) { rect in
+            source.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 0.45)
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
 }

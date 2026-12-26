@@ -1,62 +1,171 @@
 import BridgeProtocol
 
-/// The monitoring widgets in the agent's catalog (ADR-020): the iPhone draws
-/// them with renderer level 1; changing them needs no iPhone update.
+/// The monitoring widgets in the agent's catalog (ADR-020). `root` is what
+/// renderer level 1 draws: the medium layout, without level-2 features.
+/// Level 2 also reads `summary`, `symbol`, `sizes`, `layouts` and `options`
+/// (design boards WCpu, WMemory, WNetwork, WDisk, WBattery; S08AddWidget
+/// for the one-line summaries, S08Options for Disk's options).
 public enum MonitoringWidgets {
     static let usage = [Threshold(atLeast: 70, level: .warning), Threshold(atLeast: 90, level: .critical)]
+    static let memoryUsage = [Threshold(atLeast: 85, level: .warning), Threshold(atLeast: 95, level: .critical)]
+    static let fiveMinutes = 300
+
+    static func caption(_ text: String) -> UINode { .text(TextNode(text: text, style: .caption)) }
+    static func vstack(_ children: [UINode], _ spacing: Spacing = .small) -> UINode {
+        .stack(StackNode(axis: .vertical, spacing: spacing, children: children))
+    }
+    static func hstack(_ children: [UINode], _ spacing: Spacing? = nil) -> UINode {
+        .stack(StackNode(axis: .horizontal, spacing: spacing, children: children))
+    }
+
+    // MARK: - CPU
+
+    static let cpuGauge: UINode = .gauge(GaugeNode(label: "CPU", bind: .metric("cpu.total"), range: [0, 100], format: .percent, thresholds: usage))
+    static let cpuUser: UINode = .value(ValueNode(label: "User", bind: .metric("cpu.user"), format: .percent))
+    static let cpuSystem: UINode = .value(ValueNode(label: "System", bind: .metric("cpu.system"), format: .percent))
+    static let cpuChart: UINode = .chart(ChartNode(label: "CPU over the last 5 minutes", bind: .metric("cpu.total"), kind: .area,
+                                                   windowSeconds: fiveMinutes, range: [0, 100], format: .percent))
+
+    static let cpuMedium = hstack([cpuGauge, vstack([cpuUser, cpuSystem, cpuChart, caption("Last 5 minutes")])])
 
     public static let cpu = WidgetDefinition(
-        id: "cpu.overview", title: "CPU",
-        root: .stack(StackNode(axis: .vertical, spacing: .small, children: [
-            .stack(StackNode(axis: .horizontal, children: [
-                .gauge(GaugeNode(label: "CPU", bind: .metric("cpu.total"), range: [0, 100], format: .percent, thresholds: usage)),
-                .stack(StackNode(axis: .vertical, spacing: .small, children: [
-                    .value(ValueNode(label: "User", bind: .metric("cpu.user"), format: .percent)),
-                    .value(ValueNode(label: "System", bind: .metric("cpu.system"), format: .percent)),
-                ])),
-            ])),
-            .chart(ChartNode(label: "CPU history", bind: .metric("cpu.total"), kind: .area, windowSeconds: 60, range: [0, 100], format: .percent)),
-        ])))
+        id: "cpu.overview", title: "CPU", root: cpuMedium,
+        summary: "Load now and over the last minutes", symbol: "cpu", sizes: [.small, .medium, .large],
+        layouts: [
+            .small: vstack([cpuGauge, hstack([cpuUser, cpuSystem])]),
+            .medium: cpuMedium,
+            .large: vstack([
+                hstack([cpuGauge, vstack([cpuUser, cpuSystem, .value(ValueNode(label: "Idle", bind: .metric("cpu.idle"), format: .percent))])]),
+                cpuChart,
+                .chart(ChartNode(label: "System CPU over the last 5 minutes", bind: .metric("cpu.system"), kind: .line,
+                                 windowSeconds: fiveMinutes, range: [0, 100], format: .percent)),
+                hstack([caption("5 min ago"), caption("Now")]),
+            ], .medium),
+        ])
+
+    // MARK: - Memory
+
+    static let memoryPercent: UINode = .value(ValueNode(bind: .metric("memory.usedPercent"), format: .percent, thresholds: memoryUsage))
+    static let memoryRows: [UINode] = [
+        .value(ValueNode(label: "Used", bind: .metric("memory.used"), format: .bytes)),
+        .value(ValueNode(label: "Compressed", bind: .metric("memory.compressed"), format: .bytes)),
+        .value(ValueNode(label: "Swap", bind: .metric("memory.swapUsed"), format: .bytes)),
+    ]
+    static let memoryMedium = vstack([
+        hstack([memoryPercent, .value(ValueNode(label: "of", bind: .metric("memory.total"), format: .bytes))]),
+        .progress(ProgressNode(label: "Used", bind: .metric("memory.usedPercent"), range: [0, 100], format: .percent)),
+        hstack([caption("Pressure"), .badge(BadgeNode(bind: .metric("memory.pressure")))]),
+    ] + memoryRows)
 
     public static let memory = WidgetDefinition(
         id: "memory.overview", title: "Memory",
-        root: .stack(StackNode(axis: .vertical, spacing: .small, children: [
+        root: vstack([
             .progress(ProgressNode(label: "Used", bind: .metric("memory.usedPercent"), range: [0, 100], format: .percent)),
             .value(ValueNode(label: "Memory used", bind: .metric("memory.used"), format: .bytes)),
             .value(ValueNode(label: "Compressed", bind: .metric("memory.compressed"), format: .bytes)),
             .value(ValueNode(label: "Swap", bind: .metric("memory.swapUsed"), format: .bytes)),
-            .stack(StackNode(axis: .horizontal, children: [
-                .text(TextNode(text: "Pressure", style: .caption)),
-                .badge(BadgeNode(bind: .metric("memory.pressure"))),
-            ])),
-        ])))
+            hstack([caption("Pressure"), .badge(BadgeNode(bind: .metric("memory.pressure")))]),
+        ]),
+        summary: "Used, compressed, swap and pressure", symbol: "memorychip", sizes: [.small, .medium, .large],
+        layouts: [
+            .small: vstack([hstack([memoryPercent, .badge(BadgeNode(bind: .metric("memory.pressure")))])] + memoryRows),
+            .medium: memoryMedium,
+            .large: memoryMedium,
+        ])
+
+    // MARK: - Network
+
+    static let down: UINode = .value(ValueNode(label: "Down", bind: .metric("net.rx"), format: .bytesPerSecond))
+    static let up: UINode = .value(ValueNode(label: "Up", bind: .metric("net.tx"), format: .bytesPerSecond))
+    static let networkChart: UINode = .chart(ChartNode(label: "Network over the last 5 minutes", bind: .metric("net.rx"), kind: .line,
+                                                       windowSeconds: fiveMinutes, format: .bytesPerSecond))
+    static let networkMedium = vstack([hstack([down, up]), networkChart,
+                                       .chart(ChartNode(label: "Upload over the last 5 minutes", bind: .metric("net.tx"), kind: .line,
+                                                        windowSeconds: fiveMinutes, format: .bytesPerSecond)),
+                                       caption("Last 5 minutes")])
 
     public static let network = WidgetDefinition(
         id: "network.overview", title: "Network",
-        root: .stack(StackNode(axis: .vertical, spacing: .small, children: [
-            .value(ValueNode(label: "Down", bind: .metric("net.rx"), format: .bytesPerSecond)),
-            .value(ValueNode(label: "Up", bind: .metric("net.tx"), format: .bytesPerSecond)),
-            .chart(ChartNode(label: "Download history", bind: .metric("net.rx"), kind: .line, windowSeconds: 60, format: .bytesPerSecond)),
-        ])))
+        root: vstack([down, up, networkChart, caption("Last 5 minutes")]),
+        summary: "Download and upload speed", symbol: "network", sizes: [.small, .medium, .large],
+        layouts: [
+            .small: vstack([down, up, networkChart]),
+            .medium: networkMedium,
+            .large: networkMedium,
+        ])
+
+    // MARK: - Disk
+
+    /// Disk's options (S08Options). `warnBelow` is in bytes, so the slider
+    /// shows "50 GB" with format `bytes` and the threshold compares it with
+    /// `disk.available.<volume>` (bytes) directly.
+    public static let diskOptions: [WidgetOption] = [
+        .picker("volume", "Disk", default: DiskVolume.bootID, from: .state("disk.volumes")),
+        .toggle("freeFirst", "Show free space first", default: false),
+        .slider("warnBelow", "Warn when free space is under", default: 50_000_000_000,
+                range: 10_000_000_000...200_000_000_000, step: 10_000_000_000, format: .bytes,
+                sentence: "Warn when free space is under {value}"),
+    ]
+
+    static func diskMetric(_ name: String) -> DataBinding { .metric("disk.\(name).$config.volume") }
+    static let diskFree: UINode = .value(ValueNode(label: "Free", bind: diskMetric("available"), format: .bytes,
+                                                   thresholds: [Threshold(below: 50_000_000_000, level: .warning, configKey: "warnBelow")]))
+    static let diskUsed: UINode = .value(ValueNode(label: "Used", bind: diskMetric("used"), format: .bytes))
+    static let diskBar: UINode = .progress(ProgressNode(label: "Used", bind: diskMetric("usedPercent"), range: [0, 100], format: .percent))
+    /// Free then used, or used then free (`freeFirst`).
+    static let diskSpace: [UINode] = [
+        .stack(StackNode(axis: .vertical, spacing: .small, children: [diskFree, diskUsed], when: ConfigCondition(key: "freeFirst", equals: .bool(true)))),
+        .stack(StackNode(axis: .vertical, spacing: .small, children: [diskUsed, diskFree], when: ConfigCondition(key: "freeFirst", equals: .bool(false)))),
+    ]
+    static let diskMedium = vstack(diskSpace + [
+        diskBar,
+        .value(ValueNode(label: "Size", bind: diskMetric("total"), format: .bytes)),
+    ])
 
     public static let disk = WidgetDefinition(
         id: "disk.overview", title: "Disk",
-        root: .stack(StackNode(axis: .vertical, spacing: .small, children: [
+        // Level 1: the startup volume, no options.
+        root: vstack([
             .progress(ProgressNode(label: "Used", bind: .metric("disk.usedPercent"), range: [0, 100], format: .percent)),
             .value(ValueNode(label: "Available", bind: .metric("disk.available"), format: .bytes)),
             .value(ValueNode(label: "Read", bind: .metric("disk.read"), format: .bytesPerSecond)),
             .value(ValueNode(label: "Write", bind: .metric("disk.write"), format: .bytesPerSecond)),
-        ])))
+        ]),
+        summary: "Space used and free", symbol: "internaldrive", sizes: [.small, .medium, .large],
+        layouts: [
+            .small: vstack(diskSpace + [diskBar]),
+            .medium: diskMedium,
+            .large: diskMedium,
+        ],
+        options: diskOptions)
+
+    // MARK: - Battery
+
+    static let batteryLevels = [Threshold(below: 20, level: .warning), Threshold(below: 10, level: .critical)]
+    static let batteryMedium = vstack([
+        .progress(ProgressNode(label: "Battery", bind: .metric("power.battery"), range: [0, 100], format: .percent)),
+        hstack([.badge(BadgeNode(bind: .metric("power.state"))),
+                .value(ValueNode(label: "Until full", bind: .metric("power.timeToFull"), format: .duration))]),
+        .value(ValueNode(label: "Time left", bind: .metric("power.timeToEmpty"), format: .duration)),
+        hstack([caption("Thermal state"), .badge(BadgeNode(bind: .metric("thermal.state")))]),
+    ])
 
     public static let power = WidgetDefinition(
         id: "power.overview", title: "Battery",
-        root: .stack(StackNode(axis: .vertical, spacing: .small, children: [
+        root: vstack([
             .progress(ProgressNode(label: "Battery", bind: .metric("power.battery"), range: [0, 100], format: .percent)),
-            .stack(StackNode(axis: .horizontal, children: [
-                .text(TextNode(text: "Thermal state", style: .caption)),
-                .badge(BadgeNode(bind: .metric("thermal.state"))),
-            ])),
-        ])))
+            hstack([caption("Thermal state"), .badge(BadgeNode(bind: .metric("thermal.state")))]),
+        ]),
+        summary: "Level, charging and time left", symbol: "battery.75percent", sizes: [.small, .medium, .large],
+        layouts: [
+            .small: vstack([
+                .value(ValueNode(bind: .metric("power.battery"), format: .percent, thresholds: batteryLevels)),
+                .badge(BadgeNode(bind: .metric("power.state"))),
+                .value(ValueNode(label: "Until full", bind: .metric("power.timeToFull"), format: .duration)),
+            ]),
+            .medium: batteryMedium,
+            .large: batteryMedium,
+        ])
 
     public static let all = [cpu, memory, network, disk, power]
 

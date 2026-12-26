@@ -144,12 +144,26 @@ public actor DashboardsHandler: StreamingOperationHandler {
 }
 
 extension WidgetCatalog {
-    /// A first dashboard with every widget of the catalog on pages by area.
+    /// A first dashboard with every widget of the catalog on pages by area,
+    /// each at its size in the design's first pages (CPU medium beside
+    /// small Memory, Battery, Network and Disk; Now Playing and Sound
+    /// Output medium, Music Apps and Shortcuts small).
     public static func firstDashboard(monitoring: [WidgetDefinition], controls: [WidgetDefinition]) -> Dashboard {
-        var pages = [DashboardPage(name: "Activity", widgets: monitoring.map { DashboardWidget(kind: $0.id, size: .medium) })]
+        var pages = [DashboardPage(name: "Activity", widgets: monitoring.map { DashboardWidget(kind: $0.id, size: firstSize(of: $0)) })]
         if !controls.isEmpty {
-            pages.append(DashboardPage(name: "Controls", widgets: controls.map { DashboardWidget(kind: $0.id, size: .medium) }))
+            pages.append(DashboardPage(name: "Controls", widgets: controls.map { DashboardWidget(kind: $0.id, size: firstSize(of: $0)) }))
         }
         return Dashboard(name: "My Mac", pages: pages)
+    }
+
+    static let firstSizes: [String: WidgetSize] = [
+        "cpu.overview": .medium, "memory.overview": .small, "power.overview": .small, "network.overview": .small,
+        "disk.overview": .small, "media.controls": .medium, "audio.output": .medium, "media.apps": .small,
+        "shortcuts.list": .small, "apps.launcher": .medium,
+    ]
+
+    /// The design's size for a widget, else medium, fitted to the sizes it offers.
+    static func firstSize(of widget: WidgetDefinition) -> WidgetSize {
+        widget.fitting(firstSizes[widget.id] ?? .medium)
     }
 }

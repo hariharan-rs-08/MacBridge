@@ -6,6 +6,7 @@ Tick each item for every release; link the evidence.
 - [ ] Mac key in the Secure Enclave or data-protection Keychain, this device only (self-check `keyStorage`)
 - [ ] Hardware change renews the identity and clears devices (AgentHost tests)
 - [ ] Pairing: one-time code, 5 minutes, 10 wrong attempts, comparison code on both screens, approval on the Mac (PairingCoordinator tests, end to end)
+- [ ] Pairing over USB: no comparison code; the "over USB" flag is set only for claims arriving on the loopback listener, never from the device's message; the Mac prompt shows "Connected by cable" (ADR-016, PairingCoordinator tests)
 - [ ] Pairing links refuse public addresses, host names and leading zeros (BridgeSecurity tests)
 
 ## Transport

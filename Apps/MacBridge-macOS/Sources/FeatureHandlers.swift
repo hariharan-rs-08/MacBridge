@@ -26,6 +26,7 @@ enum FeatureHandlers {
         Task {
             await state.add(controls)
             await state.add(developerHandler)
+            await state.add(DiskVolumeState())
         }
         controller.register(state)
         // Automations (FR-10, docs 6.8).

@@ -162,7 +162,60 @@ struct DiskCapacity: Sendable {
     var availableNow: Int64                 // what `df` calls available
 }
 
+/// A mounted local volume people can pick in Disk's options (S08Options).
+public struct DiskVolume: Sendable, Equatable {
+    /// "boot" for the startup volume, else the volume UUID (letters,
+    /// digits and "-", so it can be part of a metric name).
+    public var id: String
+    public var name: String
+    public var path: String
+
+    public init(id: String, name: String, path: String) {
+        self.id = id
+        self.name = name
+        self.path = path
+    }
+
+    public static let bootID = "boot"
+
+    /// Mounted local volumes, the startup volume first.
+    public static func mounted() -> [DiskVolume] { DiskSampler.volumes() }
+
+    /// A metric-name-safe ID: "boot" for "/", else the UUID, else the name's
+    /// letters and digits.
+    public static func id(path: String, uuid: String?, name: String) -> String {
+        if path == "/" { return bootID }
+        let source = uuid ?? name
+        let safe = String(source.lowercased().unicodeScalars.filter { ($0.isASCII && CharacterSet.alphanumerics.contains($0)) || $0 == "-" }.map(Character.init))
+        return safe.isEmpty ? "volume" : String(safe.prefix(64))
+    }
+}
+
 enum DiskSampler {
+    /// Mounted local volumes, the startup volume first (hidden system
+    /// volumes, read-only and network volumes left out).
+    static func volumes() -> [DiskVolume] {
+        let keys: [URLResourceKey] = [.volumeNameKey, .volumeUUIDStringKey, .volumeIsLocalKey, .volumeIsReadOnlyKey, .volumeIsBrowsableKey]
+        let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
+        var seen = Set<String>()
+        var result: [DiskVolume] = []
+        for url in urls {
+            guard let values = try? url.resourceValues(forKeys: Set(keys)) else { continue }
+            let path = url.path
+            if path != "/" {
+                guard values.volumeIsLocal == true, values.volumeIsReadOnly != true, values.volumeIsBrowsable != false else { continue }
+            }
+            let name = values.volumeName ?? url.lastPathComponent
+            let id = DiskVolume.id(path: path, uuid: values.volumeUUIDString, name: name)
+            guard seen.insert(id).inserted else { continue }
+            result.append(DiskVolume(id: id, name: name, path: path))
+        }
+        if !seen.contains(DiskVolume.bootID) {
+            result.append(DiskVolume(id: DiskVolume.bootID, name: "Macintosh HD", path: "/"))
+        }
+        return result.sorted { ($0.id == DiskVolume.bootID ? 0 : 1, $0.name) < ($1.id == DiskVolume.bootID ? 0 : 1, $1.name) }
+    }
+
     static func capacity(of path: String = "/") -> DiskCapacity? {
         let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]
         guard let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: keys),
@@ -198,6 +251,10 @@ struct BatteryReading: Sendable {
     var percent: Int
     var charging: Bool
     var source: String
+    /// Minutes until full or empty; nil while macOS is still estimating.
+    var minutesToFull: Int? = nil
+    var minutesToEmpty: Int? = nil
+    var charged: Bool = false
 }
 
 enum PowerSampler {
@@ -211,10 +268,17 @@ enum PowerSampler {
                   let current = description[kIOPSCurrentCapacityKey] as? Int,
                   let max = description[kIOPSMaxCapacityKey] as? Int, max > 0
             else { continue }
+            func minutes(_ key: String) -> Int? {
+                guard let value = description[key] as? Int, value >= 0 else { return nil }
+                return value
+            }
             return BatteryReading(
                 percent: Int((Double(current) / Double(max) * 100).rounded()),
                 charging: description[kIOPSIsChargingKey] as? Bool ?? false,
-                source: description[kIOPSPowerSourceStateKey] as? String ?? "?"
+                source: description[kIOPSPowerSourceStateKey] as? String ?? "?",
+                minutesToFull: minutes(kIOPSTimeToFullChargeKey),
+                minutesToEmpty: minutes(kIOPSTimeToEmptyKey),
+                charged: description[kIOPSIsChargedKey] as? Bool ?? false
             )
         }
         return nil

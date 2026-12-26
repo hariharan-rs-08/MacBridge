@@ -83,6 +83,36 @@ public final class AutomationsModel {
         }
     }
 
+    /// New Automation: the Mac's examples. Nil when the Mac didn't answer
+    /// (an older Mac without templates also lands here).
+    public func templates() async -> [AutomationTemplate]? {
+        guard let session else { return nil }
+        do throws(CompanionSession.RequestError) {
+            let list = try await session.request(.automationTemplates, Empty(), as: AutomationTemplateList.self)
+            Log.automations.info("\(list.templates.count, privacy: .public) automation template(s)")
+            return list.templates
+        } catch {
+            Log.automations.error("Automation templates failed: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// Creates an automation from an example; this device owns it. Returns a
+    /// sentence for the user when it fails.
+    public func create(from template: AutomationTemplate) async -> String? {
+        guard let session else { return String(localized: "Connect to the Mac to add automations.") }
+        do throws(CompanionSession.RequestError) {
+            let created = try await session.request(.automationCreateFromTemplate, CreateFromTemplate(templateID: template.id),
+                                                    as: AutomationCreated.self)
+            Log.automations.info("Automation \(created.id, privacy: .public) created from template \(template.id, privacy: .public)")
+            return nil
+        } catch {
+            Log.automations.error("Create from template \(template.id, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            if case let .refused(wire) = error { return wire.message }
+            return String(localized: "The Mac didn’t answer.")
+        }
+    }
+
     public func setEnabled(_ automation: Automation, _ enabled: Bool) async {
         guard let session else { return }
         do throws(CompanionSession.RequestError) {

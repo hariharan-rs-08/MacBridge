@@ -11,6 +11,10 @@ struct MacBridgeApp: App {
     @State private var controller = CompanionController(dependencies: AppEnvironment.dependencies())
     @Environment(\.scenePhase) private var scenePhase
     @State private var pathMonitor = PathWatcher()
+    /// The animated splash runs once per cold launch, never in demo mode.
+    @State private var showsSplash = AppEnvironment.demoScreen == nil
+    /// The app settles from 95% as the splash opens (Splash board, sp-app).
+    @State private var appScale: CGFloat = AppEnvironment.demoScreen == nil ? 0.95 : 1
 
     var body: some Scene {
         WindowGroup {
@@ -28,6 +32,24 @@ struct MacBridgeApp: App {
                     }
                     await controller.launch()
                     pathMonitor.start { Task { await controller.networkChanged() } }
+                }
+                .scaleEffect(appScale)
+                .overlay {
+                    // A development build past its profile's expiry date: no way past it (S18).
+                    if BuildExpiry.hasExpired, AppEnvironment.demoScreen == nil { BuildExpiredView() }
+                }
+                .overlay {
+                    if showsSplash {
+                        SplashView(onReveal: { animated in
+                            if animated {
+                                withAnimation(.linear(duration: SplashTiming.end - SplashTiming.reveal)) { appScale = 1 }
+                            } else {
+                                appScale = 1
+                            }
+                        }, onFinished: {
+                            showsSplash = false
+                        })
+                    }
                 }
         }
         .onChange(of: scenePhase) { _, phase in

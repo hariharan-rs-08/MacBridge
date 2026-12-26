@@ -141,7 +141,7 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
                 repos.append(["id": .string(path), "label": .string(summary.name), "branch": .string(summary.branch),
                               "changes": .number(Double(summary.changes)), "ahead": .number(Double(summary.ahead)),
                               "behind": .number(Double(summary.behind)), "last": .string(summary.lastCommit),
-                              "status": .string(summary.changes == 0 ? "clean" : "\(summary.changes) changed")])
+                              "status": .string(summary.changes == 0 ? "No changes" : summary.changes == 1 ? "1 change" : "\(summary.changes) changes")])
             } catch {
                 let reason = switch error {
                 case .notARepository: "not a repository"
@@ -172,20 +172,42 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
         }
         if let devices = simulatorList {
             values["developer.simulators"] = .rows(devices.prefix(30).map {
-                ["id": .string($0.udid), "label": .string("\($0.name) · \($0.runtime)"), "state": .string($0.state),
+                ["id": .string($0.udid), "label": .string("\($0.name) · \($0.runtime)"), "name": .string($0.name),
+                 "runtime": .string($0.runtime), "state": .string($0.state == "Shutdown" ? "Shut down" : $0.state),
                  "booted": .bool($0.state == "Booted")]
             })
         } else {
             values["developer.simulators.problem"] = .text("Simulators unavailable (is Xcode installed?)")
         }
-        values["developer.results"] = .rows(await runs.map { run in
-            ["id": .string(run.title + "\(run.finished?.timeIntervalSince1970 ?? 0)"), "label": .string(run.title),
-             "result": .string(run.result), "passed": .number(Double(run.passed)), "failed": .number(Double(run.failed)),
-             "summary": .string("\(run.passed) passed, \(run.failed) failed")]
-        })
+        let results = await runs
+        values["developer.results"] = .rows(results.map(Self.resultRow))
+        values["developer.failures"] = .rows(Self.failureRows(results))
         values["developer.tasks"] = .rows(tasks.map {
             ["id": .string("\($0.pid)"), "label": .string($0.name), "elapsed": .number(Double($0.seconds))]
         })
         return values
+    }
+
+    static func runID(_ run: TestRun) -> String { run.title + "\(Int(run.finished?.timeIntervalSince1970 ?? 0))" }
+
+    /// A `developer.results` row: one test run.
+    static func resultRow(_ run: TestRun) -> [String: ParamValue] {
+        ["id": .string(runID(run)), "label": .string(run.title),
+         "result": .string(run.result), "passed": .number(Double(run.passed)), "failed": .number(Double(run.failed)),
+         "skipped": .number(Double(run.skipped)), "total": .number(Double(run.total)),
+         "summary": .string("\(run.passed) passed, \(run.failed) failed"),
+         "failedOfTotal": .string("\(run.failed) of \(run.total) failed")]
+    }
+
+    /// `developer.failures`: every failing test of the newest runs, newest
+    /// run first, with the message the iPhone shows in Failed Tests.
+    static func failureRows(_ runs: [TestRun]) -> [[String: ParamValue]] {
+        Array(runs.flatMap { run in
+            run.failures.enumerated().map { index, failure -> [String: ParamValue] in
+                ["id": .string("\(runID(run))#\(index)"), "run": .string(runID(run)), "project": .string(run.title),
+                 "label": .string(failure.name), "name": .string(failure.name), "message": .string(failure.message),
+                 "target": .string(failure.target ?? "")]
+            }
+        }.prefix(50))
     }
 }

@@ -14,6 +14,10 @@ public protocol WidgetDataSource: AnyObject {
     /// True while an action for this operation waits for the Mac's answer
     /// (the control shows it as pending, S5 finding 7).
     func isPending(_ operation: String) -> Bool
+    /// Where the newest action for this operation on this row stands
+    /// (`rowID` is the row's `id` field, nil outside lists). The tapped row
+    /// shows it in place of its button (design S14).
+    func actionState(_ operation: String, rowID: String?) -> ActionState
     /// `controlValue` replaces `"$value"`; `row` supplies `"$item.<field>"`.
     func perform(_ action: ActionRef, controlValue: ParamValue?, row: Row?)
 }
@@ -21,6 +25,13 @@ public protocol WidgetDataSource: AnyObject {
 extension WidgetDataSource {
     public func collection(for id: String) -> [Row] { [] }
     public func isPending(_ operation: String) -> Bool { false }
+    public func actionState(_ operation: String, rowID: String?) -> ActionState { .idle }
+}
+
+/// One action as its row shows it: sending (a spinner in place of the
+/// button), done (a tick for 2 s), failed (until the next action).
+public enum ActionState: Sendable, Equatable {
+    case idle, sending, done, failed
 }
 
 public struct MetricSample: Sendable, Equatable {
@@ -61,6 +72,15 @@ public struct Row: Sendable, Equatable, Identifiable {
     public init(_ fields: [String: ParamValue]) { self.fields = fields }
 
     public var id: String { fields["id"].map(\.description) ?? UUID().uuidString }
+    /// The `id` field as plain text (no quotes), or nil when the row has
+    /// none. Stable across updates, so it keys per-row action states.
+    public var stableID: String? {
+        switch fields["id"] {
+        case let .string(text): text
+        case let value?: value.description
+        case nil: nil
+        }
+    }
     public subscript(field: String) -> ParamValue? { fields[field] }
 }
 

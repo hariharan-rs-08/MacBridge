@@ -86,6 +86,17 @@ Cut from the original list: `section` (a stack with a headline), `page`
 the product are the monitoring widgets (CPU, memory, network, disk,
 battery), defined by the agent and drawn by renderer level 1.
 
+## Level 2 (2026-12-26, from the design canvas)
+
+Level 2 adds no primitive. Every field is optional, so level-1 JSON still
+decodes, and a level-1 companion ignores the new fields and draws `root`.
+
+- **Widget metadata:** `summary` (the Add Widget description), `symbol` (an SF Symbol for the title row), `sizes` (the sizes the widget offers; none means all) and `layouts` (a node per size; `root` stays the medium layout).
+- **Options:** `options` is a list of `picker`, `toggle` or `slider` settings with a key, title, default, choices (fixed or from a state list), range and step. A placed widget saves its values in `configuration`. Before drawing, the companion replaces `$config.<key>` in binding names, text and action parameters; `stack.when` hides a stack unless an option has a given value; a threshold's `configKey` takes its bound from an option, and `below` makes a threshold match low values.
+- **Long lists:** `list.showsAll` with `limit` shows the first rows and an "All N" button that opens the whole list in a sheet; `pinned` keeps one row (such as the current output) in the short list.
+- **Row actions and data symbols:** `list.rowAction` makes each row's first line a button (switching the sound output); with `pinned`, the pinned row is the selected one and shows a tick. `symbol.bind` takes the symbol name from the row, `symbol.tile` draws it in a rounded tile, and `stack.whenItem` draws a stack only when a row field is true or non-empty.
+- **Validation:** a size layout that fails validation is dropped with a warning and the widget keeps its other sizes; at most 20 options with identifier keys.
+
 ## Consequences
 
 - Most features (new metrics, controls, developer views, automations UI) need only an agent update.

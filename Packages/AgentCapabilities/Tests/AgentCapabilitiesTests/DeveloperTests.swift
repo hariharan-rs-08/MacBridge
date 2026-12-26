@@ -112,7 +112,7 @@ struct DeveloperTests {
               case let .rows(results)? = values["developer.results"], case let .rows(tasks)? = values["developer.tasks"] else {
             Issue.record("missing rows: \(values.keys.sorted())"); return
         }
-        #expect(repos.first?["status"] == .string("3 changed"))
+        #expect(repos.first?["status"] == .string("3 changes"))
         #expect(sims.first?["booted"] == .bool(true))
         #expect(results.first?["summary"] == .string("10 passed, 0 failed"))
         #expect(tasks.first?["elapsed"] == .number(90))

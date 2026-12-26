@@ -94,6 +94,13 @@ items that were waiting for a decision; each can be changed after testing.
 | Notifications 6b (iCloud) | Not in scope (decided earlier) |
 | Switching between Wi-Fi and USB (7.6) | A transport-switch reconnect (no backoff) instead of make-before-break; subscriptions come back by themselves |
 | Pairing over USB (docs 7.4) | An unpaired iPhone on the cable can pair without a QR code. The Mac sends the link through the pipe; TLS pin, comparison code and approval on the Mac are as with a QR code. It reuses an open pairing window's code. It doesn't trust the network (ADR-019). Offered only while the iPhone has no paired Mac. | Built |
+| Design canvas (2026-12-26) | The app follows the Claude Design canvas "MacBridge identity and app", condensed in [docs/ux/design-spec.md](ux/design-spec.md): icon, splash, theme tokens, six app colours, restyled screens |
+| Toolbar (2026-12-26) | At rest: Dashboards menu, Edit, More. In Edit: Page menu, Add Widget, Done. This replaces the "always visible" layout of 3bacfa7, as the design shows |
+| USB pairing confirmation (2026-12-26) | No comparison code over the cable; the Mac asks "Allow this device?". Risk recorded in ADR-016 |
+| Renderer level 2 (2026-12-26) | Widget sizes, per-size layouts, options with `$config` substitution, "All N" lists (ADR-020) |
+| "Couldn't reach" while pairing | After 30 s per address, not the design's 10 s: the first pairing must survive the Local Network prompt (f3ab3d2) |
+| Lock when I leave (automation template) | Not built: the Mac has no "device left" trigger and no Lock Screen operation |
+| Alerts read and delete | Kept on each device: the Mac's alert model has neither, so deleting only hides the alert on that device |
 | USB with several paired Macs on the companion | The companion pairs with one Mac at a time today, so the pipe hello names that pairing's device ID |
 
 ## 10.3 Open decisions

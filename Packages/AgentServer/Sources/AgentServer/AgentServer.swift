@@ -153,7 +153,8 @@ public final class AgentServer: @unchecked Sendable {
                     connection.cancel()
                     return
                 }
-                let session = AgentSession(server: self, connection: connection, address: address, queue: self.queue)
+                let session = AgentSession(server: self, connection: connection, address: address, queue: self.queue,
+                                           overLoopback: localHost != nil)
                 Log.server.info("Inbound connection from \(endpoint, privacy: .public) (session \(session.id.uuidString, privacy: .public))")
                 await self.sessions.add(session)
                 await session.run()

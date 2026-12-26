@@ -13,6 +13,8 @@ actor AgentSession {
     nonisolated let id = UUID()
     /// The peer's address, for the per-address limits (docs 6.11).
     nonisolated let address: String
+    /// Arrived on the loopback listener: a USB pipe (ADR-016).
+    nonisolated let overLoopback: Bool
     private let server: AgentServer
     private var holdsPreAuthSlot = true
     private let connection: NWConnection
@@ -34,9 +36,10 @@ actor AgentSession {
 
     private static let preAuthOperations: Set<OperationID> = [.pairClaim, .pairResult, .sessionHello]
 
-    init(server: AgentServer, connection: NWConnection, address: String, queue: DispatchQueue) {
+    init(server: AgentServer, connection: NWConnection, address: String, queue: DispatchQueue, overLoopback: Bool = false) {
         self.server = server
         self.address = address
+        self.overLoopback = overLoopback
         self.connection = connection
         self.framed = NWFramedConnection(connection: connection, queue: queue)
         self.lastReceived = server.clock.now
@@ -238,7 +241,7 @@ actor AgentSession {
             return
         }
         do {
-            let approval = try await server.pairing.claim(claim, devicePin: pin)
+            let approval = try await server.pairing.claim(claim, devicePin: pin, overUSB: overLoopback)
             let timeout = Int(await server.pairing.approvalTimeout)
             await respond(header, PairPending(comparisonCode: approval.comparisonCode, approvalTimeoutSeconds: timeout))
         } catch let failure as PairingFailure {

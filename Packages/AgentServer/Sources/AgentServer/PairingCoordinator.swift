@@ -12,6 +12,12 @@ public struct PendingApproval: Sendable, Equatable, Identifiable {
     public let model: String
     public let comparisonCode: String
     public let devicePin: SPKIPin
+    /// The claim came over the USB cable: on the loopback listener, which
+    /// only USB pipes are spliced into (ADR-016). Decided by the Mac from the
+    /// connection, never from anything the device says. The Mac then asks
+    /// "Allow this device?" without the comparison code: the cable is the
+    /// proof of presence. TLS pinning and the approval itself are unchanged.
+    public var overUSB: Bool = false
 }
 
 public enum PairingFailure: Error, Equatable, Sendable {
@@ -103,7 +109,7 @@ public actor PairingCoordinator {
     }
 
     /// A `pair.claim` from a device whose key (from TLS) is `devicePin`.
-    public func claim(_ request: PairClaim, devicePin: SPKIPin) throws(PairingFailure) -> PendingApproval {
+    public func claim(_ request: PairClaim, devicePin: SPKIPin, overUSB: Bool = false) throws(PairingFailure) -> PendingApproval {
         guard case let .open(code, openedAt, wrong) = window else {
             Log.pairing.error("pair.claim refused: no pairing window is open")
             throw .noWindow
@@ -131,11 +137,12 @@ public actor PairingCoordinator {
             platform: Self.clean(request.platform, fallback: "?"),
             model: Self.clean(request.model, fallback: "?"),
             comparisonCode: ComparisonCode.compute(code: code, agent: agentPin, device: devicePin),
-            devicePin: devicePin
+            devicePin: devicePin,
+            overUSB: overUSB
         )
         claims[devicePin] = Claim(approval: approval, request: request)
         let id = approval.id
-        Log.pairing.notice("pair.claim accepted; waiting for approval \(id.uuidString, privacy: .public) of \(approval.deviceName) (\(approval.platform) \(approval.model))")
+        Log.pairing.notice("pair.claim accepted\(overUSB ? " over USB" : "", privacy: .public); waiting for approval \(id.uuidString, privacy: .public) of \(approval.deviceName) (\(approval.platform) \(approval.model))")
         let timeout = settings.approvalTimeout
         Task { [clock] in
             try? await clock.sleep(for: timeout)

@@ -16,6 +16,10 @@ public actor ControlsHandler: OperationHandler, StateProvider {
     public nonisolated let changes: AsyncStream<Void>
     private let changed: AsyncStream<Void>.Continuation
     private var watcher: Task<Void, Never>?
+    /// The last song read, and when (uptime seconds): AppleScript is asked
+    /// at most every `nowPlayingInterval`, and after each media action.
+    private var nowPlaying: (at: TimeInterval, value: NowPlaying?)?
+    static let nowPlayingInterval: TimeInterval = 5
 
     public init(controls: any SystemControls, settings: @escaping @Sendable () async -> ControlSettings,
                 selfBundleID: String? = Bundle.main.bundleIdentifier, clock: any BridgeClock = SystemClock()) {
@@ -49,6 +53,7 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             OperationPolicy(.audioSetVolume, kind: .command, permission: .mediaControl),
             OperationPolicy(.audioSetMute, kind: .command, permission: .mediaControl),
             OperationPolicy(.audioSetOutput, kind: .command, permission: .mediaControl),
+            OperationPolicy(.audioSetDeviceVolume, kind: .command, permission: .mediaControl),
             OperationPolicy(.mediaKey, kind: .command, permission: .mediaControl),
             OperationPolicy(.mediaAppCommand, kind: .command, permission: .mediaControl),
             OperationPolicy(.shortcutsRun, kind: .command, permission: .shortcutsExecute, allowedWhileLocked: false),
@@ -59,6 +64,7 @@ public actor ControlsHandler: OperationHandler, StateProvider {
         switch op {
         case .mediaKey: controls.accessibilityTrusted ? .available : .osPermissionRequired
         case .audioSetVolume: controls.audioState().volume == nil ? .unsupported : .available
+        case .audioSetDeviceVolume: controls.audioState().outputs.contains(where: \.hasVolume) ? .available : .unsupported
         case .audioSetMute: controls.audioState().muted == nil ? .unsupported : .available
         case .mediaAppCommand: Self.mediaApps.keys.contains(where: controls.isInstalled) ? .available : .unsupported
         default: .available
@@ -89,6 +95,7 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             throw Self.wire(error)
         }
         Log.controls.info("\(op.rawValue, privacy: .public) from \(device, privacy: .public) ok in \(Date().timeIntervalSince(started), format: .fixed(precision: 3), privacy: .public) s")
+        if op == .mediaKey || op == .mediaAppCommand { nowPlaying = nil }   // read the song again
         publish()
         return Empty()
     }
@@ -122,9 +129,16 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             try controls.setMute(body.muted)
         case .audioSetOutput:
             guard let body = request.body(as: SetOutput.self), !body.id.isEmpty, body.id.count <= 200 else { throw .failed("invalid output") }
-            guard controls.audioState().outputs.contains(where: { $0.id == body.id }) else { throw .notFound("That output isn't available.") }
+            guard controls.audioState().outputs.contains(where: { $0.id == body.id }) else { throw .notFound("Couldn’t switch. Is it on?") }
             Log.controls.debug("Switching audio output to \(body.id)")
             try controls.setOutput(body.id)
+        case .audioSetDeviceVolume:
+            guard let body = request.body(as: SetDeviceVolume.self), !body.id.isEmpty, body.id.count <= 200 else { throw .failed("invalid output") }
+            guard body.value.isFinite, (0...100).contains(body.value) else { throw .failed("Volume must be 0–100.") }
+            guard let output = controls.audioState().outputs.first(where: { $0.id == body.id }) else { throw .notFound("That output isn't available.") }
+            guard output.hasVolume else { throw .unsupported(output.volumeNote + ".") }
+            Log.controls.debug("Setting the volume of output \(body.id) to \(body.value, privacy: .public)")
+            try controls.setDeviceVolume(body.id, body.value)
         case .mediaKey:
             guard let body = request.body(as: MediaKeyPress.self), let key = MediaKey(rawValue: body.key) else { throw .failed("unknown key") }
             Log.controls.debug("Pressing media key \(key.rawValue, privacy: .public)")
@@ -169,6 +183,34 @@ public actor ControlsHandler: OperationHandler, StateProvider {
 
     private func publish() { changed.yield() }
 
+    /// The song, read again when the last reading is older than `nowPlayingInterval`.
+    private func currentSong() async -> NowPlaying? {
+        let now = clock.now
+        if let cached = nowPlaying, now - cached.at < Self.nowPlayingInterval { return cached.value }
+        let song = await controls.nowPlaying()
+        if song != nowPlaying?.value {
+            Log.controls.debug("Now playing changed: \(song == nil ? "nothing" : "a song in \(song!.app)", privacy: .public)")
+        }
+        nowPlaying = (now, song)
+        return song
+    }
+
+    /// Volume for Now Playing: one row with the slider and mute when the
+    /// current output's volume can be set, else one row with the sentence
+    /// that says where to change it. A list of 0 or 1 rows is how a level-2
+    /// widget shows one or the other: `StackNode.when` reads options, not state.
+    static func volumeState(_ audio: AudioState) -> [String: StateItem] {
+        let current = audio.outputs.first { $0.id == audio.outputID }
+        if let volume = audio.volume {
+            var row: [String: ParamValue] = ["id": .string(audio.outputID ?? ""), "volume": .number(volume.rounded())]
+            if let muted = audio.muted { row["muted"] = .bool(muted) }
+            return ["audio.volumeControl": .rows([row]), "audio.volumeNote": .rows([]), "audio.volumeFixedText": .text("")]
+        }
+        let note = current?.volumeNote ?? "Volume is set on the output"
+        return ["audio.volumeControl": .rows([]), "audio.volumeNote": .rows([["id": .string(audio.outputID ?? ""), "label": .string(note)]]),
+                "audio.volumeFixedText": .text(note)]
+    }
+
     public func values(for topic: String) async -> [String: StateItem] {
         await snapshot([topic]).values
     }
@@ -181,14 +223,16 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             if let volume = audio.volume { values["audio.volume"] = .number(volume.rounded()) }
             if let muted = audio.muted { values["audio.muted"] = .bool(muted) }
             if let output = audio.outputID { values["audio.output"] = .text(output) }
-            values["audio.outputs"] = .rows(audio.outputs.map { ["id": .string($0.id), "label": .string($0.name)] })
+            values["audio.outputs"] = .rows(audio.outputs.map { $0.row(currentID: audio.outputID) })
+            for (key, item) in Self.volumeState(audio) { values[key] = item }
         }
         if topics.contains("apps") {
             let running = controls.runningApps()
             let runningIDs = Set(running.map(\.bundleID))
             let launchable = await settings().launchableApps.filter(controls.isInstalled)
             values["apps.launchable"] = .rows(launchable.map { id in
-                ["id": .string(id), "label": .string(controls.appName(bundleID: id) ?? id), "running": .bool(runningIDs.contains(id))]
+                ["id": .string(id), "label": .string(controls.appName(bundleID: id) ?? id), "running": .bool(runningIDs.contains(id)),
+                 "status": .string(runningIDs.contains(id) ? "Running" : "Not running")]
             })
             values["apps.running"] = .rows(running.filter { !ControlSettings.neverQuit.contains($0.bundleID.lowercased()) && $0.bundleID != selfBundleID }
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -198,9 +242,16 @@ public actor ControlsHandler: OperationHandler, StateProvider {
             values["shortcuts.list"] = .rows(await settings().shortcuts.map { ["id": .string($0), "label": .string($0)] })
         }
         if topics.contains("media") {
+            let runningIDs = Set(controls.runningApps().map(\.bundleID))
             values["media.apps"] = .rows(Self.mediaApps.filter { controls.isInstalled(bundleID: $0.key) }
                 .sorted { $0.value < $1.value }
-                .map { ["id": .string($0.key), "label": .string($0.value)] })
+                .map { ["id": .string($0.key), "label": .string($0.value), "running": .bool(runningIDs.contains($0.key)),
+                        "status": .string(runningIDs.contains($0.key) ? "Open" : "Closed")] })
+            let song = await currentSong()
+            values["media.title"] = .text(song?.title ?? "Not Playing")
+            values["media.artist"] = .text(song?.artist ?? "")
+            values["media.app"] = .text(song.flatMap { Self.mediaApps[$0.app] } ?? "")
+            values["media.playing"] = .bool(song?.playing ?? false)
         }
         return StateSnapshot(values: values)
     }

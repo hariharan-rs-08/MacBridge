@@ -32,6 +32,32 @@ public struct ValidatedWidget: Sendable, Equatable, Identifiable {
     /// Non-fatal: unknown primitives drawn as placeholders, operations the
     /// Mac doesn't offer (controls disabled).
     public var warnings: [String]
+    /// Level 2 metadata (empty or nil from older agents).
+    public var summary: String? = nil
+    public var symbol: String? = nil
+    /// Sizes offered, small to large (all three when the agent names none).
+    public var sizes: [WidgetSize] = WidgetSize.allCases
+    /// Checked layouts per size; sizes without one draw the status's node.
+    public var layouts: [WidgetSize: UINode] = [:]
+    public var options: [WidgetOption] = []
+
+    /// The node to draw at `size`, or nil when the widget can't be drawn.
+    public func node(for size: WidgetSize) -> UINode? {
+        switch status {
+        case let .ready(root):
+            let fitted = sizes.contains(size) ? size : (sizes.min { abs(rank($0) - rank(size)) < abs(rank($1) - rank(size)) } ?? size)
+            return layouts[fitted] ?? root
+        case let .fallback(node): return node
+        case .needsUpdate, .rejected: return nil
+        }
+    }
+
+    /// The offered size nearest to `size`.
+    public func fitting(_ size: WidgetSize) -> WidgetSize {
+        sizes.contains(size) ? size : (sizes.min { abs(rank($0) - rank(size)) < abs(rank($1) - rank(size)) } ?? size)
+    }
+
+    private func rank(_ size: WidgetSize) -> Int { WidgetSize.allCases.firstIndex(of: size) ?? 1 }
 }
 
 public struct CatalogReport: Sendable, Equatable {
@@ -121,11 +147,35 @@ public enum CatalogLoader {
         } catch {
             return rejected(String(describing: error))
         }
-        return ValidatedWidget(
+        var widget = ValidatedWidget(
             id: definition.id, title: definition.title,
             status: usingFallback ? .fallback(shown) : .ready(shown),
             warnings: walker.warnings
         )
+        guard !usingFallback, rendererLevel >= 2 else { return widget }
+        widget.summary = definition.summary.map { String($0.prefix(limits.maxStringLength)) }
+        if let symbol = definition.symbol, symbol.count <= 64, isIdentifier(symbol) { widget.symbol = symbol }
+        widget.sizes = definition.offeredSizes
+        for (key, node) in definition.layouts ?? [:] {
+            guard let size = WidgetSize(rawValue: key) else {
+                widget.warnings.append("layout for unknown size \"\(key)\" ignored")
+                continue
+            }
+            var layoutWalker = Walker(limits: limits, availableOperations: availableOperations)
+            do {
+                try layoutWalker.walk(node, depth: 1, path: "layouts.\(key)")
+                widget.layouts[size] = node
+                widget.warnings += layoutWalker.warnings
+            } catch let error as Walker.Violation {
+                widget.warnings.append("layout \(key) ignored: \(error.message)")
+            } catch {
+                widget.warnings.append("layout \(key) ignored")
+            }
+        }
+        widget.options = (definition.options ?? []).prefix(20).filter { option in
+            isIdentifier(option.key) && option.title.count <= limits.maxStringLength && (option.choices?.count ?? 0) <= limits.maxListRows
+        }
+        return widget
     }
 
     /// Deepest `{`/`[` nesting in the raw JSON, ignoring string contents.
@@ -170,6 +220,7 @@ private struct Walker {
 
         switch node {
         case let .stack(stack):
+            try check(stack.whenItem, path)
             for (i, child) in stack.children.enumerated() { try walk(child, depth: depth + 1, path: "\(path).children[\(i)]") }
         case let .grid(grid):
             guard (1...limits.maxGridColumns).contains(grid.columns) else {
@@ -206,6 +257,7 @@ private struct Walker {
             guard !inRow else { throw Violation(message: "lists can't be nested at \(path)") }
             inRow = true
             defer { inRow = false }
+            if let action = list.rowAction { try check(action, "\(path).rowAction") }
             try walk(list.row, depth: depth + 1, path: "\(path).row")
         case let .picker(picker):
             try check(picker.label, path); try check(picker.bind, path); try check(picker.action, path)
@@ -220,6 +272,7 @@ private struct Walker {
             guard badge.text != nil || badge.bind != nil else { throw Violation(message: "a badge needs text or a binding at \(path)") }
         case let .symbol(symbol):
             try check(symbol.label, path); try checkSymbol(symbol.name, path)
+            if let bind = symbol.bind { try check(bind, path) }
         case let .unknown(type):
             try check(type, path)
             warnings.append("\(path): \"\(type)\" isn't a level-1 element; shown as a placeholder")
@@ -233,7 +286,9 @@ private struct Walker {
     }
 
     private func check(_ binding: DataBinding, _ path: String) throws {
-        guard CatalogLoader.isIdentifier(binding.id), binding.id.count <= limits.maxStringLength else {
+        // `$config.<key>` is replaced by the widget's option value before drawing (level 2).
+        let name = binding.id.replacingOccurrences(of: "$config.", with: "config.")
+        guard CatalogLoader.isIdentifier(name), binding.id.count <= limits.maxStringLength else {
             throw Violation(message: "invalid binding \"\(binding.id.prefix(40))\" at \(path)")
         }
         if case .item = binding, !inRow {
@@ -243,7 +298,7 @@ private struct Walker {
 
     private func check(_ thresholds: [Threshold]?, _ path: String) throws {
         guard let thresholds else { return }
-        guard thresholds.count <= 8, thresholds.allSatisfy({ $0.atLeast.isFinite }) else {
+        guard thresholds.count <= 8, thresholds.allSatisfy({ $0.atLeast.isFinite && ($0.below?.isFinite ?? true) }) else {
             throw Violation(message: "invalid thresholds at \(path)")
         }
     }

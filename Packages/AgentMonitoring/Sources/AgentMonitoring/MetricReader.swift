@@ -1,5 +1,6 @@
 import BridgeProtocol
 import Foundation
+import IOKit.ps
 
 /// Reads one metric group. Delta metrics (CPU, network, disk I/O) keep the
 /// previous sample, so the first read reports them `unsupported` (docs 4.8).
@@ -44,7 +45,7 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
         if ticks.isEmpty { reportOnce("cpu (host_processor_info)") }
         defer { lastTicks = ticks }
         guard let previous = lastTicks, previous.count == ticks.count, !ticks.isEmpty else {
-            return ["cpu.total", "cpu.user", "cpu.system"].map {
+            return ["cpu.total", "cpu.user", "cpu.system", "cpu.idle"].map {
                 MetricValue(id: $0, value: nil, availability: .unsupported, source: "host_processor_info")
             }
         }
@@ -53,6 +54,7 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
             MetricValue(id: "cpu.total", value: .percent(usage.busy), source: "host_processor_info"),
             MetricValue(id: "cpu.user", value: .percent(usage.user), source: "host_processor_info"),
             MetricValue(id: "cpu.system", value: .percent(usage.system), source: "host_processor_info"),
+            MetricValue(id: "cpu.idle", value: .percent(max(0, 100 - usage.busy)), source: "host_processor_info"),
             MetricValue(id: "cpu.cores", value: .count(ticks.count), source: "host_processor_info"),
         ] + usage.perCore.enumerated().map { index, busy in
             MetricValue(id: "cpu.core.\(index)", value: .percent(busy), source: "host_processor_info")
@@ -105,13 +107,15 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
     private func disk() -> [MetricValue] {
         var values: [MetricValue] = []
         if let capacity = DiskSampler.capacity() {
-            values.append(MetricValue(id: "disk.total", value: .bytes(UInt64(max(0, capacity.total))), source: "volumeTotalCapacity"))
-            values.append(MetricValue(id: "disk.available", value: .bytes(UInt64(max(0, capacity.availableForImportantUsage))),
-                                      source: "volumeAvailableCapacityForImportantUsage"))
-            let used = capacity.total > 0 ? Double(capacity.total - capacity.availableForImportantUsage) / Double(capacity.total) * 100 : 0
-            values.append(MetricValue(id: "disk.usedPercent", value: .percent(used), source: "volumeTotalCapacity"))
+            // The startup volume, unsuffixed (renderer level 1 widgets).
+            values += Self.capacityValues(capacity, suffix: "")
         } else {
             reportOnce("disk capacity (volume resource values)")
+        }
+        // Every mounted local volume, by ID (Disk's volume option).
+        for volume in DiskSampler.volumes() {
+            guard let capacity = volume.path == "/" ? DiskSampler.capacity() : DiskSampler.capacity(of: volume.path) else { continue }
+            values += Self.capacityValues(capacity, suffix: "." + volume.id)
         }
         let io = DiskSampler.ioBytes()
         let now = ProcessInfo.processInfo.systemUptime
@@ -124,16 +128,41 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
         return values
     }
 
+    /// `disk.total`, `disk.available`, `disk.used` (bytes), `disk.usedPercent`, with `suffix` (".boot", ".<uuid>").
+    static func capacityValues(_ capacity: DiskCapacity, suffix: String) -> [MetricValue] {
+        let total = max(0, capacity.total), available = max(0, min(capacity.availableForImportantUsage, capacity.total))
+        let used = total > 0 ? Double(total - available) / Double(total) * 100 : 0
+        return [
+            MetricValue(id: "disk.total" + suffix, value: .bytes(UInt64(total)), source: "volumeTotalCapacity"),
+            MetricValue(id: "disk.available" + suffix, value: .bytes(UInt64(available)), source: "volumeAvailableCapacityForImportantUsage"),
+            MetricValue(id: "disk.used" + suffix, value: .bytes(UInt64(total - available)), source: "volumeTotalCapacity"),
+            MetricValue(id: "disk.usedPercent" + suffix, value: .percent(used), source: "volumeTotalCapacity"),
+        ]
+    }
+
     private func power() -> [MetricValue] {
         guard let battery = PowerSampler.battery() else {
             // Desktop Macs have no battery (docs Phase 2: availability per model).
             if reportedFailures.insert("battery").inserted { Log.monitoring.info("No internal battery; power.battery is unsupported") }
             return [MetricValue(id: "power.battery", value: nil, availability: .unsupported, source: "IOPowerSources")]
         }
+        let state = battery.charging ? "Charging" : battery.source == kIOPSACPowerValue ? (battery.charged ? "Charged" : "Plugged in") : "On battery"
         return [
             MetricValue(id: "power.battery", value: .percent(Double(battery.percent)), source: "IOPowerSources"),
             MetricValue(id: "power.charging", value: .level(battery.charging ? "charging" : "notCharging"), source: "IOPowerSources"),
+            MetricValue(id: "power.state", value: .level(state), source: "IOPowerSources"),
+            Self.minutes("power.timeToFull", battery.charging ? battery.minutesToFull : nil),
+            Self.minutes("power.timeToEmpty", battery.source == kIOPSBatteryPowerValue ? battery.minutesToEmpty : nil),
         ]
+    }
+}
+
+extension SystemMetricReader {
+    /// A time left in seconds (`count`, shown with format `duration`);
+    /// unsupported when it doesn't apply or macOS is still estimating.
+    static func minutes(_ id: String, _ minutes: Int?) -> MetricValue {
+        guard let minutes else { return MetricValue(id: id, value: nil, availability: .unsupported, source: "IOPowerSources") }
+        return MetricValue(id: id, value: .count(minutes * 60), source: "IOPowerSources")
     }
 }
 

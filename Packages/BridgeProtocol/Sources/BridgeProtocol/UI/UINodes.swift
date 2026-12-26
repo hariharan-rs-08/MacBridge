@@ -112,11 +112,20 @@ public struct StackNode: Codable, Sendable, Equatable {
     public var axis: Axis
     public var spacing: Spacing?
     public var children: [UINode]
+    /// Drawn only when a widget option has this value (level 2; older
+    /// renderers draw the stack always).
+    public var when: ConfigCondition?
+    /// Inside a list row: drawn only when the row's field of this name is
+    /// true, a non-zero number or non-empty text (a row's volume slider only
+    /// where it has volume). Level 2.
+    public var whenItem: String?
 
-    public init(axis: Axis, spacing: Spacing? = nil, children: [UINode]) {
+    public init(axis: Axis, spacing: Spacing? = nil, children: [UINode], when: ConfigCondition? = nil, whenItem: String? = nil) {
         self.axis = axis
         self.spacing = spacing
         self.children = children
+        self.when = when
+        self.whenItem = whenItem
     }
 }
 
@@ -247,13 +256,29 @@ public struct ListNode: Codable, Sendable, Equatable {
     public var row: UINode
     public var limit: Int?
     public var emptyText: String?
+    /// With `limit`: rows past the limit stay reachable through an "All N"
+    /// button that opens the whole list in a sheet titled `label` (level 2).
+    public var showsAll: Bool?
+    /// A row whose `field` equals `value` is always among the first `limit`
+    /// rows (the current output, say). Level 2.
+    public var pinned: RowMatch?
+    /// The whole row is a button that performs this (`"$item.<field>"`
+    /// parameters read the row). With `pinned`, the list is a choice: the
+    /// pinned row is the selected one (a tick, `.isSelected`), tapping it
+    /// does nothing, and the tapped row shows "Switching…" and, if it fails,
+    /// "Couldn’t switch. Is it on?" (design WOutput). Level 2.
+    public var rowAction: ActionRef?
 
-    public init(label: String? = nil, bind: DataBinding, row: UINode, limit: Int? = nil, emptyText: String? = nil) {
+    public init(label: String? = nil, bind: DataBinding, row: UINode, limit: Int? = nil, emptyText: String? = nil,
+                showsAll: Bool? = nil, pinned: RowMatch? = nil, rowAction: ActionRef? = nil) {
         self.label = label
         self.bind = bind
         self.row = row
         self.limit = limit
         self.emptyText = emptyText
+        self.showsAll = showsAll
+        self.pinned = pinned
+        self.rowAction = rowAction
     }
 }
 
@@ -308,11 +333,19 @@ public struct SymbolNode: Codable, Sendable, Equatable {
     public var name: String
     public var label: String
     public var level: ThresholdLevel?
+    /// Reads the symbol name from data (`{"item": "symbol"}` in a list row);
+    /// `name` is used when the value is missing or not a valid name. Level 2.
+    public var bind: DataBinding?
+    /// Drawn in a small rounded tile, filled with the app colour on a list's
+    /// selected row (design WOutput). Level 2.
+    public var tile: Bool?
 
-    public init(name: String, label: String, level: ThresholdLevel? = nil) {
+    public init(name: String, label: String, level: ThresholdLevel? = nil, bind: DataBinding? = nil, tile: Bool? = nil) {
         self.name = name
         self.label = label
         self.level = level
+        self.bind = bind
+        self.tile = tile
     }
 }
 
@@ -415,10 +448,27 @@ public enum ParamValue: Sendable, Equatable, Codable, CustomStringConvertible {
 public struct Threshold: Codable, Sendable, Equatable {
     public var atLeast: Double
     public var level: ThresholdLevel
+    /// When set, the level applies below this value instead (free space, battery). Level 2.
+    public var below: Double?
+    /// A widget option whose number replaces the bound (`atLeast`, or `below` when set). Level 2.
+    public var configKey: String?
 
     public init(atLeast: Double, level: ThresholdLevel) {
         self.atLeast = atLeast
         self.level = level
+    }
+
+    public init(below: Double, level: ThresholdLevel, configKey: String? = nil) {
+        self.atLeast = 0
+        self.below = below
+        self.level = level
+        self.configKey = configKey
+    }
+
+    /// True when `value` reaches this threshold, with `bound` replacing the stored bound.
+    public func matches(_ value: Double, bound: Double? = nil) -> Bool {
+        if let below { return value < (bound ?? below) }
+        return value >= (bound ?? atLeast)
     }
 }
 

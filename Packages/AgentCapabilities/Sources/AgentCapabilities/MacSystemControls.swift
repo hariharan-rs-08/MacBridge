@@ -48,18 +48,33 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
 
     public func setVolume(_ percent: Double) throws(ControlError) {
         guard let device = Self.defaultOutput() else { throw .unsupported("No audio output.") }
+        try Self.setVolume(percent, on: device, name: Self.string(device, kAudioObjectPropertyName))
+    }
+
+    public func setDeviceVolume(_ id: String, _ percent: Double) throws(ControlError) {
+        guard let device = Self.allDevices().first(where: { Self.uid($0) == id }) else { throw .notFound("That output isn't available.") }
+        try Self.setVolume(percent, on: device, name: Self.string(device, kAudioObjectPropertyName))
+    }
+
+    private static func setVolume(_ percent: Double, on device: AudioObjectID, name: String?) throws(ControlError) {
         let scalar = Float32(min(max(percent / 100, 0), 1))
-        // S7 finding 1: the main element if it can be set, else each channel.
-        let elements: [AudioObjectPropertyElement] = Self.settable(device, kAudioDevicePropertyVolumeScalar, element: kAudioObjectPropertyElementMain)
-            ? [kAudioObjectPropertyElementMain]
-            : [1, 2].filter { Self.settable(device, kAudioDevicePropertyVolumeScalar, element: $0) }
-        guard !elements.isEmpty else { throw .unsupported("This output has no software volume.") }
+        let elements = volumeElements(device)
+        guard !elements.isEmpty else {
+            throw .unsupported(name.map { "Volume is set on \($0)." } ?? "This output has no software volume.")
+        }
         for element in elements {
-            guard Self.set(device, kAudioDevicePropertyVolumeScalar, element: element, scalar) else {
+            guard set(device, kAudioDevicePropertyVolumeScalar, element: element, scalar) else {
                 Log.controls.error("Setting the volume failed on device \(device, privacy: .public), element \(element, privacy: .public)")
                 throw .failed("The volume couldn't be set.")
             }
         }
+    }
+
+    /// S7 finding 1: the main element if it can be set, else each channel.
+    static func volumeElements(_ device: AudioObjectID) -> [AudioObjectPropertyElement] {
+        settable(device, kAudioDevicePropertyVolumeScalar, element: kAudioObjectPropertyElementMain)
+            ? [kAudioObjectPropertyElementMain]
+            : [1, 2].filter { settable(device, kAudioDevicePropertyVolumeScalar, element: $0) }
     }
 
     public func setMute(_ muted: Bool) throws(ControlError) {
@@ -80,7 +95,7 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
         let status = AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, UInt32(MemoryLayout<AudioObjectID>.size), &value)
         guard status == noErr else {
             Log.controls.error("Changing the default output failed: OSStatus \(status, privacy: .public)")
-            throw .failed("The output couldn't be changed.")
+            throw .failed("Couldn’t switch. Is it on?")
         }
     }
 
@@ -149,7 +164,14 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
             var size: UInt32 = 0
             guard AudioObjectGetPropertyDataSize(device, &address, 0, nil, &size) == noErr, size > 0,
                   let id = uid(device), let name = string(device, kAudioObjectPropertyName) else { return nil }
-            return AudioOutput(id: id, name: name)
+            let transport: UInt32 = get(device, kAudioDevicePropertyTransportType, scope: kAudioObjectPropertyScopeGlobal,
+                                        element: kAudioObjectPropertyElementMain) ?? 0
+            let source: UInt32? = get(device, kAudioDevicePropertyDataSource, scope: kAudioDevicePropertyScopeOutput,
+                                      element: kAudioObjectPropertyElementMain)
+            let (kind, detail) = AudioOutput.describe(transport: transport, dataSource: source)
+            let hasVolume = !volumeElements(device).isEmpty
+            return AudioOutput(id: id, name: name, kind: kind, detail: detail, hasVolume: hasVolume,
+                               volume: hasVolume ? volume(device) : nil)
         }
     }
 
@@ -273,6 +295,57 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
         }
         Log.controls.error("\(command.rawValue, privacy: .public) to \(bundleID, privacy: .public) failed: AppleScript error \(result.code, privacy: .public)")
         throw .failed("The app didn't respond (\(result.code)).")
+    }
+
+    /// Apps whose song can be read, in the order they're asked.
+    static let nowPlayingApps = ["com.apple.Music", "com.spotify.client"]
+    private var automationRefused: Set<String> = []
+
+    public func nowPlaying() async -> NowPlaying? {
+        var paused: NowPlaying?
+        for bundleID in Self.nowPlayingApps {
+            // Only apps already running: asking launches the app otherwise.
+            guard !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty else { continue }
+            // Never show the Automation prompt for a background poll: only
+            // read when the Mac user already allowed it (media actions ask).
+            guard Self.mayAutomate(bundleID) else {
+                if lock.withLock({ automationRefused.insert(bundleID).inserted }) {
+                    Log.controls.notice("Now playing: not reading \(bundleID, privacy: .public): Automation permission not given yet (logged once)")
+                }
+                continue
+            }
+            lock.withLock { _ = automationRefused.remove(bundleID) }
+            let source = """
+            tell application id "\(bundleID)"
+                if player state is stopped then return ""
+                return (player state as text) & linefeed & (name of current track) & linefeed & (artist of current track)
+            end tell
+            """
+            let text: String? = await MainActor.run {
+                var error: NSDictionary?
+                let result = NSAppleScript(source: source)?.executeAndReturnError(&error)
+                if let error {
+                    Log.controls.debug("Now playing from \(bundleID, privacy: .public) unavailable: AppleScript error \((error[NSAppleScript.errorNumber] as? Int) ?? 0, privacy: .public)")
+                    return nil
+                }
+                return result?.stringValue
+            }
+            guard let text, !text.isEmpty else { continue }
+            let parts = text.components(separatedBy: "\n")
+            guard parts.count >= 3 else { continue }
+            let playing = NowPlaying(title: String(parts[1].prefix(120)), artist: String(parts[2].prefix(120)), app: bundleID,
+                                     playing: parts[0] == "playing")
+            if playing.playing { return playing }
+            if paused == nil { paused = playing }
+        }
+        return paused
+    }
+
+    /// Whether Automation of `bundleID` is already allowed (never prompts).
+    static func mayAutomate(_ bundleID: String) -> Bool {
+        let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
+        guard let desc = target.aeDesc else { return false }
+        return AEDeterminePermissionToAutomateTarget(desc, typeWildCard, typeWildCard, false) == noErr
     }
 
     // MARK: - Shortcuts

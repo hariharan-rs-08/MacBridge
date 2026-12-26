@@ -72,7 +72,7 @@ public actor AutomationEngine: StreamingOperationHandler {
     static let forbiddenSteps: Set<OperationID> = [
         .automationsRun, .automationsSave, .automationsDelete, .automationsSetEnabled, .automationsList, .automationsHistory,
         .notificationsPreferences, .notificationsHistory, .grantsRequest, .dashboardsSave, .dashboardsDelete, .deviceForget,
-        .stateSubscribe, .metricsSubscribe,
+        .stateSubscribe, .metricsSubscribe, .automationTemplates, .automationCreateFromTemplate,
     ]
     public static let maxHistory = 200
 
@@ -100,6 +100,8 @@ public actor AutomationEngine: StreamingOperationHandler {
             OperationPolicy(.automationsDelete, kind: .command, permission: .automationManage),
             OperationPolicy(.automationsSetEnabled, kind: .command, permission: .automationManage),
             OperationPolicy(.automationsRun, kind: .command, permission: nil, rateLimit: RateLimit(10, per: 60)),
+            OperationPolicy(.automationTemplates, kind: .read, permission: nil),
+            OperationPolicy(.automationCreateFromTemplate, kind: .command, permission: .automationManage, rateLimit: RateLimit(10, per: 60)),
             OperationPolicy(.notificationsHistory, kind: .read, permission: nil),
             OperationPolicy(.notificationsPreferences, kind: .command, permission: .automationManage),
             OperationPolicy(.notificationsPost, kind: .command, permission: .automationManage),
@@ -163,6 +165,21 @@ public actor AutomationEngine: StreamingOperationHandler {
             }
             // The device is present: its own current grants authorize the steps.
             return await execute(automation, trigger: "device", runAs: .device(device), grants: context.grants)
+        case .automationTemplates?:
+            Log.automation.debug("automation.templates for \(device.uuidString, privacy: .public): \(AutomationTemplates.all.count, privacy: .public) templates")
+            return AutomationTemplateList(templates: AutomationTemplates.list)
+        case .automationCreateFromTemplate?:
+            guard let body = request.body(as: CreateFromTemplate.self), let template = AutomationTemplates.template(body.templateID) else {
+                Log.automation.info("automation.createFromTemplate from \(device.uuidString, privacy: .public) rejected: unknown template")
+                throw WireError(code: .invalidInput, message: "Unknown example.")
+            }
+            var automation = template.make()
+            automation.id = UUID()
+            automation.revision = 0
+            // The same path as automations.save: validated, owned by the device.
+            let revision = try await save(automation, by: device.uuidString)
+            Log.automation.info("Automation \(automation.id.uuidString, privacy: .public) created from template \(body.templateID, privacy: .public) by \(device.uuidString, privacy: .public)")
+            return AutomationCreated(id: automation.id, revision: revision)
         case .notificationsPreferences?:
             if let new = request.body(as: NotificationPreferences.self) {
                 preferences = new
@@ -666,5 +683,6 @@ public enum AutomationWidgets {
         root: .list(ListNode(bind: .collection("automations.macros"), row: .stack(StackNode(axis: .horizontal, children: [
             .value(ValueNode(bind: .item("label"), format: .number)),
             .button(ButtonNode(label: "Run", symbol: "play.fill", action: ActionRef(op: "automations.run", params: ["id": .string("$item.id")]))),
-        ])), limit: 20, emptyText: "Create automations with “Run by hand” in MacBridge on the Mac.")))
+        ])), limit: 20, emptyText: "Create automations with “Run by hand” in MacBridge on the Mac.")),
+        summary: "Run your automations by hand", symbol: "play.square.stack", sizes: [.small, .medium])
 }

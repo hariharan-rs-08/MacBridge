@@ -123,6 +123,45 @@ struct ApprovalView: View {
     let close: () -> Void
 
     var body: some View {
+        if approval.overUSB { cable } else { withCode }
+    }
+
+    /// Over the USB cable there is no code to compare: the device is the one
+    /// plugged in (the Mac knows from the connection, not from the device).
+    private var cable: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "cable.connector")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text("Allow this device?").font(.title3.bold())
+            VStack(spacing: 4) {
+                Text(approval.deviceName).font(.headline)
+                Text("\(approval.model) · \(approval.platform) · Connected by cable").foregroundStyle(.secondary)
+            }
+            Text("It will be able to see this Mac's activity. You can give it more permissions later.")
+                .multilineTextAlignment(.center).foregroundStyle(.secondary)
+            HStack {
+                Button("Don’t Allow") {
+                    Log.ui.notice("Pairing approval \(approval.id.uuidString, privacy: .public) (USB): not allowed")
+                    Task { await controller.reject(approval.id) }
+                    close()
+                }
+                .keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("Allow") {
+                    Log.ui.notice("Pairing approval \(approval.id.uuidString, privacy: .public) (USB): allowed")
+                    Task { await controller.approve(approval.id) }
+                    close()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(width: 380)
+    }
+
+    private var withCode: some View {
         VStack(spacing: 16) {
             Text("Allow “\(approval.deviceName)” to connect?").font(.title3.bold())
             Text("\(approval.model) · \(approval.platform)").foregroundStyle(.secondary)

@@ -2,7 +2,8 @@
 import SwiftUI
 import UIKit
 
-/// Full-screen camera that reports the first QR code it reads.
+/// Full-screen camera that reports the first QR code it reads (QR only).
+/// Errors are for the log: the scan screen shows its own "Camera isn't available".
 struct QRScannerView: UIViewControllerRepresentable {
     let onCode: (String) -> Void
     let onError: (String) -> Void
@@ -33,7 +34,7 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
         case .authorized:
             configure()
         case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { granted in
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
                 Task { @MainActor [weak self] in
                     Log.ui.info("Camera access \(granted ? "granted" : "denied", privacy: .public)")
                     granted ? self?.configure() : self?.onError?("Camera access was denied.")
@@ -97,8 +98,7 @@ final class ScannerViewController: UIViewController, AVCaptureMetadataOutputObje
             guard !reported, let value else { return }
             Log.ui.info("QR code read (\(value.count, privacy: .public) characters)")
             reported = true
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-            onCode?(value)
+            onCode?(value)                        // the scan screen plays a light haptic
         }
     }
 }

@@ -17,6 +17,8 @@ extension OperationID {
     public static let audioSetVolume: OperationID = "audio.setVolume"
     public static let audioSetMute: OperationID = "audio.setMute"
     public static let audioSetOutput: OperationID = "audio.setOutput"
+    /// The volume of one output, current or not (Sound Output, large).
+    public static let audioSetDeviceVolume: OperationID = "audio.setDeviceVolume"
     public static let mediaKey: OperationID = "media.key"
     public static let mediaAppCommand: OperationID = "media.app.command"
     public static let shortcutsRun: OperationID = "shortcuts.run"
@@ -101,6 +103,16 @@ public struct SetMute: BridgeBody {
 public struct SetOutput: BridgeBody {
     public var id: String
     public init(id: String) { self.id = id }
+}
+
+/// `audio.setDeviceVolume`: 0–100 on the output with this device UID.
+public struct SetDeviceVolume: BridgeBody {
+    public var id: String
+    public var value: Double
+    public init(id: String, value: Double) {
+        self.id = id
+        self.value = value
+    }
 }
 
 public struct MediaKeyPress: BridgeBody {

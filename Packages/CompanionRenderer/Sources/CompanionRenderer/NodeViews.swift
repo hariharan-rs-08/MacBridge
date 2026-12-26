@@ -3,18 +3,26 @@ import BridgeProtocol
 import SwiftUI
 
 /// Draws one element and, for layout elements, its children.
+///
+/// The look follows the design's widget anatomy (D3): one primary value at
+/// Title size with a smaller unit, secondary rows with the label left and the
+/// value right in Footnote, a chart that fills what is left, and controls at
+/// least 44 pt high. Thresholds pair their colour with a tick or a triangle
+/// and a word (D1).
 struct NodeView: View {
     let node: UINode
     let source: any WidgetDataSource
     /// The list row this node is drawn for, if any.
     var row: Row? = nil
+    /// 0 for the widget's root, 1 for its children, and so on.
+    var depth: Int = 0
 
     var body: some View {
         switch node {
-        case let .stack(node): StackView(node: node, source: source, row: row)
-        case let .grid(node): GridView(node: node, source: source, row: row)
-        case let .text(node): Text(node.text).font((node.style ?? .body).font)
-        case let .value(node): ValueView(node: node, source: source, row: row)
+        case let .stack(node): StackView(node: node, source: source, row: row, depth: depth)
+        case let .grid(node): GridView(node: node, source: source, row: row, depth: depth)
+        case let .text(node): TextView(node: node)
+        case let .value(node): ValueView(node: node, source: source, row: row, depth: depth)
         case let .gauge(node): GaugeView(node: node, source: source, row: row)
         case let .chart(node): ChartView(node: node, source: source)
         case let .button(node): ButtonView(node: node, source: source, row: row)
@@ -24,7 +32,7 @@ struct NodeView: View {
         case let .picker(node): PickerView(node: node, source: source)
         case let .progress(node): ProgressBarView(node: node, source: source, row: row)
         case let .badge(node): BadgeView(node: node, source: source, row: row)
-        case let .symbol(node): SymbolView(node: node)
+        case let .symbol(node): SymbolView(node: node, source: source, row: row)
         case let .unknown(type): PlaceholderView(type: type)
         }
     }
@@ -61,27 +69,190 @@ func currentText(_ binding: DataBinding, _ source: any WidgetDataSource, row: Ro
     }
 }
 
+/// What VoiceOver reads for a value: "old value" is added while stale (S07).
+func spoken(_ text: String, stale: Bool) -> String {
+    stale ? text + ", " + String(localized: "old value") : text
+}
+
+extension UINode {
+    /// True when the tree draws its own primary value (a ring, a bar) or is a list.
+    var hasPrimaryElement: Bool {
+        switch self {
+        case .gauge, .progress, .list: true
+        default: children.contains { $0.hasPrimaryElement }
+        }
+    }
+}
+
+// MARK: - Shared pieces
+
+/// One number at Title size with its unit smaller (D3).
+struct PrimaryNumber: View {
+    let text: String
+    var font: Font = .title.weight(.bold)
+
+    var body: some View {
+        let parts = Formatting.split(text)
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text(parts.number).font(font)
+            if !parts.unit.isEmpty {
+                Text(parts.unit).font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondaryLabel)
+            }
+        }
+        .monospacedDigit()
+        .foregroundStyle(Theme.label)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+    }
+}
+
+/// A threshold as the design shows it: tick or triangle, word, colour.
+struct ThresholdLabel: View {
+    let level: ThresholdLevel
+    /// Replaces the level's word ("Pressure: Normal", "Passed").
+    var text: String? = nil
+    var font: Font = .footnote.weight(.semibold)
+
+    var body: some View {
+        Label {
+            Text(text ?? level.word)
+        } icon: {
+            Image(systemName: level.symbol).fontWeight(.bold)
+        }
+        .labelStyle(TightLabelStyle())
+        .font(font)
+        .foregroundStyle(level.color)
+    }
+}
+
+struct TightLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+
+/// A linear bar: tertiary track, coloured fill.
+struct Bar: View {
+    let fraction: Double
+    let colour: Color
+    @ScaledMetric(relativeTo: .footnote) private var height: CGFloat = 8
+
+    var body: some View {
+        Capsule()
+            .fill(Theme.tertiaryFill)
+            .frame(height: height)
+            .overlay(alignment: .leading) {
+                GeometryReader { proxy in
+                    Capsule()
+                        .fill(colour)
+                        .frame(width: max(height, proxy.size.width * min(max(fraction, 0), 1)))
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Layout
 
 private struct StackView: View {
     let node: StackNode
     let source: any WidgetDataSource
     let row: Row?
+    let depth: Int
+
+    @Environment(\.rowFailureText) private var failureText
 
     var body: some View {
-        let spacing = (node.spacing ?? .medium).points
-        switch node.axis {
-        case .vertical:
-            VStack(alignment: .leading, spacing: spacing) { children }
-        case .horizontal:
-            HStack(spacing: spacing) { children }
+        if let field = node.whenItem, !(row?[field]?.isTruthy ?? false) {
+            EmptyView()
+        } else {
+            stack
         }
     }
 
-    private var children: some View {
-        ForEach(Array(node.children.enumerated()), id: \.offset) { _, child in
-            NodeView(node: child, source: source, row: row)
+    @ViewBuilder
+    private var stack: some View {
+        let spacing = (node.spacing ?? .medium).points
+        switch node.axis {
+        case .vertical:
+            VStack(alignment: .leading, spacing: spacing) { children(node.children) }
+        case .horizontal:
+            if row != nil, let split = Self.rowSplit(node.children) {
+                rowLayout(split, spacing: spacing)
+            } else {
+                HStack(spacing: spacing) { children(node.children) }
+            }
         }
+    }
+
+    private func children(_ nodes: [UINode]) -> some View {
+        ForEach(Array(nodes.enumerated()), id: \.offset) { _, child in
+            NodeView(node: child, source: source, row: row, depth: depth + 1)
+        }
+    }
+
+    /// A list row: its name with the status under it on the left, the rest
+    /// (values, buttons) on the right, at least 44 pt high (S06Controls).
+    private func rowLayout(_ split: RowSplit, spacing: CGFloat) -> some View {
+        HStack(spacing: spacing) {
+            if let leading = split.leading {
+                NodeView(node: leading, source: source, row: row, depth: depth + 1)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                NodeView(node: split.title, source: source, row: row, depth: depth + 1)
+                    .environment(\.rowRole, .title)
+                if let failureText {
+                    Text(failureText)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.critical)
+                } else {
+                    ForEach(Array(split.captions.enumerated()), id: \.offset) { _, caption in
+                        NodeView(node: caption, source: source, row: row, depth: depth + 1)
+                            .environment(\.rowRole, .caption)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            children(split.rest)
+        }
+        .frame(minHeight: Theme.minimumTarget)
+    }
+
+    struct RowSplit {
+        var leading: UINode?
+        var title: UINode
+        var captions: [UINode]
+        var rest: [UINode]
+    }
+
+    /// The row's icon (a symbol first, level 2), its title (a value without
+    /// a label) and the badges after it.
+    nonisolated static func rowSplit(_ nodes: [UINode]) -> RowSplit? {
+        var index = 0
+        var leading: UINode?
+        if let first = nodes.first, case .symbol = first {
+            leading = first
+            index = 1
+        }
+        guard index < nodes.count, case let .value(value) = nodes[index], value.label == nil else { return nil }
+        let title = nodes[index]
+        index += 1
+        var captions: [UINode] = []
+        while index < nodes.count, case .badge = nodes[index] {
+            captions.append(nodes[index])
+            index += 1
+        }
+        return RowSplit(leading: leading, title: title, captions: captions, rest: Array(nodes[index...]))
+    }
+}
+
+/// Unit tests read the row split of the private stack view.
+enum StackViewTestHook {
+    static func rowSplit(_ nodes: [UINode]) -> (hasLeading: Bool, captions: Int, rest: Int)? {
+        StackView.rowSplit(nodes).map { ($0.leading != nil, $0.captions.count, $0.rest.count) }
     }
 }
 
@@ -89,12 +260,16 @@ private struct GridView: View {
     let node: GridNode
     let source: any WidgetDataSource
     let row: Row?
+    let depth: Int
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: node.columns)
+        // At the largest text sizes the grid becomes one column (S20).
+        let count = typeSize.isAccessibilitySize ? 1 : max(1, node.columns)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: count)
         LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
             ForEach(Array(node.children.enumerated()), id: \.offset) { _, child in
-                NodeView(node: child, source: source, row: row)
+                NodeView(node: child, source: source, row: row, depth: depth + 1)
             }
         }
     }
@@ -102,27 +277,88 @@ private struct GridView: View {
 
 // MARK: - Display
 
+private struct TextView: View {
+    let node: TextNode
+
+    var body: some View {
+        let style = node.style ?? .body
+        Text(node.text)
+            .font(style.font)
+            .foregroundStyle(style == .caption || style == .footnote ? Theme.secondaryLabel : Theme.label)
+    }
+}
+
 private struct ValueView: View {
     let node: ValueNode
     let source: any WidgetDataSource
     let row: Row?
+    let depth: Int
+    @Environment(\.widgetsAreStale) private var stale
+    @Environment(\.promotesValues) private var promotesValues
+    @Environment(\.rowRole) private var rowRole
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.widgetConfiguration) private var configuration
 
     var body: some View {
         let value = currentValue(node.bind, source, row: row)
         let text = value.map { Formatting.string($0, node.format) } ?? currentText(node.bind, source, row: row) ?? "–"
-        let level = value.map { Formatting.level($0, node.thresholds) } ?? .normal
-        HStack {
-            if let label = node.label {
-                Text(label).foregroundStyle(.secondary)
-                Spacer(minLength: 8)
-            }
+        let level = value.map { Formatting.level($0, node.thresholds, configuration: configuration) } ?? .normal
+        content(text: text, level: level)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(node.label ?? "")
+            .accessibilityValue(spoken(text + level.spoken, stale: stale))
+    }
+
+    @ViewBuilder
+    private func content(text: String, level: ThresholdLevel) -> some View {
+        if rowRole == .title {
             Text(text)
-                .monospacedDigit()
-                .foregroundStyle(level == .normal ? Color.primary : level.color)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.label)
+        } else if let label = node.label, promotesValues, depth == 1, row == nil {
+            // A primary value: Network's Down and Up.
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(label).font(.footnote).foregroundStyle(Theme.secondaryLabel)
+                    PrimaryNumber(text: text)
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(label).font(.footnote).foregroundStyle(Theme.secondaryLabel)
+                    PrimaryNumber(text: text, font: .title2.weight(.bold))
+                }
+            }
+        } else if let label = node.label {
+            // A secondary row: label left, value right (D3); stacked at the
+            // largest text sizes (S20).
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(label).font(.footnote).foregroundStyle(Theme.secondaryLabel)
+                    valueText(text, level: level)
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(label).font(.footnote).foregroundStyle(Theme.secondaryLabel)
+                    Spacer(minLength: 8)
+                    valueText(text, level: level)
+                }
+            }
+        } else {
+            valueText(text, level: level)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(node.label ?? "")
-        .accessibilityValue(text + level.spoken)
+    }
+
+    @ViewBuilder
+    private func valueText(_ text: String, level: ThresholdLevel) -> some View {
+        if level == .normal {
+            Text(text)
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Theme.label)
+        } else {
+            // A threshold value: the triangle and colour; the label is the word.
+            ThresholdLabel(level: level, text: text).monospacedDigit()
+        }
     }
 }
 
@@ -130,61 +366,101 @@ private struct GaugeView: View {
     let node: GaugeNode
     let source: any WidgetDataSource
     let row: Row?
+    @Environment(\.appColour) private var appColour
+    @Environment(\.widgetsAreStale) private var stale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.widgetConfiguration) private var configuration
+    @ScaledMetric(relativeTo: .title) private var ringSize: CGFloat = 96
 
     var body: some View {
         let lower = node.range[0], upper = node.range[1]
         let value = currentValue(node.bind, source, row: row)
         let clamped = min(max(value ?? lower, lower), upper)
+        let fraction = upper > lower ? (clamped - lower) / (upper - lower) : 0
         let format = node.format ?? .number
         let text = value.map { Formatting.string($0, format) } ?? "–"
-        let level = Formatting.level(clamped, node.thresholds)
-        Gauge(value: clamped, in: lower...upper) {
-            Text(node.label)
-        } currentValueLabel: {
-            Text(text).monospacedDigit()
+        let level = Formatting.level(clamped, node.thresholds, configuration: configuration)
+        // The app colour while normal; threshold colours only past a threshold.
+        let colour = level == .normal ? appColour.fill : level.fill
+        Group {
+            if typeSize.isAccessibilitySize {
+                // The ring becomes a bar at the largest text sizes (S20).
+                VStack(alignment: .leading, spacing: 6) {
+                    PrimaryNumber(text: text)
+                    Bar(fraction: fraction, colour: colour)
+                    if level != .normal { ThresholdLabel(level: level) }
+                }
+            } else {
+                VStack(spacing: 6) {
+                    ZStack {
+                        Circle().stroke(Theme.tertiaryFill, lineWidth: ringSize * 0.11)
+                        Circle()
+                            .trim(from: 0, to: fraction)
+                            .stroke(colour, style: StrokeStyle(lineWidth: ringSize * 0.11, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                        PrimaryNumber(text: text)
+                            .padding(ringSize * 0.14)
+                    }
+                    .frame(width: ringSize, height: ringSize)
+                    .padding(ringSize * 0.055)
+                    if level != .normal { ThresholdLabel(level: level) }
+                }
+            }
         }
-        .gaugeStyle(.accessoryCircularCapacity)
-        .tint(level.color)
-        .scaleEffect(1.3)
-        .frame(width: 84, height: 84)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(node.label)
-        .accessibilityValue(text + level.spoken)
+        .accessibilityValue(spoken(text + level.spoken, stale: stale))
     }
 }
 
 private struct ChartView: View {
     let node: ChartNode
     let source: any WidgetDataSource
+    @Environment(\.appColour) private var appColour
+    @Environment(\.widgetsAreStale) private var stale
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // Small charts are dropped at the largest text sizes (S20).
+        if !typeSize.isAccessibilitySize { chart }
+    }
+
+    private var chart: some View {
         let history = Array((bindingHistory ?? []).suffix(node.windowSeconds ?? 60))
         let format = node.format ?? .number
         let points = Array(history.enumerated())
-        Chart(points, id: \.offset) { index, value in
-            switch node.kind ?? .line {
-            case .line: LineMark(x: .value("Time", index), y: .value(node.label, value))
-            case .area: AreaMark(x: .value("Time", index), y: .value(node.label, value))
-            case .bar: BarMark(x: .value("Time", index), y: .value(node.label, value))
-            }
-        }
-        .chartXAxis(.hidden)
-        .chartYAxis {
-            AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { mark in
-                AxisGridLine()
-                AxisValueLabel {
-                    if let v = mark.as(Double.self) { Text(Formatting.string(v, format)).font(.caption2) }
+        let style = SeriesStyle(label: node.label, colour: appColour.fill)
+        return VStack(alignment: .leading, spacing: 4) {
+            Chart(points, id: \.offset) { index, value in
+                switch node.kind ?? .line {
+                case .line:
+                    LineMark(x: .value("Time", index), y: .value(node.label, value))
+                        .foregroundStyle(style.colour)
+                        .lineStyle(style.stroke)
+                case .area:
+                    AreaMark(x: .value("Time", index), y: .value(node.label, value))
+                        .foregroundStyle(style.colour.opacity(0.2))
+                    LineMark(x: .value("Time", index), y: .value(node.label, value))
+                        .foregroundStyle(style.colour)
+                        .lineStyle(style.stroke)
+                case .bar:
+                    BarMark(x: .value("Time", index), y: .value(node.label, value))
+                        .foregroundStyle(style.colour)
                 }
             }
+            .chartXAxis(.hidden)
+            .chartYAxis(.hidden)
+            .modifier(OptionalYDomain(range: node.range))
+            // Fills what is left of the card (D3).
+            .frame(minHeight: 44, idealHeight: 72, maxHeight: .infinity)
+            if let seconds = node.windowSeconds {
+                Text(Formatting.window(seconds)).font(.caption).foregroundStyle(Theme.secondaryLabel)
+                    .accessibilityHidden(true)
+            }
         }
-        .modifier(OptionalYDomain(range: node.range))
-        // Axis labels stay legible at the largest text sizes; the spoken
-        // summary carries the values for VoiceOver.
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .frame(height: 90)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(node.label)
-        .accessibilityValue(summary(history, format))
+        .accessibilityValue(spoken(summary(history, format), stale: stale))
     }
 
     private var bindingHistory: [Double]? {
@@ -195,6 +471,21 @@ private struct ChartView: View {
     private func summary(_ values: [Double], _ format: ValueFormat) -> String {
         guard let last = values.last, let low = values.min(), let high = values.max() else { return "No data" }
         return "Now \(Formatting.string(last, format)), lowest \(Formatting.string(low, format)), highest \(Formatting.string(high, format))"
+    }
+}
+
+/// How a series is drawn: user and system differ in lightness, "up" is
+/// dashed (D3), so series never rely on colour alone.
+struct SeriesStyle {
+    let colour: Color
+    let stroke: StrokeStyle
+
+    init(label: String, colour: Color) {
+        let words = Set(label.lowercased().split { !$0.isLetter }.map(String.init))
+        let lighter = words.contains("system")
+        let dashed = words.contains("up") || words.contains("upload") || words.contains("sent")
+        self.colour = lighter ? colour.opacity(0.55) : colour
+        self.stroke = StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round, dash: dashed ? [5, 4] : [])
     }
 }
 
@@ -211,10 +502,12 @@ private struct PlaceholderView: View {
     var body: some View {
         Label("“\(type)” needs a newer app", systemImage: "square.dashed")
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.secondaryLabel)
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4])).foregroundStyle(.secondary))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4]))
+                .foregroundStyle(Theme.separator))
     }
 }
 
@@ -224,23 +517,116 @@ private struct ButtonView: View {
     let node: ButtonNode
     let source: any WidgetDataSource
     let row: Row?
+    @Environment(\.appColour) private var appColour
+
+    /// Red means something stops, closes or is deleted (D6).
+    static let destructiveOperations: Set<String> = ["processes.quit", "developer.simulators.shutdown"]
+    static let destructiveWords: Set<String> = ["quit", "force quit", "shut down", "stop", "delete", "remove", "eject"]
+
+    private var isDestructive: Bool {
+        Self.destructiveOperations.contains(node.action.op) || Self.destructiveWords.contains(node.label.lowercased())
+    }
+
+    private var iconOnly: Bool { node.iconOnly == true && node.symbol != nil }
+
+    /// Rows show sending, done and failed in place of the button (S14);
+    /// transport keys outside a list don't.
+    private var showsState: Bool { row != nil || !iconOnly }
 
     var body: some View {
-        Button {
-            Log.renderer.debug("Button dispatched \(node.action.op, privacy: .public)")
-            source.perform(node.action, controlValue: nil, row: row)
-        } label: {
-            if let symbol = node.symbol {
-                Label(node.label, systemImage: symbol)
-                    .labelStyle(node.iconOnly == true ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
-                    .font(node.iconOnly == true ? .title2 : .body)
-            } else {
-                Text(node.label)
+        let state = showsState ? source.actionState(node.action.op, rowID: row?.stableID) : .idle
+        Group {
+            switch state {
+            case .idle: button
+            case .sending: sending
+            case .done: done
+            case .failed: failed
             }
         }
-        .buttonStyle(.bordered)
-        .disabled(!source.isAvailable(node.action.op) || source.isPending(node.action.op))
-        .accessibilityLabel(node.label)
+        .frame(minHeight: Theme.minimumTarget)
+        .animation(.default, value: state)
+    }
+
+    private func perform() {
+        Log.renderer.debug("Button dispatched \(node.action.op, privacy: .public)")
+        source.perform(node.action, controlValue: nil, row: row)
+    }
+
+    @ViewBuilder
+    private var button: some View {
+        let unavailable = !source.isAvailable(node.action.op) || source.isPending(node.action.op)
+        if iconOnly, let symbol = node.symbol {
+            Button(role: isDestructive ? .destructive : nil, action: perform) {
+                Image(systemName: symbol)
+                    .font(.title3)
+                    .frame(minWidth: Theme.minimumTarget, minHeight: Theme.minimumTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(isDestructive ? Theme.critical : Theme.label)
+            .disabled(unavailable)
+            .accessibilityLabel(node.label)
+        } else {
+            Button(role: isDestructive ? .destructive : nil, action: perform) {
+                Text(node.label)
+                    .font(.subheadline.weight(.semibold))
+                    .frame(minHeight: Theme.minimumTarget - 14)
+            }
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .tint(isDestructive ? Theme.critical : appColour.text)
+            .disabled(unavailable)
+        }
+    }
+
+    private var sending: some View {
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.small).tint(appColour.fill)
+            if !iconOnly {
+                Text(Self.progressVerb(node.label)).font(.subheadline).foregroundStyle(Theme.secondaryLabel)
+            }
+        }
+        .frame(minWidth: Theme.minimumTarget)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.progressVerb(node.label))
+    }
+
+    private var done: some View {
+        Label("Done", systemImage: "checkmark")
+            .labelStyle(iconOnly ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(TightLabelStyle()))
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.normal)
+            .frame(minWidth: Theme.minimumTarget)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(node.label): Done")
+    }
+
+    /// "Failed" stays until the next action; tapping it tries again.
+    private var failed: some View {
+        Button(action: perform) {
+            Label("Failed", systemImage: "exclamationmark.triangle")
+                .labelStyle(iconOnly ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(TightLabelStyle()))
+                .font(.footnote.weight(.semibold))
+                .frame(minWidth: Theme.minimumTarget, minHeight: Theme.minimumTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(Theme.critical)
+        .disabled(!source.isAvailable(node.action.op))
+        .accessibilityLabel("\(node.label): Failed")
+        .accessibilityHint("Tries again.")
+    }
+
+    /// "Quitting…", "Opening…" while the Mac works on it (S14Send).
+    static func progressVerb(_ label: String) -> String {
+        switch label.lowercased() {
+        case "quit", "force quit": String(localized: "Quitting…")
+        case "open": String(localized: "Opening…")
+        case "run": String(localized: "Running…")
+        case "boot": String(localized: "Booting…")
+        case "shut down": String(localized: "Shutting down…")
+        default: String(localized: "Sending…")
+        }
     }
 }
 
@@ -254,6 +640,8 @@ private struct SliderView: View {
     let node: SliderNode
     let source: any WidgetDataSource
     let row: Row?
+    @Environment(\.appColour) private var appColour
+    @Environment(\.widgetsAreStale) private var stale
     @State private var dragging: Double?
 
     var body: some View {
@@ -261,10 +649,11 @@ private struct SliderView: View {
         let current = dragging ?? min(max(currentValue(node.bind, source, row: row) ?? lower, lower), upper)
         let format = node.format ?? .number
         VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(node.label).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline) {
+                Text(node.label).font(.footnote).foregroundStyle(Theme.secondaryLabel)
                 Spacer()
-                Text(Formatting.string(current, format)).monospacedDigit()
+                Text(Formatting.string(current, format))
+                    .font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.label)
             }
             .accessibilityHidden(true)
             // Rounded here, not with Slider's `step:`, which draws a tick per step.
@@ -281,7 +670,9 @@ private struct SliderView: View {
                     dragging = nil
                 }
             }
-            .accessibilityValue(Formatting.string(current, format))
+            .tint(appColour.fill)
+            .frame(minHeight: Theme.minimumTarget)
+            .accessibilityValue(spoken(Formatting.string(current, format), stale: stale))
         }
         .disabled(!source.isAvailable(node.action.op))
     }
@@ -291,6 +682,7 @@ private struct ToggleView: View {
     let node: ToggleNode
     let source: any WidgetDataSource
     let row: Row?
+    @Environment(\.appColour) private var appColour
 
     var body: some View {
         // Shows the Mac's confirmed state; changes are sent through the data
@@ -302,44 +694,317 @@ private struct ToggleView: View {
             default: return false
             }
         }()
-        Toggle(node.label, isOn: Binding(
+        Toggle(isOn: Binding(
             get: { isOn },
             set: {
                 Log.renderer.debug("Toggle dispatched \(node.action.op, privacy: .public)")
                 source.perform(node.action, controlValue: .bool($0), row: row)
             }
-        ))
+        )) {
+            Text(node.label).font(.subheadline).foregroundStyle(Theme.label)
+        }
+        .tint(appColour.fill)
+        .frame(minHeight: Theme.minimumTarget)
         .disabled(!source.isAvailable(node.action.op))
     }
 }
 
 // MARK: - Collections and status
 
-private struct ListView: View {
+/// A list (S06Controls). Level 2: `limit` with `showsAll` shows the first
+/// rows (the pinned one always among them) and offers the rest in a sheet;
+/// `rowAction` makes each row a button, and with `pinned` the list is a
+/// choice with a tick on the selected row (WOutput).
+struct ListView: View {
     let node: ListNode
     let source: any WidgetDataSource
+    /// In the "All N" sheet: every row, no header.
+    var inSheet = false
+    @Environment(\.widgetTitle) private var widgetTitle
+    @Environment(\.showAllRows) private var showAllRows
+    @Environment(\.appColour) private var appColour
+
+    static let defaultLimit = 20
+
+    private var allRows: [Row] {
+        guard case let .collection(id) = node.bind else { return [] }
+        return Array(source.collection(for: id).prefix(RendererLimits.standard.maxListRows))
+    }
+
+    /// The value the pinned row's field must have (the current output's ID).
+    private var pinnedValue: String? {
+        guard let pinned = node.pinned else { return nil }
+        return source.state(for: pinned.equalsState)?.text
+    }
+
+    /// A one-row list with more behind it: the row, then "Change" (WOutput small).
+    private var isCompactChoice: Bool { !inSheet && node.showsAll == true && node.limit == 1 }
 
     var body: some View {
-        let rows: [Row] = {
-            guard case let .collection(id) = node.bind else { return [] }
-            return Array(source.collection(for: id).prefix(node.limit ?? 20))
-        }()
-        VStack(alignment: .leading, spacing: 8) {
-            if let label = node.label { Text(label).font(.headline) }
-            if rows.isEmpty {
-                Text(node.emptyText ?? "Nothing to show").foregroundStyle(.secondary).font(.callout)
+        let all = allRows
+        let rows = inSheet ? all : ListRows.shown(all, limit: node.limit ?? Self.defaultLimit,
+                                                  pinnedField: node.pinned?.field, pinnedValue: pinnedValue)
+        let hasMore = !inSheet && node.showsAll == true && all.count > rows.count
+        let emptyText = node.emptyText ?? String(localized: "Nothing to show")
+        if rows.isEmpty, emptyText.isEmpty, node.label == nil {
+            // An agent's 0-or-1-row switch (Now Playing's volume): nothing.
+            EmptyView()
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                header
+                if rows.isEmpty {
+                    Text(emptyText)
+                        .font(.footnote)
+                        .foregroundStyle(Theme.secondaryLabel)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    rowView(row, all: all)
+                        .frame(minHeight: Theme.minimumTarget)
+                    if index < rows.count - 1 {
+                        Rectangle().fill(Theme.separator).frame(height: 1 / 3).accessibilityHidden(true)
+                    }
+                }
             }
-            ForEach(rows) { row in
-                NodeView(node: node.row, source: source, row: row)
-                if row.id != rows.last?.id { Divider() }
+            .preference(key: AllRowsPreference.self,
+                        value: hasMore && !isCompactChoice ? AllRowsOffer(list: node, count: all.count) : nil)
+        }
+    }
+
+    /// The list's label, unless it repeats the card's title or the sheet's.
+    @ViewBuilder
+    private var header: some View {
+        if !inSheet, let label = node.label, label.caseInsensitiveCompare(widgetTitle) != .orderedSame {
+            Text(label).font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondaryLabel)
+                .padding(.bottom, 4)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    @ViewBuilder
+    private func rowView(_ row: Row, all: [Row]) -> some View {
+        if let action = node.rowAction {
+            ChoiceRow(template: node.row, action: action, row: row, source: source,
+                      selected: node.pinned != nil && ListRows.isPinned(row, field: node.pinned?.field, value: pinnedValue),
+                      compact: isCompactChoice ? CompactChoice(all: all, list: node) : nil)
+        } else if isCompactChoice, all.count > 1 {
+            HStack(spacing: 12) {
+                NodeView(node: node.row, source: source, row: row, depth: 1)
+                ChangeButton(list: node)
+            }
+        } else {
+            NodeView(node: node.row, source: source, row: row, depth: 1)
+        }
+    }
+}
+
+/// The small size's single row: how every row's action stands, and the
+/// "Change" button that opens the whole list.
+struct CompactChoice {
+    let all: [Row]
+    let list: ListNode
+}
+
+/// "Change", in place of the tick on a one-row choice (WOutput small).
+private struct ChangeButton: View {
+    let list: ListNode
+    @Environment(\.showAllRows) private var showAllRows
+    @Environment(\.appColour) private var appColour
+
+    var body: some View {
+        Button {
+            showAllRows?(list)
+        } label: {
+            Text("Change")
+                .font(.subheadline.weight(.semibold))
+                .frame(minHeight: Theme.minimumTarget - 14)
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .tint(appColour.text)
+        .disabled(showAllRows == nil)
+    }
+}
+
+/// One row of a list whose rows are buttons (`ListNode.rowAction`): the
+/// row's first line is the button; a tick marks the selected row; the tapped
+/// row shows "Switching…" and, on failure, "Couldn’t switch. Is it on?"
+/// until the next action (WOutput). Lines after the first (a slider) stay
+/// their own controls.
+private struct ChoiceRow: View {
+    let template: UINode
+    let action: ActionRef
+    let row: Row
+    let source: any WidgetDataSource
+    let selected: Bool
+    let compact: CompactChoice?
+    @Environment(\.appColour) private var appColour
+
+    /// The first line and the lines under it.
+    private var parts: (head: UINode, tail: [UINode], spacing: CGFloat) {
+        if case let .stack(stack) = template, stack.axis == .vertical, let first = stack.children.first {
+            return (first, Array(stack.children.dropFirst()), (stack.spacing ?? .medium).points)
+        }
+        return (template, [], 0)
+    }
+
+    /// The compact row reflects any row's switch; others only their own.
+    private var state: ActionState {
+        guard let compact else { return source.actionState(action.op, rowID: row.stableID) }
+        let states = compact.all.map { source.actionState(action.op, rowID: $0.stableID) }
+        if states.contains(.sending) { return .sending }
+        if states.contains(.failed) { return .failed }
+        return .idle
+    }
+
+    var body: some View {
+        let parts = parts
+        let state = state
+        VStack(alignment: .leading, spacing: parts.spacing) {
+            HStack(spacing: 12) {
+                Button {
+                    guard !selected, state != .sending else { return }
+                    Log.renderer.debug("Row action dispatched \(action.op, privacy: .public)")
+                    source.perform(action, controlValue: nil, row: row)
+                } label: {
+                    HStack(spacing: 12) {
+                        NodeView(node: parts.head, source: source, row: row, depth: 1)
+                        if compact == nil { trailing(state) }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: Theme.minimumTarget, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!source.isAvailable(action.op))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityValue(spokenState(state))
+                if let compact {
+                    if state == .sending { switching } else if compact.all.count > 1 { ChangeButton(list: compact.list) }
+                }
+            }
+            .environment(\.rowIsSelected, selected && state != .sending)
+            .environment(\.rowFailureText, state == .failed
+                         ? (compact == nil ? String(localized: "Couldn’t switch. Is it on?") : String(localized: "Couldn’t switch"))
+                         : nil)
+            ForEach(Array(parts.tail.enumerated()), id: \.offset) { _, line in
+                NodeView(node: line, source: source, row: row, depth: 2)
             }
         }
+        .animation(.default, value: state)
+    }
+
+    @ViewBuilder
+    private func trailing(_ state: ActionState) -> some View {
+        if state == .sending {
+            switching
+        } else if selected {
+            Image(systemName: "checkmark")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(appColour.text)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var switching: some View {
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.small).tint(appColour.fill)
+            Text("Switching…").font(.footnote).foregroundStyle(Theme.secondaryLabel)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "Switching…"))
+    }
+
+    private func spokenState(_ state: ActionState) -> String {
+        switch state {
+        case .sending: String(localized: "Switching…")
+        case .failed: String(localized: "Couldn’t switch. Is it on?")
+        case .idle, .done: ""
+        }
+    }
+}
+
+/// A list offering "All N" in the card's title row (WOutput medium).
+struct AllRowsOffer: Equatable, Sendable {
+    let list: ListNode
+    let count: Int
+}
+
+struct AllRowsPreference: PreferenceKey {
+    static let defaultValue: AllRowsOffer? = nil
+    static func reduce(value: inout AllRowsOffer?, nextValue: () -> AllRowsOffer?) {
+        if value == nil { value = nextValue() }
+    }
+}
+
+/// Every row of a list, in a sheet titled with the list's label (S21List).
+/// It stays open after a tap, so people can hear the change and try another.
+struct AllRowsSheet: View {
+    let list: ListNode
+    let title: String
+    let source: any WidgetDataSource
+    @Environment(\.dismiss) private var dismiss
+    @State private var contentHeight: CGFloat?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.related) {
+                    ListView(node: list, source: source, inSheet: true)
+                        .padding(.horizontal, Theme.Spacing.margin)
+                        .padding(.vertical, 6)
+                        .background(Theme.sheetCard, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+                    if let footer = list.emptyText, !footer.isEmpty, hasRows {
+                        // How to get more in the list.
+                        Text(footer)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.secondaryLabel)
+                            .padding(.horizontal, Theme.Spacing.margin)
+                    }
+                }
+                .padding(Theme.Spacing.margin)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .background(Theme.sheet)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayModeInline()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents(detents)
+        .presentationDragIndicator(.visible)
+    }
+
+    private var hasRows: Bool {
+        guard case let .collection(id) = list.bind else { return false }
+        return !source.collection(for: id).isEmpty
+    }
+
+    /// Fitted to the rows (plus the bar), medium and large.
+    private var detents: Set<PresentationDetent> {
+        guard let contentHeight else { return [.medium, .large] }
+        return [.height(contentHeight + 64), .medium, .large]
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func navigationBarTitleDisplayModeInline() -> some View {
+        #if os(iOS)
+        navigationBarTitleDisplayMode(.inline)
+        #else
+        self
+        #endif
     }
 }
 
 private struct PickerView: View {
     let node: PickerNode
     let source: any WidgetDataSource
+    @Environment(\.appColour) private var appColour
 
     var body: some View {
         let options: [Row] = {
@@ -350,18 +1015,25 @@ private struct PickerView: View {
             guard case let .state(path) = node.bind else { return "" }
             return source.state(for: path)?.text ?? ""
         }()
-        Picker(node.label, selection: Binding(
-            get: { selected },
-            set: {
-                Log.renderer.debug("Picker dispatched \(node.action.op, privacy: .public)")
-                source.perform(node.action, controlValue: .string($0), row: nil)
+        LabeledContent {
+            Picker(node.label, selection: Binding(
+                get: { selected },
+                set: {
+                    Log.renderer.debug("Picker dispatched \(node.action.op, privacy: .public)")
+                    source.perform(node.action, controlValue: .string($0), row: nil)
+                }
+            )) {
+                ForEach(options) { option in
+                    Text(option["label"].map { if case let .string(s) = $0 { s } else { $0.description } } ?? option.id)
+                        .tag(option.id)
+                }
             }
-        )) {
-            ForEach(options) { option in
-                Text(option["label"].map { if case let .string(s) = $0 { s } else { $0.description } } ?? option.id)
-                    .tag(option.id)
-            }
+            .labelsHidden()
+            .tint(appColour.text)
+        } label: {
+            Text(node.label).font(.subheadline).foregroundStyle(Theme.label)
         }
+        .frame(minHeight: Theme.minimumTarget)
         .disabled(!source.isAvailable(node.action.op) || options.isEmpty)
     }
 }
@@ -370,22 +1042,36 @@ private struct ProgressBarView: View {
     let node: ProgressNode
     let source: any WidgetDataSource
     let row: Row?
+    @Environment(\.appColour) private var appColour
+    @Environment(\.widgetsAreStale) private var stale
+    @Environment(\.widgetTitle) private var widgetTitle
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let range = node.range ?? [0, 1]
         let value = currentValue(node.bind, source, row: row)
         let clamped = min(max(value ?? range[0], range[0]), range[1])
+        let fraction = range[1] > range[0] ? (clamped - range[0]) / (range[1] - range[0]) : 0
         let text = value.map { Formatting.string($0, node.format ?? .number) } ?? "–"
-        ProgressView(value: clamped - range[0], total: range[1] - range[0]) {
-            HStack {
-                Text(node.label)
-                Spacer()
-                Text(text).monospacedDigit().foregroundStyle(.secondary)
+        // "Battery 82%" under the title "Battery" repeats it: drop the label.
+        let label: String? = node.label.caseInsensitiveCompare(widgetTitle) == .orderedSame ? nil : node.label
+        VStack(alignment: .leading, spacing: 6) {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let label { Text(label).font(.footnote).foregroundStyle(Theme.secondaryLabel) }
+                    PrimaryNumber(text: text)
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    PrimaryNumber(text: text)
+                    if let label { Text(label).font(.footnote).foregroundStyle(Theme.secondaryLabel) }
+                }
             }
+            Bar(fraction: fraction, colour: appColour.fill)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(node.label)
-        .accessibilityValue(text)
+        .accessibilityValue(spoken(text, stale: stale))
     }
 }
 
@@ -393,35 +1079,77 @@ private struct BadgeView: View {
     let node: BadgeNode
     let source: any WidgetDataSource
     let row: Row?
+    @Environment(\.widgetsAreStale) private var stale
+    @Environment(\.rowRole) private var rowRole
+    @Environment(\.widgetConfiguration) private var configuration
 
     var body: some View {
         let number = node.bind.flatMap { currentValue($0, source, row: row) }
         let text = node.text ?? node.bind.flatMap { currentText($0, source, row: row) } ?? "–"
-        let level = node.level ?? number.map { Formatting.level($0, node.thresholds) } ?? Self.level(forText: text)
-        Text(text.capitalized)
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .foregroundStyle(level.color)
-            .background(level.color.opacity(0.15), in: Capsule())
-            .accessibilityLabel(text + level.spoken)
+        let level: ThresholdLevel? = node.level
+            ?? (node.thresholds != nil ? number.map { Formatting.level($0, node.thresholds, configuration: configuration) } : nil)
+            ?? ThresholdLevel.from(text: text)
+        let shown = Self.sentenceCase(text)
+        Group {
+            if let level {
+                ThresholdLabel(level: level, text: shown,
+                               font: rowRole == .caption ? .caption.weight(.semibold) : .footnote.weight(.semibold))
+            } else {
+                // Not a level (a branch, "Booted"): plain secondary text.
+                Text(shown)
+                    .font(rowRole == .caption ? .caption : .footnote)
+                    .foregroundStyle(Theme.secondaryLabel)
+            }
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken(shown + (level?.spoken ?? ""), stale: stale))
     }
 
     /// Level words macOS reports (memory pressure, thermal state).
     static func level(forText text: String) -> ThresholdLevel {
-        switch text.lowercased() {
-        case "warning", "warn", "fair", "serious": .warning
-        case "critical": .critical
-        default: .normal
-        }
+        ThresholdLevel.from(text: text) ?? .normal
+    }
+
+    /// "normal" → "Normal"; other text stays as it is.
+    static func sentenceCase(_ text: String) -> String {
+        guard ThresholdLevel.from(text: text) != nil, let first = text.first, first.isLowercase else { return text }
+        return first.uppercased() + text.dropFirst()
     }
 }
 
 private struct SymbolView: View {
     let node: SymbolNode
+    let source: any WidgetDataSource
+    let row: Row?
+    @Environment(\.appColour) private var appColour
+    @Environment(\.rowIsSelected) private var selected
+    @ScaledMetric(relativeTo: .subheadline) private var tileSize: CGFloat = 30
+
+    /// The bound name when it is a plausible SF Symbol name, else `name`.
+    private var name: String {
+        guard let bind = node.bind, let text = currentText(bind, source, row: row), Self.isSymbolName(text) else { return node.name }
+        return text
+    }
+
+    static func isSymbolName(_ text: String) -> Bool {
+        !text.isEmpty && text.count <= 64 && text.allSatisfy { ($0.isASCII && ($0.isLowercase || $0.isNumber)) || $0 == "." }
+    }
 
     var body: some View {
-        Image(systemName: node.name)
-            .foregroundStyle(node.level?.color ?? .primary)
-            .accessibilityLabel(node.label)
+        if node.tile == true {
+            // A rounded tile: the app colour on the selected row (WOutput).
+            Image(systemName: name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(selected ? appColour.onFill : Theme.secondaryLabel)
+                .frame(width: tileSize, height: tileSize)
+                .background(selected ? appColour.fill : Theme.tertiaryFill,
+                            in: RoundedRectangle(cornerRadius: tileSize * 0.27, style: .continuous))
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: name)
+                .foregroundStyle(node.level?.color ?? appColour.text)
+                .accessibilityLabel(node.label)
+        }
     }
 }

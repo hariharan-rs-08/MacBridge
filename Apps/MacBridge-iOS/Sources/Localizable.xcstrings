@@ -1,51 +1,78 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "“%@” needs attention: this Mac doesn't offer it." : {
+    "" : {
 
     },
-    "%@ · %@" : {
+    "%@ Options" : {
+
+    },
+    "%@ at %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@ · %2$@"
+            "value" : "%1$@ at %2$@"
           }
         }
       }
+    },
+    "%@ is asleep" : {
+
+    },
+    "%@ is being used by another account" : {
+
     },
     "%@ is connected by cable" : {
 
     },
-    "%@ removed this device" : {
-
-    },
-    "%@'s identity has changed" : {
-
-    },
-    "%@%@" : {
+    "%@ no longer offers %@. It may come back after a MacBridge update on the Mac." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$@%2$@"
+            "value" : "%1$@ no longer offers %2$@. It may come back after a MacBridge update on the Mac."
           }
         }
       }
     },
-    "Add Page…" : {
+    "%@ removed this device" : {
+
+    },
+    "%@’s identity has changed" : {
+
+    },
+    "Add" : {
+
+    },
+    "Add %@" : {
 
     },
     "Add Widget" : {
 
     },
+    "Added" : {
+
+    },
     "Alerts" : {
+
+    },
+    "Allow camera access in Settings, or copy the pairing link on your Mac and paste it here." : {
 
     },
     "App version" : {
 
     },
+    "Appearance" : {
+
+    },
     "Approve it on your Mac." : {
+
+    },
+    "Asleep" : {
+
+    },
+    "Automatic" : {
 
     },
     "Automations" : {
@@ -54,34 +81,73 @@
     "Build expires" : {
 
     },
-    "Camera unavailable" : {
+    "Camera isn’t available" : {
 
     },
     "Cancel" : {
 
     },
-    "Change size, now %@" : {
+    "Can’t reach %@" : {
 
     },
-    "Check the code" : {
+    "Changes buttons, charts and controls. Warnings and delete buttons keep their own colours." : {
 
     },
-    "Confirm" : {
+    "Choose Allow on %@. No code is needed over the cable." : {
+
+    },
+    "Close" : {
+
+    },
+    "Confirm on your Mac" : {
+
+    },
+    "Connect this device to your Mac with a cable." : {
 
     },
     "Connect to your Mac" : {
 
     },
-    "Connecting to “%@”…" : {
+    "Connected · USB" : {
 
     },
-    "Couldn't pair" : {
+    "Connected · Wi-Fi" : {
 
     },
-    "Create one from the menu." : {
+    "Connecting to %@…" : {
+
+    },
+    "Connecting…" : {
+
+    },
+    "Copied" : {
+
+    },
+    "Copy" : {
+
+    },
+    "Couldn’t load examples from the Mac." : {
+
+    },
+    "Create" : {
+
+    },
+    "Create one from the Dashboards menu." : {
+
+    },
+    "Dashboard" : {
+
+    },
+    "Dashboard %lld" : {
+
+    },
+    "Dashboards" : {
 
     },
     "Dashboards appear once the Mac is connected." : {
+
+    },
+    "Delete" : {
 
     },
     "Delete Dashboard" : {
@@ -90,13 +156,16 @@
     "Delete Page" : {
 
     },
+    "Delete “%@”?" : {
+
+    },
     "Does your Mac show the same code?" : {
 
     },
     "Done" : {
 
     },
-    "Duplicate Dashboard" : {
+    "Duplicate" : {
 
     },
     "Edit" : {
@@ -105,10 +174,28 @@
     "Empty page" : {
 
     },
-    "Export Dashboard…" : {
+    "Every %lld hours" : {
 
     },
-    "For bug reports. Contains no keys, codes or full network addresses." : {
+    "Every %lld min" : {
+
+    },
+    "Every day at %@" : {
+
+    },
+    "Every hour" : {
+
+    },
+    "Export" : {
+
+    },
+    "Failed" : {
+
+    },
+    "Failed %@" : {
+
+    },
+    "Finished builds, failed tests and warnings appear here." : {
 
     },
     "Forget" : {
@@ -120,40 +207,103 @@
     "Forget This Mac" : {
 
     },
-    "Import Dashboard…" : {
+    "Hasn’t run yet" : {
+
+    },
+    "How" : {
+
+    },
+    "How to renew" : {
+
+    },
+    "Import" : {
+
+    },
+    "In the MacBridge folder on the Mac, run this script:" : {
+
+    },
+    "In use by another account" : {
+
+    },
+    "Is it on and on the same network? If it moved to a new network, choose Share on This Network in its menu bar." : {
+
+    },
+    "It didn’t finish." : {
+
+    },
+    "It was stopped." : {
+
+    },
+    "Its ^[%lld widgets](inflect: true) are removed from this dashboard." : {
+
+    },
+    "Its conditions weren’t met." : {
+
+    },
+    "Its pages and widgets are removed from this device." : {
 
     },
     "Key storage" : {
 
     },
-    "Local Network access is off for MacBridge. Settings › Privacy & Security › Local Network › MacBridge" : {
+    "Large" : {
+
+    },
+    "Local Network access is off for MacBridge." : {
 
     },
     "Mac" : {
 
     },
-    "MacBridge can't reach your Mac" : {
+    "MacBridge" : {
 
     },
-    "MacBridge on the Mac" : {
+    "MacBridge can’t reach your Mac" : {
 
     },
-    "MacBridge will ask to find devices on your local network." : {
+    "MacBridge can’t wake it; it reconnects when the Mac wakes." : {
+
+    },
+    "MacBridge on this device and on %@ can’t talk to each other. Update the older one." : {
+
+    },
+    "Mark as Read" : {
+
+    },
+    "Medium" : {
 
     },
     "More" : {
 
     },
-    "Move earlier" : {
+    "Move Earlier" : {
 
     },
-    "Move later" : {
+    "Move Later" : {
+
+    },
+    "Move Page Earlier" : {
+
+    },
+    "Move Page Later" : {
 
     },
     "Name" : {
 
     },
-    "New Dashboard…" : {
+    "Needs a newer app" : {
+
+    },
+    "Needs attention" : {
+
+    },
+    "New Automation" : {
+
+    },
+    "New Dashboard" : {
+
+    },
+    "New Page" : {
 
     },
     "Next Page" : {
@@ -165,25 +315,58 @@
     "No dashboards" : {
 
     },
+    "No runs yet" : {
+
+    },
+    "No widgets match." : {
+
+    },
     "None yet. Create them in MacBridge on the Mac (menu › Automations)." : {
 
     },
     "Not confirmed." : {
 
     },
+    "Not connected" : {
+
+    },
     "OK" : {
+
+    },
+    "Off" : {
+
+    },
+    "Off. Change it on the Mac." : {
 
     },
     "On" : {
 
     },
+    "On a Mac event" : {
+
+    },
     "On your Mac, open the MacBridge menu and choose Pair a Device. Then scan the code." : {
+
+    },
+    "On. Change it on the Mac." : {
+
+    },
+    "Open MacBridge here again." : {
 
     },
     "Open Settings" : {
 
     },
+    "Options" : {
+
+    },
+    "Options are saved with this dashboard." : {
+
+    },
     "Page" : {
+
+    },
+    "Page %lld" : {
 
     },
     "Pair Again" : {
@@ -192,10 +375,13 @@
     "Pair over USB" : {
 
     },
-    "Pair without a code. You'll confirm on the Mac." : {
+    "Pair without a code. You’ll confirm on the Mac." : {
 
     },
-    "Paste pairing link" : {
+    "Paired with %@" : {
+
+    },
+    "Paste Pairing Link" : {
 
     },
     "Point at the code on your Mac." : {
@@ -204,10 +390,22 @@
     "Prepare Diagnostics" : {
 
     },
+    "Preview" : {
+
+    },
     "Previous Page" : {
 
     },
-    "Recent runs" : {
+    "Read All" : {
+
+    },
+    "Reconnecting…" : {
+
+    },
+    "Reinstall it from your Mac to keep using MacBridge. Your pairing and dashboards stay on this device." : {
+
+    },
+    "Reinstall it from your Mac to renew." : {
 
     },
     "Remove %@" : {
@@ -216,19 +414,43 @@
     "Remove This Mac" : {
 
     },
-    "Rename Dashboard…" : {
+    "Remove Widget" : {
 
     },
-    "Rename Page…" : {
+    "Rename" : {
+
+    },
+    "Rename Dashboard" : {
+
+    },
+    "Rename Page" : {
+
+    },
+    "Renew This Build" : {
+
+    },
+    "Resize %@" : {
+
+    },
+    "Resume it from the MacBridge menu on the Mac." : {
 
     },
     "Run" : {
 
     },
-    "Save" : {
+    "Run %@" : {
 
     },
-    "Scan" : {
+    "Run History" : {
+
+    },
+    "Run by hand" : {
+
+    },
+    "Runs when you tap Run" : {
+
+    },
+    "Save" : {
 
     },
     "Scan Again" : {
@@ -237,31 +459,76 @@
     "Scan Code" : {
 
     },
+    "Search widgets" : {
+
+    },
     "Seen nearby: %@" : {
 
     },
     "Settings" : {
 
     },
-    "Share Dashboard" : {
+    "Share Diagnostics" : {
 
     },
-    "Share Diagnostics" : {
+    "Sharing is paused on %@" : {
+
+    },
+    "Sharing paused" : {
+
+    },
+    "Skipped" : {
+
+    },
+    "Skipped %@" : {
+
+    },
+    "Small" : {
+
+    },
+    "Start from an example. You can change it later." : {
+
+    },
+    "Stopped" : {
+
+    },
+    "Stopped %@" : {
+
+    },
+    "System Default" : {
 
     },
     "Tap Edit, then Add Widget." : {
 
     },
-    "This device" : {
+    "The Mac didn’t allow it." : {
 
     },
-    "This device is removed from the Mac too. You can pair again later." : {
+    "This build has expired" : {
+
+    },
+    "This build stops working in %lld days" : {
+
+    },
+    "This build stops working in 1 day" : {
+
+    },
+    "This device" : {
 
     },
     "This happens after MacBridge is reinstalled or moved to a new Mac. It can also mean another computer is pretending to be your Mac." : {
 
     },
-    "This happens on %@. Unsaved work in the app may be lost." : {
+    "This happens on %@." : {
+
+    },
+    "This is the only page. An empty one takes its place." : {
+
+    },
+    "This is your only dashboard. MacBridge starts a new, empty one." : {
+
+    },
+    "This removes its dashboards from this device. To connect again, pair from the Mac." : {
 
     },
     "To connect again, pair from the Mac." : {
@@ -270,24 +537,136 @@
     "To keep using it, pair again from the Mac." : {
 
     },
+    "Today" : {
+
+    },
     "Try Again" : {
+
+    },
+    "Unread: %@" : {
+
+    },
+    "Update" : {
+
+    },
+    "Update MacBridge on your Mac. %@ has version %@ and this device has %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Update MacBridge on your Mac. %1$@ has version %2$@ and this device has %3$@."
+          }
+        }
+      }
+    },
+    "Update MacBridge on your Mac. This device has version %@ and %@ has an older one." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Update MacBridge on your Mac. This device has version %1$@ and %2$@ has an older one."
+          }
+        }
+      }
+    },
+    "Update This App" : {
+
+    },
+    "Update needed" : {
+
+    },
+    "Update this app. This device has version %@ and %@ has %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Update this app. This device has version %1$@ and %2$@ has %3$@."
+          }
+        }
+      }
+    },
+    "Update this app. This device has version %@ and %@ has a newer one." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Update this app. This device has version %1$@ and %2$@ has a newer one."
+          }
+        }
+      }
+    },
+    "Updated %lld h ago" : {
+
+    },
+    "Updated %lld min ago" : {
 
     },
     "Updated %lld s ago" : {
 
     },
+    "Updated now" : {
+
+    },
+    "Values return when you switch back to your account on the Mac." : {
+
+    },
     "Waiting for the Mac" : {
 
     },
-    "Waiting… (%lld:%@)" : {
+    "Waiting… (%@)" : {
+
+    },
+    "Weekdays at %@" : {
+
+    },
+    "Weekends at %@" : {
+
+    },
+    "When %@ goes above %@" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Waiting… (%1$lld:%2$@)"
+            "value" : "When %1$@ goes above %2$@"
           }
         }
       }
+    },
+    "When an app opens" : {
+
+    },
+    "When its web link is called" : {
+
+    },
+    "When the Mac wakes" : {
+
+    },
+    "When the Mac’s network changes" : {
+
+    },
+    "Yesterday" : {
+
+    },
+    "You can read the file before you share it." : {
+
+    },
+    "Your Mac" : {
+
+    },
+    "Your pairing key never leaves this device." : {
+
+    },
+    "macOS" : {
+
+    },
+    "this Mac" : {
+
+    },
+    "today at %@" : {
+
+    },
+    "yesterday at %@" : {
+
     }
   },
   "version" : "1.0"

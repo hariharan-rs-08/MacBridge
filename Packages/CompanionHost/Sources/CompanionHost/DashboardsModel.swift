@@ -81,49 +81,117 @@ public final class DashboardsModel {
 
     // MARK: - Editing (FR-09)
 
-    public func addWidget(kind: String) async {
+    static let connectNotice = "Connect to the Mac to change dashboards."
+    static let fullPageNotice = "A page holds at most 30 widgets."
+    static let fullDashboardNotice = "A dashboard has at most 10 pages."
+
+    /// Edit or a dashboard action was tried while the Mac isn't connected (S09).
+    public func refuseWhileOffline() {
+        Log.dashboards.info("Dashboard change refused: not connected")
+        notice = Self.connectNotice
+    }
+
+    public func selectDashboard(_ id: UUID) {
+        Log.dashboards.info("Dashboard \(id, privacy: .public) selected")
+        selectedDashboardID = id
+        selectedPage = 0
+        editing = false
+    }
+
+    /// True when the current page has room for another widget.
+    public var pageHasRoom: Bool { (page?.widgets.count ?? 0) < Dashboard.maxWidgetsPerPage }
+
+    /// True when the dashboard has room for another page.
+    public var dashboardHasRoom: Bool { (selected?.pages.count ?? 0) < Dashboard.maxPages }
+
+    /// Adds a widget at the end of the current page, at `size` (the widget's
+    /// first offered size, design S08AddWidget).
+    public func addWidget(kind: String, size: WidgetSize = .medium) async {
+        guard pageHasRoom else {
+            Log.dashboards.info("Add widget refused: the page is full")
+            notice = Self.fullPageNotice
+            return
+        }
+        Log.dashboards.info("Adding widget \(kind, privacy: .public) (\(size.rawValue, privacy: .public))")
         await edit { dashboard, page in
-            dashboard.pages[page].widgets.append(DashboardWidget(kind: kind, size: .medium))
+            dashboard.pages[page].widgets.append(DashboardWidget(kind: kind, size: size))
         }
     }
 
     public func removeWidget(_ id: UUID) async {
-        await edit { dashboard, page in dashboard.pages[page].widgets.removeAll { $0.id == id } }
+        await edit { dashboard, _ in Self.updateWidget(id, in: &dashboard, { _ in }, remove: true) }
     }
 
     /// Moves a widget earlier (-1) or later (+1) on its page.
     public func moveWidget(_ id: UUID, by offset: Int) async {
         await edit { dashboard, page in
-            var widgets = dashboard.pages[page].widgets
-            guard let index = widgets.firstIndex(where: { $0.id == id }) else { return }
-            let target = min(max(index + offset, 0), widgets.count - 1)
-            widgets.insert(widgets.remove(at: index), at: target)
-            dashboard.pages[page].widgets = widgets
+            guard let index = dashboard.pages[page].widgets.firstIndex(where: { $0.id == id }) else { return }
+            Self.move(id, to: index + offset, in: &dashboard.pages[page].widgets)
         }
     }
 
+    /// Moves a widget to `index` of its page (drag to move, S08Drag).
+    public func moveWidget(_ id: UUID, to index: Int) async {
+        await edit { dashboard, page in Self.move(id, to: index, in: &dashboard.pages[page].widgets) }
+    }
+
+    /// Moves a widget in front of `target`, or to the end when `target` is nil.
+    public func moveWidget(_ id: UUID, before target: UUID?) async {
+        await edit { dashboard, page in Self.move(id, before: target, in: &dashboard.pages[page].widgets) }
+    }
+
+    /// Cycles small, medium, large (kept for older callers; the handle uses `setSize`).
     public func resizeWidget(_ id: UUID) async {
-        await edit { dashboard, page in
-            guard let index = dashboard.pages[page].widgets.firstIndex(where: { $0.id == id }) else { return }
-            dashboard.pages[page].widgets[index].size = dashboard.pages[page].widgets[index].size.next
+        await edit { dashboard, _ in Self.updateWidget(id, in: &dashboard) { $0.size = $0.size.next } }
+    }
+
+    /// The size the resize handle settled on (S08Resize).
+    public func setSize(_ id: UUID, to size: WidgetSize) async {
+        await edit { dashboard, _ in Self.updateWidget(id, in: &dashboard) { $0.size = size } }
+    }
+
+    /// One option of a placed widget (S08Options).
+    public func setConfiguration(widgetID: UUID, key: String, value: ParamValue) async {
+        await edit { dashboard, _ in Self.updateWidget(widgetID, in: &dashboard) { $0.configuration[key] = value } }
+    }
+
+    /// All options of a placed widget at once, as the options sheet closes.
+    public func setConfiguration(widgetID: UUID, values: [String: ParamValue]) async {
+        await edit { dashboard, _ in
+            Self.updateWidget(widgetID, in: &dashboard) { widget in
+                for (key, value) in values { widget.configuration[key] = value }
+            }
         }
     }
 
     public func addPage(named name: String) async {
-        await edit { dashboard, _ in dashboard.pages.append(DashboardPage(name: Self.clean(name, or: "Page"))) }
-        if let selected { selectedPage = selected.pages.count - 1 }
+        guard dashboardHasRoom else {
+            Log.dashboards.info("Add page refused: the dashboard is full")
+            notice = Self.fullDashboardNotice
+            return
+        }
+        await edit({ dashboard, _ in dashboard.pages.append(DashboardPage(name: Self.clean(name, or: "Page"))) },
+                   then: { if let selected { selectedPage = selected.pages.count - 1 } })
     }
 
     public func renamePage(to name: String) async {
         await edit { dashboard, page in dashboard.pages[page].name = Self.clean(name, or: dashboard.pages[page].name) }
     }
 
+    /// Moves the current page earlier (-1) or later (+1); it stays selected.
+    public func movePage(by offset: Int) async {
+        guard let selected, !selected.pages.isEmpty else { return }
+        let from = min(selectedPage, selected.pages.count - 1)
+        let to = from + offset
+        guard selected.pages.indices.contains(to), to != from else { return }
+        await edit({ dashboard, page in Self.movePage(at: page, to: to, in: &dashboard.pages) },
+                   then: { selectedPage = to })
+    }
+
+    /// Deletes the current page; the only page is replaced by an empty one.
     public func deletePage() async {
-        await edit { dashboard, page in
-            guard dashboard.pages.count > 1 else { return }
-            dashboard.pages.remove(at: page)
-        }
-        selectedPage = max(0, selectedPage - 1)
+        await edit({ dashboard, page in Self.deletePage(at: page, in: &dashboard.pages) },
+                   then: { selectedPage = max(0, selectedPage - 1) })
     }
 
     public func renameDashboard(to name: String) async {
@@ -131,7 +199,7 @@ public final class DashboardsModel {
     }
 
     public func createDashboard(named name: String) async {
-        let dashboard = Dashboard(name: Self.clean(name, or: "Dashboard"), pages: [DashboardPage(name: "Main")])
+        let dashboard = Dashboard(name: Self.clean(name, or: "Dashboard"), pages: [DashboardPage(name: "Page 1")])
         if await save(dashboard) {
             selectedDashboardID = dashboard.id
             selectedPage = 0
@@ -150,8 +218,13 @@ public final class DashboardsModel {
         do throws(CompanionSession.RequestError) {
             _ = try await session.request(.dashboardsDelete, DashboardDelete(id: selected.id, revision: selected.revision), as: Empty.self)
             Log.dashboards.info("Dashboard \(selected.id, privacy: .public) deleted")
+            let wasOnly = dashboards.count <= 1
+            dashboards.removeAll { $0.id == selected.id }
             selectedDashboardID = nil
             selectedPage = 0
+            editing = false
+            // The only dashboard: MacBridge starts a new, empty one (design S08Dashboards).
+            if wasOnly { await createDashboard(named: "My Dashboard") }
         } catch {
             show(error)
         }
@@ -184,13 +257,65 @@ public final class DashboardsModel {
 
     // MARK: - Saving
 
-    private func edit(_ change: (inout Dashboard, Int) -> Void) async {
-        guard var dashboard = selected, !dashboard.pages.isEmpty else { return }
+    /// Changes the selected dashboard on its current page, shows the change
+    /// at once, runs `then` (still before any wait), and saves it with its
+    /// revision. Nothing is sent when the change changed nothing.
+    private func edit(_ change: (inout Dashboard, Int) -> Void, then: () -> Void = {}) async {
+        guard let original = selected, !original.pages.isEmpty else { return }
+        var dashboard = original
         let page = min(selectedPage, dashboard.pages.count - 1)
         change(&dashboard, page)
+        guard dashboard != original else { return }
         // Show the change at once; the Mac's answer (or the stream) confirms it.
         if let index = dashboards.firstIndex(where: { $0.id == dashboard.id }) { dashboards[index] = dashboard }
+        then()
         _ = await save(dashboard)
+    }
+
+    // MARK: - Edits as pure functions (tested)
+
+    /// Changes (or removes) the placed widget `id`, on whichever page it is.
+    static func updateWidget(_ id: UUID, in dashboard: inout Dashboard,
+                             _ change: (inout DashboardWidget) -> Void, remove: Bool = false) {
+        for page in dashboard.pages.indices {
+            guard let index = dashboard.pages[page].widgets.firstIndex(where: { $0.id == id }) else { continue }
+            if remove {
+                dashboard.pages[page].widgets.remove(at: index)
+            } else {
+                change(&dashboard.pages[page].widgets[index])
+            }
+            return
+        }
+    }
+
+    /// Moves widget `id` so it ends up at `index` (clamped to the page).
+    static func move(_ id: UUID, to index: Int, in widgets: inout [DashboardWidget]) {
+        guard let from = widgets.firstIndex(where: { $0.id == id }) else { return }
+        let widget = widgets.remove(at: from)
+        widgets.insert(widget, at: min(max(index, 0), widgets.count))
+    }
+
+    /// Moves widget `id` in front of `target`, or to the end when `target` is nil or gone.
+    static func move(_ id: UUID, before target: UUID?, in widgets: inout [DashboardWidget]) {
+        guard id != target, let from = widgets.firstIndex(where: { $0.id == id }) else { return }
+        let widget = widgets.remove(at: from)
+        let to = target.flatMap { target in widgets.firstIndex { $0.id == target } } ?? widgets.count
+        widgets.insert(widget, at: to)
+    }
+
+    static func movePage(at from: Int, to: Int, in pages: inout [DashboardPage]) {
+        guard pages.indices.contains(from), pages.indices.contains(to), from != to else { return }
+        pages.insert(pages.remove(at: from), at: to)
+    }
+
+    /// Deletes page `index`; the only page becomes an empty "Page 1".
+    static func deletePage(at index: Int, in pages: inout [DashboardPage]) {
+        guard pages.indices.contains(index) else { return }
+        if pages.count > 1 {
+            pages.remove(at: index)
+        } else {
+            pages[index] = DashboardPage(name: "Page 1")
+        }
     }
 
     @discardableResult

@@ -48,7 +48,14 @@ targets:
   MacBridge-macOS:
     type: application
     platform: macOS
-    sources: [Apps/MacBridge-macOS/Sources]
+    sources:
+      - Apps/MacBridge-macOS/Sources
+      - Apps/MacBridge-macOS/Assets.xcassets
+      # Icon Composer file shared by both apps (Two Spans). Added as one file
+      # so Xcode compiles it, rather than its icon.json and SVGs.
+      - path: Apps/Shared/AppIcon.icon
+        type: file
+        buildPhase: resources
     info:
       path: Apps/MacBridge-macOS/Info.plist
       properties:
@@ -71,6 +78,8 @@ targets:
       base:
         PRODUCT_NAME: MacBridge
         PRODUCT_BUNDLE_IDENTIFIER: $(MACBRIDGE_BUNDLE_ID_MAC)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_IDENTITY[sdk=macosx*]: Apple Development
         ENABLE_HARDENED_RUNTIME: YES
         MARKETING_VERSION: "0.1.0"
@@ -90,14 +99,20 @@ targets:
   MacBridge-iOS:
     type: application
     platform: iOS
-    sources: [Apps/MacBridge-iOS/Sources]
+    sources:
+      - Apps/MacBridge-iOS/Sources
+      - Apps/MacBridge-iOS/Assets.xcassets
+      - path: Apps/Shared/AppIcon.icon
+        type: file
+        buildPhase: resources
     info:
       path: Apps/MacBridge-iOS/Info.plist
       properties:
         CFBundleDisplayName: MacBridge
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: LaunchBackground
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
@@ -112,6 +127,8 @@ targets:
       base:
         PRODUCT_NAME: MacBridge
         PRODUCT_BUNDLE_IDENTIFIER: $(MACBRIDGE_BUNDLE_ID_IOS)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         TARGETED_DEVICE_FAMILY: "1,2"
         SUPPORTED_PLATFORMS: iphoneos iphonesimulator
         SUPPORTS_MACCATALYST: NO

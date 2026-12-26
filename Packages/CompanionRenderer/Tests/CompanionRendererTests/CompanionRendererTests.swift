@@ -3,7 +3,7 @@ import Testing
 @testable import CompanionRenderer
 
 @Test func moduleIsLinked() {
-    #expect(CompanionRendererModule.rendererLevel == 1)
+    #expect(CompanionRendererModule.rendererLevel == 2)
 }
 
 @Test func parametersAreResolved() {

@@ -26,22 +26,42 @@ public final class LiveWidgets: WidgetDataSource {
     private var metricsTask: Task<Void, Never>?
     private var stateTask: Task<Void, Never>?
     private var subscribedTopics: Set<String> = []
+    /// The widgets on the dashboards, so bindings that read an option
+    /// (`$config.<key>`, level 2) subscribe to what each placed widget
+    /// chose. The app sets it when dashboards load or change.
+    public var placedWidgets: [DashboardWidget] = [] {
+        didSet { if oldValue != placedWidgets { resubscribeIfNeeded() } }
+    }
     /// Agent state widgets bind to (`state.subscribe`), by path.
     private var states: [String: StateItem] = [:]
     /// Operations that need the native confirmation sheet (docs 6.7).
     private var needsConfirmation: Set<String> = []
     /// An action waiting for the user's confirmation (UX I9).
     public private(set) var confirmationRequest: ConfirmationRequest?
-    /// The last action the Mac refused, shown briefly.
+    /// Why the last action failed, as a sentence for the line below the
+    /// dashboard ("Couldn’t quit Xcode. …", design S14Fail). It stays until
+    /// the next action.
     public private(set) var lastActionError: String?
+    /// The Mac's name for confirmation copy ("Quit “Xcode” on Studio Mac?");
+    /// the controller sets it. Nil reads as "the Mac".
+    public var macName: String?
+    /// Per row: where its newest action stands (design S14), keyed by
+    /// `actionKey(op, rowID)`.
+    private var actionStates: [String: ActionState] = [:]
+    /// Bumped per action so an old "done" timer doesn't clear a newer state.
+    private var actionGeneration: [String: Int] = [:]
 
     public struct ConfirmationRequest: Identifiable, Sendable {
         public let id = UUID()
         public let action: ActionRef
         public let value: ParamValue?
         public let row: Row?
-        /// What the sheet says ("Quit Safari?").
+        /// The sheet's title ("Quit “Xcode” on Studio Mac?").
         public let title: String
+        /// The sentence under it ("This happens on Studio Mac. Unsaved work in the app may be lost.").
+        public let body: String
+        /// The red button, saying what it does ("Quit Xcode").
+        public let buttonTitle: String
     }
     public static let historyLength = 120
     /// Keeps the catalog so widgets draw before the connection (docs 4.14).
@@ -121,6 +141,8 @@ public final class LiveWidgets: WidgetDataSource {
         samples = [:]
         cachedVersion = nil
         lastSnapshotAt = nil
+        actionStates = [:]
+        lastActionError = nil
     }
 
     /// Seconds since the newest values, by the agent's clock (docs 4.11).
@@ -134,6 +156,29 @@ public final class LiveWidgets: WidgetDataSource {
     }
 
     // MARK: - State
+
+    /// Every tree a widget may draw: its root or fallback and each size's
+    /// layout, with the options of each placed copy (and the defaults)
+    /// applied, so `$config.` bindings name what is really read.
+    var drawnNodes: [UINode] {
+        widgets.flatMap { widget -> [UINode] in
+            var trees: [UINode] = []
+            switch widget.status {
+            case let .ready(node), let .fallback(node): trees.append(node)
+            default: return []
+            }
+            if case .ready = widget.status {
+                trees += WidgetSize.allCases.compactMap { widget.layouts[$0] }
+            }
+            guard !widget.options.isEmpty else { return trees }
+            var configurations = [widget.resolvedConfiguration([:])]
+            for placed in placedWidgets where placed.kind == widget.id {
+                let resolved = widget.resolvedConfiguration(placed.configuration)
+                if !configurations.contains(resolved) { configurations.append(resolved) }
+            }
+            return configurations.flatMap { configuration in trees.map { $0.applyingConfig(configuration) } }
+        }
+    }
 
     /// State topics the widgets use: the first part of each bound path
     /// ("audio.volume" -> "audio").
@@ -152,19 +197,30 @@ public final class LiveWidgets: WidgetDataSource {
             case let .toggle(n): add(n.bind)
             case let .progress(n): add(n.bind)
             case let .badge(n): if let bind = n.bind { add(bind) }
-            case let .list(n): add(n.bind)
+            case let .symbol(n): if let bind = n.bind { add(bind) }
+            case let .gauge(n): add(n.bind)
+            case let .list(n):
+                add(n.bind)
+                if let pinned = n.pinned { paths.insert(pinned.equalsState) }
             case let .picker(n): add(n.bind); add(n.options)
             default: break
             }
             node.children.forEach(visit)
         }
+        drawnNodes.forEach(visit)
         for widget in widgets {
-            switch widget.status {
-            case let .ready(node), let .fallback(node): visit(node)
-            default: break
-            }
+            for option in widget.options { if let from = option.choicesFrom { add(from) } }
         }
         return Set(paths.compactMap { $0.split(separator: ".").first.map(String.init) })
+    }
+
+    /// Placed widgets changed: subscribe to what their options now read.
+    private func resubscribeIfNeeded() {
+        guard let session else { return }
+        let groups = Set(boundMetrics.compactMap(MetricGroup.init(metricID:)))
+        if groups != subscribedGroups { subscribeMetrics(session) }
+        let topics = boundTopics
+        if topics != subscribedTopics { subscribeState(session, topics) }
     }
 
     private func subscribeState(_ session: CompanionSession, _ topics: Set<String>) {
@@ -202,12 +258,7 @@ public final class LiveWidgets: WidgetDataSource {
             node.children.forEach(visit)
         }
         func add(_ binding: DataBinding) { if case let .metric(id) = binding { metrics.insert(id) } }
-        for widget in widgets {
-            switch widget.status {
-            case let .ready(node), let .fallback(node): visit(node)
-            default: break
-            }
-        }
+        drawnNodes.forEach(visit)
         return metrics
     }
 
@@ -283,8 +334,9 @@ public final class LiveWidgets: WidgetDataSource {
         }
         if needsConfirmation.contains(action.op) {
             Log.widgets.info("Action \(action.op, privacy: .public) needs confirmation")
+            let copy = Self.confirmationCopy(action, row, macName: macName)
             confirmationRequest = ConfirmationRequest(action: action, value: controlValue, row: row,
-                                                      title: Self.confirmationTitle(action, row))
+                                                      title: copy.title, body: copy.body, buttonTitle: copy.button)
             return
         }
         send(action, controlValue: controlValue, row: row, confirmed: false)
@@ -303,22 +355,92 @@ public final class LiveWidgets: WidgetDataSource {
         confirmationRequest = nil
     }
 
-    static func confirmationTitle(_ action: ActionRef, _ row: Row?) -> String {
-        let name: String? = if case let .string(label)? = row?["label"] { label } else { nil }
+    /// The confirmation sheet's words (design S13Confirm).
+    static func confirmationCopy(_ action: ActionRef, _ row: Row?, macName: String?) -> (title: String, body: String, button: String) {
+        let mac = macName.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "the Mac")
         switch action.op {
-        case "processes.quit": return "Quit \(name ?? "this app") on the Mac?"
-        default: return "Do this on the Mac?"
+        case "processes.quit":
+            let app = rowName(row)
+            return (app.map { String(localized: "Quit “\($0)” on \(mac)?") } ?? String(localized: "Quit this app on \(mac)?"),
+                    String(localized: "This happens on \(mac). Unsaved work in the app may be lost."),
+                    app.map { String(localized: "Quit \($0)") } ?? String(localized: "Quit App"))
+        default:
+            return (String(localized: "Do this on \(mac)?"),
+                    String(localized: "This happens on \(mac)."),
+                    String(localized: "Continue"))
         }
+    }
+
+    static func confirmationTitle(_ action: ActionRef, _ row: Row?, macName: String? = nil) -> String {
+        confirmationCopy(action, row, macName: macName).title
+    }
+
+    private static func rowName(_ row: Row?) -> String? {
+        if case let .string(label)? = row?["label"], !label.isEmpty { label } else { nil }
+    }
+
+    // MARK: - Action states
+
+    static func actionKey(_ operation: String, _ rowID: String?) -> String {
+        operation + "|" + (rowID ?? "")
+    }
+
+    public func actionState(_ operation: String, rowID: String?) -> ActionState {
+        actionStates[Self.actionKey(operation, rowID)] ?? .idle
+    }
+
+    private func setState(_ state: ActionState, _ op: String, _ row: Row?) {
+        let key = Self.actionKey(op, row?.stableID)
+        let generation = (actionGeneration[key] ?? 0) + 1
+        actionGeneration[key] = generation
+        actionStates[key] = state
+        guard state == .done else { return }
+        // The tick shows for 2 s, then the row shows its new state (S14Done).
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, self.actionGeneration[key] == generation else { return }
+            self.actionStates[key] = nil
+        }
+    }
+
+    /// The reason line for a failed action: "Couldn’t quit Xcode." and the
+    /// Mac's explanation when it gave one (S14Fail).
+    static func failureSentence(_ action: ActionRef, _ row: Row?, macMessage: String?, macName: String?) -> String {
+        let name = rowName(row)
+        let what: String = switch action.op {
+        case "processes.quit": name.map { String(localized: "Couldn’t quit \($0).") } ?? String(localized: "Couldn’t quit the app.")
+        case "apps.launch": name.map { String(localized: "Couldn’t open \($0).") } ?? String(localized: "Couldn’t open the app.")
+        case "shortcuts.run", "automations.run": name.map { String(localized: "Couldn’t run “\($0)”.") } ?? String(localized: "Couldn’t run it.")
+        case "developer.simulators.boot": name.map { String(localized: "Couldn’t boot \($0).") } ?? String(localized: "Couldn’t boot the simulator.")
+        case "developer.simulators.shutdown": name.map { String(localized: "Couldn’t shut down \($0).") } ?? String(localized: "Couldn’t shut down the simulator.")
+        case "audio.setOutput": name.map { String(localized: "Couldn’t switch to \($0).") } ?? String(localized: "Couldn’t switch the sound output.")
+        default: String(localized: "That didn’t work.")
+        }
+        guard var reason = macMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty else {
+            let mac = macName.flatMap { $0.isEmpty ? nil : $0 }
+            return what + " " + (mac.map { String(localized: "\($0) didn’t answer.") } ?? String(localized: "The Mac didn’t answer."))
+        }
+        if let first = reason.first, first.isLowercase { reason = first.uppercased() + reason.dropFirst() }
+        if let last = reason.last, !".!?…".contains(last) { reason += "." }
+        return what + " " + reason
     }
 
     private func send(_ action: ActionRef, controlValue: ParamValue?, row: Row?, confirmed: Bool) {
         guard let session else { return }
         guard !pending.contains(action.op) else {
             Log.widgets.debug("Action \(action.op, privacy: .public) queued behind one in flight")
+            if let replaced = queued[action.op], replaced.row?.stableID != row?.stableID {
+                actionStates[Self.actionKey(action.op, replaced.row?.stableID)] = nil
+            }
             queued[action.op] = (action, controlValue, row, confirmed)
+            setState(.sending, action.op, row)
             return
         }
         pending.insert(action.op)
+        // A new action clears the last failure (S14Fail: "until the next action").
+        for (key, state) in actionStates where state == .failed { actionStates[key] = nil }
+        lastActionError = nil
+        setState(.sending, action.op, row)
         var values = action.resolvedParams(controlValue: controlValue, row: row)
         if confirmed { values["confirmed"] = .bool(true) }
         let params = ActionParams(values)
@@ -328,10 +450,12 @@ public final class LiveWidgets: WidgetDataSource {
             do throws(CompanionSession.RequestError) {
                 try await session.call(OperationID(rawValue: action.op), params, idem: UUID())
                 Log.widgets.info("Action \(op, privacy: .public) succeeded")
-                self.lastActionError = nil
+                self.setState(.done, op, row)
             } catch {
                 Log.widgets.error("Action \(op, privacy: .public) failed: \(String(describing: error), privacy: .public)")
-                if case let .refused(wire) = error { self.lastActionError = wire.message } else { self.lastActionError = "The Mac didn't answer." }
+                let message: String? = if case let .refused(wire) = error { wire.message } else { nil }
+                self.lastActionError = Self.failureSentence(action, row, macMessage: message, macName: self.macName)
+                self.setState(.failed, op, row)
             }
             self.finished(action.op)
         }
