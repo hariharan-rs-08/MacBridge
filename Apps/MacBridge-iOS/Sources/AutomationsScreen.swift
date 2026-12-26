@@ -10,6 +10,7 @@ import UserNotifications
 struct AutomationsScreen: View {
     let model: AutomationsModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isTabRoot) private var isTabRoot
 
     var body: some View {
         NavigationStack {
@@ -21,7 +22,7 @@ struct AutomationsScreen: View {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("New Automation", systemImage: "plus") { adding = true }
                     }
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                    if !isTabRoot { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
                 }
                 .sheet(isPresented: $adding) {
                     NewAutomationSheet(load: { await model.templates() }, create: { await model.create(from: $0) })
@@ -469,11 +470,14 @@ final class AlertReadState {
 struct AlertsScreen: View {
     let model: AutomationsModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isTabRoot) private var isTabRoot
 
     var body: some View {
         NavigationStack {
             AlertsList(alerts: model.alerts, state: .shared)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                .toolbar {
+                    if !isTabRoot { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                }
         }
     }
 }

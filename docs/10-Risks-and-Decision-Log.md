@@ -99,6 +99,7 @@ items that were waiting for a decision; each can be changed after testing.
 | USB pairing confirmation (2026-12-26) | No comparison code over the cable; the Mac asks "Allow this device?". Risk recorded in ADR-016 |
 | Renderer level 2 (2026-12-26) | Widget sizes, per-size layouts, options with `$config` substitution, "All N" lists (ADR-020) |
 | "Couldn't reach" while pairing | After 30 s per address, not the design's 10 s: the first pairing must survive the Local Network prompt (f3ab3d2) |
+| iPad sidebar | Pages are plain tabs, not a TabSection (the top bar showed a section as one tab); selected rows use the system style, not the design's light fill. Hiding the sidebar (⌃⌘S) uses UITabBarController, as SwiftUI has no API for it |
 | Lock when I leave (automation template) | Not built: the Mac has no "device left" trigger and no Lock Screen operation |
 | Alerts read and delete | Kept on each device: the Mac's alert model has neither, so deleting only hides the alert on that device |
 | USB with several paired Macs on the companion | The companion pairs with one Mac at a time today, so the pipe hello names that pairing's device ID |

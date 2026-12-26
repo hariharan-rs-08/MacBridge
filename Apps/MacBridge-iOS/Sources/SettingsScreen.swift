@@ -44,6 +44,7 @@ struct SettingsView: View {
 
 /// The Settings form, from plain values (previews use it directly).
 struct SettingsForm: View {
+    @Environment(\.isTabRoot) private var isTabRoot
     struct Info {
         var macName: String?
         var macVersion: String?
@@ -82,9 +83,7 @@ struct SettingsForm: View {
                     }
                 }
                 Section {
-                    // The appearance and app colour pickers go here.
-                    LabeledContent("Appearance", value: String(localized: "System Default"))
-                        .foregroundStyle(Theme.secondaryLabel)
+                    AppearancePicker()
                 } header: {
                     Text("Appearance")
                 } footer: {
@@ -132,7 +131,9 @@ struct SettingsForm: View {
                 }
             }
             .navigationTitle("Settings")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
+            .toolbar {
+                if !isTabRoot { ToolbarItem(placement: .confirmationAction) { Button("Done", action: done) } }
+            }
             .alert(Text("Forget \(info.macName ?? String(localized: "this Mac"))?"), isPresented: $confirmForget) {
                 Button("Cancel", role: .cancel) {}
                 Button("Forget", role: .destructive, action: forget)
@@ -148,4 +149,113 @@ struct SettingsForm: View {
                              keyStorage: "Secure Enclave", buildExpires: .now.addingTimeInterval(5 * 86_400)),
                  forget: {}, prepareDiagnostics: { nil }, done: {})
         .appColour(.macBridge)
+}
+
+// MARK: - Appearance and app colour (AppearanceSettings, D8Tints)
+
+/// The `@AppStorage` keys RootView reads to apply the choice.
+enum AppearanceKeys {
+    static let appearance = "appearance"
+    static let appColour = "appColour"
+}
+
+/// System Default / Light / Dark as three small previews, then the six app
+/// colours. Both change the app straight away and stay on this device.
+struct AppearancePicker: View {
+    @AppStorage(AppearanceKeys.appearance) private var appearance: AppearanceChoice = .system
+    @AppStorage(AppearanceKeys.appColour) private var colour: AppColour = .macBridge
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(AppearanceChoice.allCases) { choice in
+                Button { appearance = choice } label: { tile(choice) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(choice.name))
+                    .accessibilityAddTraits(appearance == choice ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 6)
+        .sensoryFeedback(.selection, trigger: appearance)
+
+        VStack(alignment: .leading, spacing: 12) {
+            LabeledContent("App Colour") {
+                Text(colour.name(dark: scheme == .dark))
+            }
+            HStack(spacing: 0) {
+                ForEach(AppColour.allCases) { option in
+                    Button { colour = option } label: { swatch(option) }
+                        .buttonStyle(.plain)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel(Text(option.name(dark: scheme == .dark)))
+                        .accessibilityAddTraits(colour == option ? .isSelected : [])
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .sensoryFeedback(.selection, trigger: colour)
+    }
+
+    /// A tiny screen in that appearance, with a ring and tick when chosen.
+    private func tile(_ choice: AppearanceChoice) -> some View {
+        let selected = appearance == choice
+        return VStack(spacing: 8) {
+            ZStack {
+                switch choice {
+                case .system:
+                    HStack(spacing: 0) { miniScreen(dark: false); miniScreen(dark: true) }
+                case .light: miniScreen(dark: false)
+                case .dark: miniScreen(dark: true)
+                }
+            }
+            .frame(height: 74)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? colour.fill : Theme.separator, lineWidth: selected ? 2.5 : 1)
+            }
+            Text(choice.name).font(.footnote)
+            Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundStyle(selected ? colour.fill : Theme.secondaryLabel)
+                .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+    }
+
+    private func miniScreen(dark: Bool) -> some View {
+        let bg = dark ? Color(hex: 0x000000) : Color(hex: 0xF2F2F7)
+        let card = dark ? Color(hex: 0x1C1C1E) : Color(hex: 0xFFFFFF)
+        return ZStack(alignment: .topLeading) {
+            bg
+            VStack(alignment: .leading, spacing: 4) {
+                RoundedRectangle(cornerRadius: 4).fill(card).frame(height: 22)
+                RoundedRectangle(cornerRadius: 4).fill(card).frame(height: 22)
+            }
+            .padding(6)
+        }
+    }
+
+    private func swatch(_ option: AppColour) -> some View {
+        let selected = colour == option
+        return ZStack {
+            Circle().fill(option.fill).frame(width: 30, height: 30)
+            if selected {
+                Image(systemName: "checkmark")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(option.onFill)
+            }
+        }
+        .padding(4)
+        .overlay { Circle().strokeBorder(selected ? option.fill : .clear, lineWidth: 2) }
+        .frame(minWidth: Theme.minimumTarget, minHeight: Theme.minimumTarget)
+        .contentShape(Circle())
+    }
+}
+
+extension EnvironmentValues {
+    /// True when a screen is an iPad sidebar tab rather than a sheet: it has
+    /// no Done button then, as there is nothing to dismiss.
+    @Entry var isTabRoot = false
 }

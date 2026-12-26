@@ -52,6 +52,7 @@ struct MacBridgeApp: App {
                     }
                 }
         }
+        .commands { DashboardCommands() }
         .onChange(of: scenePhase) { _, phase in
             Log.app.notice("Scene phase: \(String(describing: phase), privacy: .public)")
             guard AppEnvironment.demoScreen == nil else { return }

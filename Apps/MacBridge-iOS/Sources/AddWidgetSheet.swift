@@ -46,6 +46,8 @@ struct AddWidgetSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        // A form sheet on iPad (P08Add); iPhone keeps the detents.
+        .presentationSizing(.form)
     }
 
     private func row(_ widget: ValidatedWidget) -> some View {

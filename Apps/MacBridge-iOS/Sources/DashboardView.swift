@@ -13,19 +13,32 @@ import UniformTypeIdentifiers
 /// In Edit it has the Page menu, Add Widget and Done (S08Edit); cards get a
 /// remove button and a resize handle, can be dragged to move and tapped for
 /// their options.
-struct DashboardView<Header: View>: View {
+///
+/// On iPad from 600 pt wide (P19, P20Windows) the tabs are a `sidebarAdaptable`
+/// tab view: top tabs, or a sidebar with the pages, then Automations, Alerts
+/// and Settings, so there is no More button. Narrower windows get the
+/// iPhone layout. The Dashboard menu (⌘E, ⇧⌘A, ⌘[ ⌘], ⌘1–⌘9, ⌃⌘S) acts on
+/// this view through `DashboardCommandActions`.
+struct DashboardView<Header: View, SidebarHeader: View>: View {
     let controller: CompanionController
     let connected: Bool
     let title: String
     let more: MoreActions
     /// Status, banners and notices, shown at the top of every tab.
     @ViewBuilder let header: () -> Header
+    /// The Mac's name and status, at the top of the iPad sidebar (P19Activity).
+    @ViewBuilder let sidebarHeader: () -> SidebarHeader
     @State private var addingWidget = false
     @State private var naming: NamePrompt?
     @State private var importing = false
     @State private var optionsFor: DashboardWidget?
     @State private var confirmingPageDelete = false
     @State private var confirmingDashboardDelete = false
+    /// Automations, Alerts or Settings in the sidebar; nil while a page shows.
+    @State private var otherTab: DashboardTab?
+    @State private var sidebar = SidebarBridge()
+    @State private var sidebarShown = false
+    @State private var layout: DashboardLayout = .compact
 
     private var model: DashboardsModel { controller.dashboards }
     private var widgets: LiveWidgets { controller.widgets }
@@ -39,9 +52,18 @@ struct DashboardView<Header: View>: View {
         let apply: (String) async -> Void
     }
 
+    /// A tab of the iPad tab view: a page, or one of the app's screens.
+    enum DashboardTab: Hashable {
+        case page(Int)
+        case automations, alerts, settings
+    }
+
     var body: some View {
-        tabs
-            .background { shortcuts }
+        GeometryReader { proxy in
+            let width = proxy.size.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
+            arranged(DashboardLayout(width: width))
+        }
+            .focusedSceneValue(\.dashboardCommands, commandActions)
             .sheet(isPresented: $addingWidget) {
                 AddWidgetSheet(model: model, widgets: widgets)
             }
@@ -100,33 +122,135 @@ struct DashboardView<Header: View>: View {
         model.selected?.pages.flatMap(\.widgets) ?? []
     }
 
-    // MARK: - Pages
+    // MARK: - Layout (P19, P20Windows)
 
-    /// A tab per page; with no dashboard yet, a single screen.
+    /// The sidebar tab view on iPad from 600 pt; otherwise the iPhone's tabs.
+    /// iPhone has no sidebar, so a wide iPhone keeps its tab bar and More.
     @ViewBuilder
-    private var tabs: some View {
+    private func arranged(_ layout: DashboardLayout) -> some View {
+        Group {
+            if !layout.isCompact, UIDevice.current.userInterfaceIdiom == .pad {
+                sidebarTabs(wide: layout == .wide)
+                    .environment(\.horizontalSizeClass, .regular)
+            } else if layout.isCompact, UIDevice.current.userInterfaceIdiom == .pad {
+                // A narrow Stage Manager window: the bottom tab bar, as on iPhone.
+                pageTabs
+                    .environment(\.horizontalSizeClass, .compact)
+            } else {
+                pageTabs
+            }
+        }
+        .environment(\.dashboardLayout, layout)
+        .onChange(of: layout, initial: true) { old, new in
+            if self.layout != new { self.layout = new }
+            guard old != new else { return }
+            Log.ui.info("Dashboard layout: \(String(describing: new), privacy: .public)")
+            // Under 1000 pt the sidebar doesn't stay open (P20Windows).
+            if old == .wide, new == .regular { sidebar.setHidden(true) }
+        }
+    }
+
+    /// iPhone and narrow windows: a tab per page; with no dashboard yet, a single screen.
+    @ViewBuilder
+    private var pageTabs: some View {
         if let dashboard = model.selected, !dashboard.pages.isEmpty {
             TabView(selection: Binding(get: { min(model.selectedPage, dashboard.pages.count - 1) },
-                                       set: { model.selectedPage = $0 })) {
+                                       set: { select(page: $0) })) {
                 ForEach(Array(dashboard.pages.enumerated()), id: \.element.id) { index, page in
                     Tab(page.name, systemImage: Self.symbol(forPage: page.name), value: index) {
-                        screen {
-                            DashboardGrid(page: page, model: model, widgets: widgets, macName: title, connected: connected,
-                                          openOptions: { optionsFor = $0 }, addWidget: startAdding)
-                        }
+                        pageScreen(page, sidebar: false)
                     }
                 }
             }
         } else {
-            screen {
-                ContentUnavailableView(connected ? "No dashboards" : "Waiting for the Mac", systemImage: "square.grid.2x2",
-                                       description: Text(connected ? "Create one from the Dashboards menu." : "Dashboards appear once the Mac is connected."))
+            noDashboard(sidebar: false)
+        }
+    }
+
+    /// iPad from 600 pt: under the dashboard's name its pages, then
+    /// Automations, Alerts (with the unread count) and Settings, which only
+    /// the sidebar lists (P19Activity); top tabs show the pages (P19Portrait).
+    /// The pages aren't in a `TabSection`: the top tab bar would show the
+    /// section as one tab instead of the pages.
+    @ViewBuilder
+    private func sidebarTabs(wide: Bool) -> some View {
+        if let dashboard = model.selected, !dashboard.pages.isEmpty {
+            TabView(selection: sidebarSelection(pageCount: dashboard.pages.count)) {
+                ForEach(Array(dashboard.pages.enumerated()), id: \.element.id) { index, page in
+                    Tab(page.name, systemImage: Self.symbol(forPage: page.name), value: DashboardTab.page(index)) {
+                        pageScreen(page, sidebar: true)
+                    }
+                }
+                Tab("Automations", systemImage: "gearshape.2", value: DashboardTab.automations) {
+                    AutomationsScreen(model: controller.automations)
+                        .environment(\.isTabRoot, true)
+                        .background { SidebarProbe(bridge: sidebar) }
+                }
+                .tabPlacement(.sidebarOnly)
+                Tab("Alerts", systemImage: "bell", value: DashboardTab.alerts) {
+                    AlertsScreen(model: controller.automations)
+                        .environment(\.isTabRoot, true)
+                        .background { SidebarProbe(bridge: sidebar) }
+                }
+                .badge(unreadAlerts)
+                .tabPlacement(.sidebarOnly)
+                Tab("Settings", systemImage: "gearshape", value: DashboardTab.settings) {
+                    settingsTab
+                }
+                .tabPlacement(.sidebarOnly)
             }
+            .tabViewStyle(.sidebarAdaptable)
+            .defaultAdaptableTabBarPlacement(wide ? .sidebar : .tabBar)
+            .tabViewSidebarHeader {
+                VStack(alignment: .leading, spacing: 16) {
+                    sidebarHeader()
+                    Text(dashboard.name)
+                        .font(.title3.bold())
+                        .foregroundStyle(Theme.label)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+        } else {
+            noDashboard(sidebar: true)
+        }
+    }
+
+    private func sidebarSelection(pageCount: Int) -> Binding<DashboardTab> {
+        Binding(get: { otherTab ?? .page(min(model.selectedPage, pageCount - 1)) },
+                set: { tab in
+                    if case let .page(index) = tab { select(page: index) } else { otherTab = tab }
+                })
+    }
+
+    /// Settings as a tab: the same form, at a readable width of 640 pt (P22Settings).
+    private var settingsTab: some View {
+        SettingsView(controller: controller)
+            .environment(\.isTabRoot, true)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
+            .background(Theme.background.ignoresSafeArea())
+            .background { SidebarProbe(bridge: sidebar) }
+    }
+
+    private func pageScreen(_ page: DashboardPage, sidebar: Bool) -> some View {
+        screen(pageName: page.name, sidebar: sidebar) {
+            DashboardGrid(page: page, model: model, widgets: widgets, macName: title, connected: connected,
+                          openOptions: { optionsFor = $0 }, addWidget: startAdding)
+        }
+    }
+
+    private func noDashboard(sidebar: Bool) -> some View {
+        screen(pageName: title, sidebar: sidebar) {
+            ContentUnavailableView(connected ? "No dashboards" : "Waiting for the Mac", systemImage: "square.grid.2x2",
+                                   description: Text(connected ? "Create one from the Dashboards menu." : "Dashboards appear once the Mac is connected."))
         }
     }
 
     /// One tab's screen: its own navigation bar, the header, then the page.
-    private func screen<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+    /// In the sidebar tab view there is no More button: its screens are tabs.
+    private func screen<Content: View>(pageName: String, sidebar inSidebar: Bool,
+                                       @ViewBuilder _ content: () -> Content) -> some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -136,8 +260,12 @@ struct DashboardView<Header: View>: View {
                 .padding()
             }
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle(title)
-            .toolbar { toolbar }
+            .modifier(DashboardTitle(macName: title, pageName: inSidebar ? pageName : title,
+                                     sidebarShown: { if inSidebar { sidebarShown = $0 } }))
+            .toolbar { toolbar(showsMore: !inSidebar) }
+        }
+        .background {
+            if inSidebar { SidebarProbe(bridge: sidebar) }
         }
     }
 
@@ -152,50 +280,68 @@ struct DashboardView<Header: View>: View {
         return "square.grid.2x2"
     }
 
-    /// Keyboard: Add Widget (⇧⌘A), previous and next page (⌘[ ⌘]). Kept out
-    /// of the toolbar, where even hidden buttons widened the bar's group.
-    private var shortcuts: some View {
-        ZStack {
-            Button("Add Widget") { startAdding() }
-                .keyboardShortcut("a", modifiers: [.command, .shift])
-            Button("Previous Page") { model.selectedPage = max(0, model.selectedPage - 1) }
-                .keyboardShortcut("[", modifiers: .command)
-            Button("Next Page") { model.selectedPage = min((model.selected?.pages.count ?? 1) - 1, model.selectedPage + 1) }
-                .keyboardShortcut("]", modifiers: .command)
-        }
-        .opacity(0)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+    // MARK: - Keyboard (P19Menu)
+
+    /// The Dashboard menu's view of this window; the shortcuts live there
+    /// (`DashboardCommands`), not on the toolbar's buttons.
+    private var commandActions: DashboardCommandActions {
+        let sidebarLayout = !layout.isCompact && UIDevice.current.userInterfaceIdiom == .pad
+        return DashboardCommandActions(
+            editing: model.editing,
+            pages: model.selected?.pages.map(\.name) ?? [],
+            selectedPage: otherTab == nil ? model.selectedPage : nil,
+            sidebarShown: sidebarLayout && model.selected != nil ? sidebarShown : nil,
+            toggleEditing: {
+                if model.editing {
+                    withAnimation(.snappy) { model.editing = false }
+                } else {
+                    startEditing()
+                }
+            },
+            addWidget: startAdding,
+            selectPage: { select(page: $0) },
+            toggleSidebar: { sidebar.setHidden(sidebarShown) })
+    }
+
+    private func select(page index: Int) {
+        otherTab = nil
+        model.selectedPage = index
     }
 
     // MARK: - Toolbar
 
     /// At rest: Dashboards (leading), Edit and More. In Edit: Page (leading),
     /// Add Widget and Done, the one prominent button (S08Edit).
+    /// Every item can be held for the large-content viewer at the largest
+    /// text sizes, where bar text doesn't grow (S20ActivityAX).
     @ToolbarContentBuilder
-    private var toolbar: some ToolbarContent {
+    private func toolbar(showsMore: Bool) -> some ToolbarContent {
         if model.editing {
-            ToolbarItem(placement: .topBarLeading) { pageMenu }
+            ToolbarItem(placement: .topBarLeading) { pageMenu.accessibilityShowsLargeContentViewer() }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Add Widget", systemImage: "plus") { addingWidget = true }
+                    .accessibilityShowsLargeContentViewer()
             }
             if #available(iOS 26.0, *) {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
-            ToolbarItem(placement: .topBarTrailing) { doneButton }
+            ToolbarItem(placement: .topBarTrailing) { doneButton.accessibilityShowsLargeContentViewer() }
         } else {
-            ToolbarItem(placement: .topBarLeading) { dashboardsMenu }
+            ToolbarItem(placement: .topBarLeading) { dashboardsMenu.accessibilityShowsLargeContentViewer() }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Edit") { startEditing() }
-                    .keyboardShortcut("e", modifiers: .command)
                     .disabled(model.selected == nil)
+                    .accessibilityShowsLargeContentViewer()
             }
-            if #available(iOS 26.0, *) {
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                MoreMenu(actions: more)
-                    .badge(unreadAlerts)
+            if showsMore {
+                if #available(iOS 26.0, *) {
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    MoreMenu(actions: more)
+                        .badge(unreadAlerts)
+                        .accessibilityShowsLargeContentViewer()
+                }
             }
         }
     }
@@ -206,7 +352,6 @@ struct DashboardView<Header: View>: View {
             withAnimation(.snappy) { model.editing = false }
         }
         .fontWeight(.semibold)
-        .keyboardShortcut("e", modifiers: .command)
         if #available(iOS 26.0, *) {
             done.buttonStyle(.glassProminent)
         } else {
@@ -295,7 +440,9 @@ struct DashboardView<Header: View>: View {
 
     private func startEditing() {
         guard connected else { return model.refuseWhileOffline() }
+        guard model.selected != nil else { return }
         Log.ui.info("Edit mode started")
+        otherTab = nil
         withAnimation(.snappy) { model.editing = true }
     }
 
@@ -303,6 +450,7 @@ struct DashboardView<Header: View>: View {
     private func startAdding() {
         guard connected else { return model.refuseWhileOffline() }
         guard model.selected != nil else { return }
+        otherTab = nil
         if !model.editing { withAnimation(.snappy) { model.editing = true } }
         addingWidget = true
     }

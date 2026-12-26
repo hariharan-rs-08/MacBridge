@@ -51,6 +51,9 @@
     "Add Widget" : {
 
     },
+    "Add Widget…" : {
+
+    },
     "Added" : {
 
     },
@@ -58,6 +61,9 @@
 
     },
     "Allow camera access in Settings, or copy the pairing link on your Mac and paste it here." : {
+
+    },
+    "App Colour" : {
 
     },
     "App version" : {
@@ -171,6 +177,9 @@
     "Edit" : {
 
     },
+    "Edit Dashboard" : {
+
+    },
     "Empty page" : {
 
     },
@@ -208,6 +217,9 @@
 
     },
     "Hasn’t run yet" : {
+
+    },
+    "Hide Sidebar" : {
 
     },
     "How" : {
@@ -477,6 +489,9 @@
     "Sharing paused" : {
 
     },
+    "Show Sidebar" : {
+
+    },
     "Skipped" : {
 
     },
@@ -493,9 +508,6 @@
 
     },
     "Stopped %@" : {
-
-    },
-    "System Default" : {
 
     },
     "Tap Edit, then Add Widget." : {

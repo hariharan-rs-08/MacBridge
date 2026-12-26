@@ -33,6 +33,10 @@ Settings.
   ⌘[ / ⌘] pages.
 - The status chip says how you're connected (Wi-Fi or USB). With a cable
   attached and the app open, MacBridge uses USB.
+- **Menu (•••) › Settings › Appearance:** System Default, Light or Dark,
+  and an app colour (MacBridge, Black, Blue, Orange, Purple, Pink). They
+  change buttons, charts and controls on this device only; warnings and
+  delete buttons keep their own colours.
 - **Menu (•••) › Automations / Alerts** on the iPhone; **Automations…** on
   the Mac to create them.
 

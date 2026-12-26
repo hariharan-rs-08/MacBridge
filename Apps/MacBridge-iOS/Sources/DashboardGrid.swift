@@ -7,6 +7,11 @@ import UniformTypeIdentifiers
 /// One page's widgets (S06), and in Edit (S08) the remove buttons, resize
 /// handles, drag to move and tap for options. Below the grid, why the last
 /// action failed (S14Fail).
+///
+/// In Edit a card can be focused with the keyboard or the pointer (P08Edit):
+/// arrow keys move it (left and right one place, up and down a row), Shift
+/// and arrow keys step through its sizes, Delete removes it, Return opens
+/// its options.
 struct DashboardGrid: View {
     let page: DashboardPage
     let model: DashboardsModel
@@ -16,7 +21,7 @@ struct DashboardGrid: View {
     let openOptions: (DashboardWidget) -> Void
     let addWidget: () -> Void
 
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dashboardLayout) private var layout
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -30,6 +35,8 @@ struct DashboardGrid: View {
     @State private var dragOrder: [UUID]?
     @State private var frames = FrameStore()
     @State private var gridWidth: CGFloat = 0
+    /// The card the keyboard acts on in Edit.
+    @FocusState private var focusedCard: UUID?
 
     private nonisolated static let space = "dashboard.grid"
 
@@ -49,18 +56,19 @@ struct DashboardGrid: View {
 
     private var editing: Bool { model.editing }
 
-    /// 2 columns on iPhone, 4 on iPad, 1 at the largest text sizes (S20ActivityAX).
+    /// 2 columns under 600 pt, 4 from 600 pt (the window's width, P20Windows),
+    /// 1 at the largest text sizes (S20ActivityAX).
     private var columns: Int {
         if typeSize.isAccessibilitySize { return 1 }
-        return sizeClass == .regular ? 4 : 2
+        return layout.columns
     }
 
-    private var spacing: CGFloat { sizeClass == .regular ? Theme.Spacing.cardsRegular : Theme.Spacing.cardsCompact }
+    private var spacing: CGFloat { layout.spacing }
 
-    /// The design's card heights (D3): 172 pt (212 on iPad), large 340 pt.
+    /// The design's card heights (D3): 172 pt (212 from 600 pt), large 340 pt.
     private var metrics: ResizeSnapping.Grid {
         ResizeSnapping.Grid(columns: columns, width: gridWidth, spacing: spacing,
-                            rowHeight: sizeClass == .regular ? 212 : 172, largeHeight: 340)
+                            rowHeight: layout.rowHeight, largeHeight: 340)
     }
 
     private var animation: Animation? { reduceMotion ? nil : .snappy }
@@ -87,6 +95,7 @@ struct DashboardGrid: View {
         }
         .onChange(of: editing) { _, editing in
             guard !editing else { return }
+            focusedCard = nil
             resize = nil
             dragging = nil
             dragOrder = nil
@@ -143,6 +152,7 @@ struct DashboardGrid: View {
         .animation(animation, value: layoutSignature)
         .modifier(SystemReorder(enabled: editing && resize == nil) { id, target in move(id, before: target) })
         .modifier(LegacyGridDrop(enabled: editing, dragging: $dragging, order: $dragOrder, commit: commitDrag))
+        .defaultFocus($focusedCard, entries.first?.id)
     }
 
     @ViewBuilder
@@ -195,6 +205,12 @@ struct DashboardGrid: View {
                     .offset(x: 6, y: 6)
                     .opacity(resize?.id == entry.id ? 0 : 1)
             }
+        }
+        .focusable(editing)
+        .focused($focusedCard, equals: entry.id)
+        .onKeyPress(phases: [.down, .repeat]) { press in
+            guard editing, resize == nil, dragging == nil else { return .ignored }
+            return keyPressed(press, entry: entry, widget: widget, size: size)
         }
         .modifier(LegacyCardDrag(id: entry.id, enabled: editing && resize == nil, dragging: $dragging, order: $dragOrder,
                                  entries: { entries.map(\.id) }, commit: commitDrag))
@@ -296,6 +312,43 @@ struct DashboardGrid: View {
                 .offset(x: x, y: drag.startFrame.minY)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+        }
+    }
+
+    // MARK: - Keyboard (P08Edit)
+
+    private func keyPressed(_ press: KeyPress, entry: DashboardWidget, widget: ValidatedWidget?, size: WidgetSize) -> KeyPress.Result {
+        let arrows: [KeyEquivalent: Int] = [.leftArrow: -1, .rightArrow: 1, .upArrow: -columns, .downArrow: columns]
+        if let offset = arrows[press.key] {
+            if press.modifiers.contains(.shift) {
+                // Right and up grow the card, left and down shrink it.
+                guard let widget, widget.sizes.count > 1 else { return .handled }
+                let grow = press.key == .rightArrow || press.key == .upArrow
+                if let next = ResizeSnapping.step(from: size, by: grow ? 1 : -1, offered: widget.sizes) {
+                    Log.ui.info("Resized with the keyboard to \(next.rawValue, privacy: .public)")
+                    setSize(entry.id, next)
+                    AccessibilityNotification.Announcement(next.displayName).post()
+                }
+            } else {
+                nudge(entry.id, by: offset)
+            }
+            return .handled
+        }
+        switch press.key {
+        case .delete, .deleteForward:
+            // Focus moves to the next card (or the one before) first.
+            let ids = entries.map(\.id)
+            if let index = ids.firstIndex(of: entry.id) {
+                focusedCard = index + 1 < ids.count ? ids[index + 1] : (index > 0 ? ids[index - 1] : nil)
+            }
+            remove(entry.id)
+            return .handled
+        case .return:
+            guard let widget, !widget.options.isEmpty else { return .ignored }
+            openOptions(entry)
+            return .handled
+        default:
+            return .ignored
         }
     }
 

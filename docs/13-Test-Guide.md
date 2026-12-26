@@ -200,5 +200,10 @@ Lines starting `nw_` come from Network.framework itself, not from MacBridge.
 | D.18 | Alerts | Unread dots; swipe to read or delete; Read All |
 | D.19 | Largest text size (AX5) | One column; label above value; rings become bars; no clipped text |
 | D.20 | Build expiry: 7 days left (change the date) | The banner; How opens "Renew This Build" with Copy |
+| D.21 | Settings › Appearance: Light, Dark, System Default; each app colour | Changes at once and survives a relaunch; Quit stays red; Black shows as White in dark |
+| D.22 | iPad landscape | Sidebar: Mac, status, pages, Automations, Alerts, Settings (no More button, no Done on those tabs); 4 columns |
+| D.23 | iPad portrait, and Stage Manager windows narrower than 600 / 1000 pt | Top tabs with a sidebar button; under 600 pt the iPhone layout |
+| D.24 | iPad hardware keyboard: hold ⌘ | Dashboard menu: ⌘E, ⇧⌘A, ⌘[ / ⌘], ⌘1–9, ⌃⌘S hides the sidebar |
+| D.25 | iPad Edit with a keyboard: arrows, Shift+arrows, Delete, Return | Move, resize, remove, options of the focused card |
 
 Screens can be previewed without a Mac: launch the app with `-demo welcome|awaiting|problem|connected|reconnecting|asleep|unreachable|update|identity|removed`.

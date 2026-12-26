@@ -31,6 +31,7 @@ struct MacView: View {
     let scan: () -> Void
     @State private var showingUpdateHow = false
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var name: String { controller.mac?.agentName ?? String(localized: "Your Mac") }
 
@@ -67,6 +68,8 @@ struct MacView: View {
     private var dashboard: some View {
         DashboardView(controller: controller, connected: isConnected, title: name, more: more) {
             statusHeader
+        } sidebarHeader: {
+            sidebarHeader
         }
         .sheet(item: Binding(get: { controller.widgets.confirmationRequest },
                              set: { if $0 == nil { controller.widgets.cancelConfirmation() } })) { request in
@@ -89,7 +92,7 @@ struct MacView: View {
     private var statusHeader: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                StatusChip(screen: screen)
+                PageStatusChip(screen: screen)
                 Spacer(minLength: 0)
                 UpdatedLine(widgets: controller.widgets)
             }
@@ -101,6 +104,22 @@ struct MacView: View {
                 NoticeCard(text: notice) { controller.dashboards.dismissNotice() }
             }
         }
+    }
+
+    /// The Mac's name and status above the iPad sidebar's pages (P19Activity).
+    private var sidebarHeader: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(name)
+                .font(.title2.bold())
+                .foregroundStyle(Theme.label)
+                .accessibilityAddTraits(.isHeader)
+            // The sidebar is too narrow for the chip at the largest sizes; it stays on the page.
+            if !typeSize.isAccessibilitySize {
+                StatusChip(screen: screen)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 4)
     }
 
     private var isConnected: Bool { if case .connected = screen { true } else { false } }
@@ -130,6 +149,21 @@ struct MacView: View {
             if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
         default:
             break
+        }
+    }
+}
+
+/// The status chip above the page; while the iPad sidebar shows it, the
+/// chip is there, under the Mac's name (P19Activity), except at the
+/// largest text sizes.
+private struct PageStatusChip: View {
+    let screen: CompanionController.MacScreen
+    @Environment(\.tabBarPlacement) private var placement
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if placement != .sidebar || typeSize.isAccessibilitySize {
+            StatusChip(screen: screen)
         }
     }
 }

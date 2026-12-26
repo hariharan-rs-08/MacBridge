@@ -18,8 +18,18 @@ struct RootView: View {
     @State private var cancelledPairing = false
     /// The Mac just paired with: the Paired screen shows for about a second.
     @State private var justPaired: String?
+    /// Settings › Appearance (S17): kept on this device, applied at once.
+    @AppStorage(AppearanceKeys.appearance) private var appearance: AppearanceChoice = .system
+    @AppStorage(AppearanceKeys.appColour) private var appColourChoice: AppColour = .macBridge
 
     var body: some View {
+        presented
+            .appColour(appColourChoice)
+            .preferredColorScheme(appearance.colorScheme)
+    }
+
+    /// The current screen with its covers and sheets.
+    private var presented: some View {
         root
         .fullScreenCover(isPresented: $scanning) {
             ScanCover { text in
