@@ -60,7 +60,7 @@ struct GlassCircleButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 19, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(prominent ? appColour.onFill : Theme.label)
                 .frame(width: Self.side, height: Self.side)
@@ -99,7 +99,7 @@ struct IconToggle: View {
     var body: some View {
         Button(action: toggle) {
             Image(systemName: isOn ? onSymbol : symbol)
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(isOn ? appColour.onFill : Theme.label)
                 .frame(width: GlassCircleButton.side, height: GlassCircleButton.side)

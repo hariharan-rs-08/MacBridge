@@ -21,6 +21,7 @@ public struct WidgetCard: View {
     @Environment(\.widgetsAreStale) private var stale
     @Environment(\.appColour) private var appColour
     @State private var allRowsOffer: AllRowsOffer?
+    @State private var titleBadge: TitleBadge?
     @State private var sheetList: SheetList?
 
     /// - Parameters:
@@ -45,6 +46,7 @@ public struct WidgetCard: View {
         VStack(alignment: .leading, spacing: 10) {
             titleRow
             content(options)
+                .environment(\.hasTitleRow, true)
                 .opacity(stale ? Theme.staleOpacity : 1)
                 .disabled(stale)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -57,6 +59,7 @@ public struct WidgetCard: View {
         .environment(\.widgetConfiguration, options)
         .environment(\.showAllRows, ShowAllRowsAction { [sheet = $sheetList] list in sheet.wrappedValue = SheetList(list: list) })
         .onPreferenceChange(AllRowsPreference.self) { offer in allRowsOffer = offer }
+        .onPreferenceChange(TitleBadgePreference.self) { badge in titleBadge = badge }
         .sheet(item: $sheetList) { item in
             AllRowsSheet(list: item.list, title: item.list.label ?? widget.title, source: source)
                 .environment(\.widgetTitle, widget.title)
@@ -80,7 +83,12 @@ public struct WidgetCard: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
+            .layoutPriority(1)
             Spacer(minLength: 8)
+            if let titleBadge {
+                TitleRowBadgeView(badge: titleBadge)
+                    .opacity(stale ? Theme.staleOpacity : 1)
+            }
             if let offer = allRowsOffer {
                 Button {
                     sheetList = SheetList(list: offer.list)

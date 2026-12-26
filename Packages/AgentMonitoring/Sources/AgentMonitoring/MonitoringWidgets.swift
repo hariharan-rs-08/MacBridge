@@ -7,7 +7,6 @@ import BridgeProtocol
 /// for the one-line summaries, S08Options for Disk's options).
 public enum MonitoringWidgets {
     static let usage = [Threshold(atLeast: 70, level: .warning), Threshold(atLeast: 90, level: .critical)]
-    static let memoryUsage = [Threshold(atLeast: 85, level: .warning), Threshold(atLeast: 95, level: .critical)]
     static let fiveMinutes = 300
 
     static func caption(_ text: String) -> UINode { .text(TextNode(text: text, style: .caption)) }
@@ -45,17 +44,17 @@ public enum MonitoringWidgets {
 
     // MARK: - Memory
 
-    static let memoryPercent: UINode = .value(ValueNode(bind: .metric("memory.usedPercent"), format: .percent, thresholds: memoryUsage))
     static let memoryRows: [UINode] = [
         .value(ValueNode(label: "Used", bind: .metric("memory.used"), format: .bytes)),
         .value(ValueNode(label: "Compressed", bind: .metric("memory.compressed"), format: .bytes)),
         .value(ValueNode(label: "Swap", bind: .metric("memory.swapUsed"), format: .bytes)),
     ]
+    /// Pressure in the card's title row ("Normal" green, "Warning" orange, "Critical" red).
+    static let memoryPressureChip: UINode = .badge(BadgeNode(bind: .metric("memory.pressure"), inTitleRow: true))
+    // The bar's own "83% Used" is the big number; no second percentage.
     static let memoryMedium = vstack([
-        hstack([memoryPercent, .value(ValueNode(label: "of", bind: .metric("memory.total"), format: .bytes))]),
         .progress(ProgressNode(label: "Used", bind: .metric("memory.usedPercent"), range: [0, 100], format: .percent)),
-        hstack([caption("Pressure"), .badge(BadgeNode(bind: .metric("memory.pressure")))]),
-    ] + memoryRows)
+    ] + memoryRows + [memoryPressureChip])
 
     public static let memory = WidgetDefinition(
         id: "memory.overview", title: "Memory",
@@ -138,16 +137,18 @@ public enum MonitoringWidgets {
     // MARK: - Battery
 
     static let batteryLevels = [Threshold(below: 20, level: .warning), Threshold(below: 10, level: .critical)]
-    /// "Charging", then "48 min until full" (or "3 h 10 min left",
-    /// "On power adapter"): never a row of "–" when macOS has no time.
-    static let batteryState: [UINode] = [
-        .badge(BadgeNode(bind: .metric("power.state"))),
-        .badge(BadgeNode(bind: .metric("power.detail"))),
-    ]
+    /// "Plugged in" (green) or "Not plugged" in the card's title row.
+    static let batterySource: UINode = .badge(BadgeNode(bind: .metric("power.source"), inTitleRow: true,
+                                                         levels: ["Plugged in": .normal]))
+    /// Under the bar: "Charging" or "Fully charged" (green) or "Not charging", then the time.
+    static let chargeState: UINode = .badge(BadgeNode(bind: .metric("power.chargeState"),
+                                                      levels: ["Charging": .normal, "Fully charged": .normal]))
+    static let timeLeft: UINode = .badge(BadgeNode(bind: .metric("power.timeLeft")))
     static let batteryMedium = vstack([
         .progress(ProgressNode(label: "Battery", bind: .metric("power.battery"), range: [0, 100], format: .percent)),
-    ] + batteryState + [
+        hstack([chargeState, timeLeft]),
         hstack([caption("Thermal state"), .badge(BadgeNode(bind: .metric("thermal.state")))]),
+        batterySource,
     ])
 
     public static let power = WidgetDefinition(
@@ -161,7 +162,8 @@ public enum MonitoringWidgets {
             // WBattery small: "82%", "Charging", "48 min until full".
             .small: vstack([
                 .value(ValueNode(bind: .metric("power.battery"), format: .percent, thresholds: batteryLevels)),
-            ] + batteryState),
+                chargeState, timeLeft, batterySource,
+            ]),
             .medium: batteryMedium,
         ])
 

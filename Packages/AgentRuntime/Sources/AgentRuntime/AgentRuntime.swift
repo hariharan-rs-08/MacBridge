@@ -33,11 +33,21 @@ public struct OperationPolicy: Sendable, Equatable {
     public var requiresConfirmation: Bool
     /// Extra limit for this operation, on top of the read/command limits.
     public var rateLimit: RateLimit?
+    /// A slider's operation, sent several times a second while dragging.
+    /// It is counted against its own limit (`rateLimit`, or
+    /// `continuousLimit`) instead of the command limit, so a drag can't
+    /// lock out the device's other commands.
+    public var continuous: Bool
     public var apiTier: APITier
     public var version: Int
 
+    /// 10 updates a second, twice what a companion's slider sends.
+    public static let continuousLimit = RateLimit(100, per: 10)
+
     public init(_ op: OperationID, kind: Kind, permission: PermissionID?, allowedWhileLocked: Bool = true,
-                requiresConfirmation: Bool = false, rateLimit: RateLimit? = nil, apiTier: APITier = .publicAPI, version: Int = 1) {
+                requiresConfirmation: Bool = false, rateLimit: RateLimit? = nil, continuous: Bool = false,
+                apiTier: APITier = .publicAPI, version: Int = 1) {
+        self.continuous = continuous
         self.op = op
         self.kind = kind
         self.permission = permission
@@ -91,10 +101,15 @@ public protocol OperationHandler: AvailabilityReporting {
     /// Runs one request whose body has been decoded and validated by type.
     /// Throw `WireError` for an answer the companion should show.
     func handle(_ request: IncomingMessage, context: RequestContext) async throws(WireError) -> any BridgeBody
+    /// For an operation whose availability is `.osPermissionRequired`: the
+    /// macOS permission's name as System Settings shows it ("Accessibility").
+    /// The handler may also ask macOS to prompt for it.
+    func missingOSPermission(for op: OperationID) async -> String?
 }
 
 extension OperationHandler {
     public func availability(of op: OperationID) async -> Availability { .available }
+    public func missingOSPermission(for op: OperationID) async -> String? { nil }
 }
 
 /// One audited operation (docs 6.6). Redacted: no parameters, only what

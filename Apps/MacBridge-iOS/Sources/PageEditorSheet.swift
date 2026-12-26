@@ -2,9 +2,10 @@ import CompanionHost
 import CompanionRenderer
 import SwiftUI
 
-/// New Page, and Name and Icon for an existing page (design S23NewPage,
+/// New Page, and Edit Page for an existing page (design S23NewPage,
 /// S23Search, S23Edit, P23NewPage). The name and icon start filled in, so
 /// Add works straight away; the icon is saved as its SF Symbol name.
+/// Icons are searched with the system search field at the bottom.
 struct PageEditorSheet: View {
     enum Mode: Equatable {
         /// A new page; `number` is its place ("Page 4 of 4").
@@ -39,7 +40,6 @@ struct PageEditorSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     choice
-                    searchField
                     if results.isEmpty {
                         noIcons
                     } else {
@@ -52,6 +52,7 @@ struct PageEditorSheet: View {
                 .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
+            .modifier(BottomSearch(text: $search))
             .sensoryFeedback(.selection, trigger: symbol)
             .background(Theme.sheet)
             .navigationBarTitleDisplayMode(.inline)
@@ -71,7 +72,7 @@ struct PageEditorSheet: View {
         }
         ToolbarItem(placement: .principal) {
             VStack(spacing: 0) {
-                Text(mode == .edit ? "Name and Icon" : "New Page")
+                Text(mode == .edit ? "Edit Page" : "New Page")
                     .font(.headline)
                 if case let .new(number) = mode {
                     Text("Page \(number) of \(DashboardsModel.maxPages)")
@@ -119,26 +120,6 @@ struct PageEditorSheet: View {
             }
         }
         .padding(.top, 8)
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(Theme.secondaryLabel)
-                .accessibilityHidden(true)
-            TextField("Search icons", text: $search)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-            if !search.isEmpty {
-                Button("Clear", systemImage: "xmark.circle.fill") { search = "" }
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(Theme.secondaryLabel)
-            }
-        }
-        .padding(.horizontal, 14)
-        .frame(minHeight: 44)
-        .background(Capsule().fill(Theme.tertiaryFill))
     }
 
     /// A group's title, then its icons in a card; the chosen one filled.
@@ -194,6 +175,27 @@ struct PageEditorSheet: View {
         guard canSave else { return }
         save(trimmedName, symbol)
         dismiss()
+    }
+}
+
+/// The system search field in the bottom toolbar (iOS 26); on earlier
+/// iOS, under the title.
+private struct BottomSearch: ViewModifier {
+    @Binding var text: String
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .searchable(text: $text, prompt: Text("Search icons"))
+                .toolbar { DefaultToolbarItem(kind: .search, placement: .bottomBar) }
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+        } else {
+            content
+                .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search icons"))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+        }
     }
 }
 

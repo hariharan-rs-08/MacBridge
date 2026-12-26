@@ -16,6 +16,8 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
     private let systemNowPlaying: SystemNowPlaying?
     /// Whether the last system Now Playing reading worked, so changes log once.
     private var systemNowPlayingWorks: Bool?
+    /// The Accessibility prompt was shown this launch.
+    private var accessibilityAsked = false
 
     public init(systemNowPlaying: SystemNowPlaying? = .bundled()) {
         self.systemNowPlaying = systemNowPlaying
@@ -216,6 +218,17 @@ public final class MacSystemControls: SystemControls, @unchecked Sendable {
     // MARK: - Media keys (Accessibility)
 
     public var accessibilityTrusted: Bool { AXIsProcessTrusted() }
+
+    public func requestAccessibility() {
+        let first = lock.withLock { () -> Bool in
+            defer { accessibilityAsked = true }
+            return !accessibilityAsked
+        }
+        guard first else { return }
+        Log.controls.notice("Asking macOS for the Accessibility permission (media keys)")
+        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+    }
 
     public func press(_ key: MediaKey) throws(ControlError) {
         guard AXIsProcessTrusted() else {

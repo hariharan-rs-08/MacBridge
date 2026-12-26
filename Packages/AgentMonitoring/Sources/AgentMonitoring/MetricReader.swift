@@ -152,6 +152,11 @@ public final class SystemMetricReader: MetricReader, @unchecked Sendable {
             MetricValue(id: "power.charging", value: .level(battery.charging ? "charging" : "notCharging"), source: "IOPowerSources"),
             MetricValue(id: "power.state", value: .level(state), source: "IOPowerSources"),
             MetricValue(id: "power.detail", value: .level(Self.batteryDetail(battery)), source: "IOPowerSources"),
+            // The title row's chip and the line under the bar (WBattery, 2026-12-26).
+            MetricValue(id: "power.source", value: .level(battery.source == kIOPSACPowerValue ? "Plugged in" : "Not plugged"),
+                        source: "IOPowerSources"),
+            MetricValue(id: "power.chargeState", value: .level(Self.chargeState(battery)), source: "IOPowerSources"),
+            MetricValue(id: "power.timeLeft", value: .level(Self.timeLeft(battery)), source: "IOPowerSources"),
             Self.minutes("power.timeToFull", battery.charging ? battery.minutesToFull : nil),
             Self.minutes("power.timeToEmpty", battery.source == kIOPSBatteryPowerValue ? battery.minutesToEmpty : nil),
         ]
@@ -170,6 +175,20 @@ extension SystemMetricReader {
             return battery.minutesToEmpty.map { "\(duration($0)) left" } ?? "Calculating time left…"
         }
         return battery.charged ? "On power adapter" : "Not charging"
+    }
+
+    /// "Charging", "Fully charged" or "Not charging".
+    static func chargeState(_ battery: BatteryReading) -> String {
+        if battery.charging { return "Charging" }
+        return battery.source == kIOPSACPowerValue && battery.charged ? "Fully charged" : "Not charging"
+    }
+
+    /// The time after the charge state: "48 min until full", "3 h 10 min
+    /// left", or nothing when macOS gives no time.
+    static func timeLeft(_ battery: BatteryReading) -> String {
+        if battery.charging { return battery.minutesToFull.map { "\(duration($0)) until full" } ?? "" }
+        if battery.source == kIOPSBatteryPowerValue { return battery.minutesToEmpty.map { "\(duration($0)) left" } ?? "" }
+        return ""
     }
 
     /// "48 min", "1 h", "3 h 10 min".

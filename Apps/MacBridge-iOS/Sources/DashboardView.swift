@@ -34,7 +34,7 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
     @ViewBuilder let sidebarHeader: () -> SidebarHeader
     @State private var addingWidget = false
     @State private var naming: NamePrompt?
-    /// New Page or Name and Icon (design S23).
+    /// New Page or Edit Page (design S23).
     @State private var pageEditor: PageEditorRequest?
     @State private var importing = false
     @State private var optionsFor: DashboardWidget?
@@ -450,7 +450,7 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
         let count = model.selected?.pages.count ?? 0
         let index = min(model.selectedPage, max(count - 1, 0))
         return Menu {
-            Button("Name and Icon", systemImage: "pencil") {
+            Button("Edit Page", systemImage: "pencil") {
                 whenConnected {
                     guard let page = model.page else { return }
                     pageEditor = PageEditorRequest(mode: .edit, name: page.name, symbol: Self.symbol(for: page))

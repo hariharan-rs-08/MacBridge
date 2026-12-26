@@ -188,6 +188,8 @@ public protocol SystemControls: Sendable {
     func setDeviceVolume(_ id: String, _ percent: Double) throws(ControlError)
 
     var accessibilityTrusted: Bool { get }
+    /// Asks macOS to show its Accessibility prompt (at most once per launch).
+    func requestAccessibility()
     func press(_ key: MediaKey) throws(ControlError)
 
     func appName(bundleID: String) -> String?
@@ -322,4 +324,5 @@ public final class FakeSystemControls: SystemControls, @unchecked Sendable {
 extension SystemControls {
     public func nowPlayingArtwork() async -> NowPlayingArtwork? { nil }
     public func isRunning(bundleID: String) -> Bool { runningApps().contains { $0.bundleID == bundleID } }
+    public func requestAccessibility() {}
 }

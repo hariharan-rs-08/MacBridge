@@ -26,6 +26,8 @@ public actor ControlsHandler: OperationHandler, StateProvider {
     /// is the song key last asked), served by `media.artwork`.
     private var artwork: NowPlayingArtwork?
     private var artworkChecked: String?
+    /// The song being read now, if any.
+    private var songRead: Task<NowPlaying?, Never>?
 
     public init(controls: any SystemControls, settings: @escaping @Sendable () async -> ControlSettings,
                 selfBundleID: String? = Bundle.main.bundleIdentifier, clock: any BridgeClock = SystemClock()) {
@@ -56,10 +58,10 @@ public actor ControlsHandler: OperationHandler, StateProvider {
                             rateLimit: RateLimit(5, per: 60)),
             OperationPolicy(.processesQuit, kind: .command, permission: .processesSignal, allowedWhileLocked: false,
                             requiresConfirmation: true, rateLimit: RateLimit(1, per: 5)),
-            OperationPolicy(.audioSetVolume, kind: .command, permission: .mediaControl),
+            OperationPolicy(.audioSetVolume, kind: .command, permission: .mediaControl, continuous: true),
             OperationPolicy(.audioSetMute, kind: .command, permission: .mediaControl),
             OperationPolicy(.audioSetOutput, kind: .command, permission: .mediaControl),
-            OperationPolicy(.audioSetDeviceVolume, kind: .command, permission: .mediaControl),
+            OperationPolicy(.audioSetDeviceVolume, kind: .command, permission: .mediaControl, continuous: true),
             OperationPolicy(.mediaKey, kind: .command, permission: .mediaControl),
             OperationPolicy(.mediaAppCommand, kind: .command, permission: .mediaControl),
             OperationPolicy(.mediaArtwork, kind: .read, permission: .mediaControl),
@@ -76,6 +78,14 @@ public actor ControlsHandler: OperationHandler, StateProvider {
         case .mediaAppCommand: Self.mediaApps.keys.contains(where: controls.isInstalled) ? .available : .unsupported
         default: .available
         }
+    }
+
+    public func missingOSPermission(for op: OperationID) async -> String? {
+        guard op == .mediaKey, !controls.accessibilityTrusted else { return nil }
+        // Shows macOS's own "MacBridge would like to control this computer"
+        // prompt on the Mac, once per launch.
+        controls.requestAccessibility()
+        return "Accessibility"
     }
 
     // MARK: - Commands
@@ -189,18 +199,26 @@ public actor ControlsHandler: OperationHandler, StateProvider {
     }
 
     /// Reads the cover once per song; the id is "" when it has none.
-    private func artworkID(for song: NowPlaying?) async -> String {
+    /// The cover's id once it has been read. A new song's cover is read in
+    /// the background (a second helper run of up to 2 s), so the state
+    /// answers at once and is sent again when the cover is ready.
+    private func artworkID(for song: NowPlaying?) -> String {
         guard let song else { return "" }
         let key = song.artworkKey
         if artworkChecked != key {
             artworkChecked = key
-            let read = await controls.nowPlayingArtwork()
-            artwork = read?.key == key ? read : nil
-            if let read, read.key == key {
-                Log.controls.debug("Album cover read for the current song (\(read.jpeg.count, privacy: .public) bytes)")
-            }
+            artwork = nil
+            Task { await self.loadArtwork(key) }
         }
         return artwork?.key == key ? key : ""
+    }
+
+    private func loadArtwork(_ key: String) async {
+        let read = await controls.nowPlayingArtwork()
+        guard artworkChecked == key, let read, read.key == key else { return }
+        artwork = read
+        Log.controls.debug("Album cover read for the current song (\(read.jpeg.count, privacy: .public) bytes)")
+        publish()
     }
 
     /// Now Playing with no song: "ready" while Music or Spotify is open, else "closed".
@@ -237,7 +255,13 @@ public actor ControlsHandler: OperationHandler, StateProvider {
     private func currentSong() async -> NowPlaying? {
         let now = clock.now
         if let cached = nowPlaying, now - cached.at < Self.nowPlayingInterval { return cached.value }
-        let song = await controls.nowPlaying()
+        // One helper run at a time: callers arriving meanwhile share its answer.
+        if let songRead { return await songRead.value }
+        let controls = self.controls
+        let read = Task { await controls.nowPlaying() }
+        songRead = read
+        let song = await read.value
+        songRead = nil
         if song != nowPlaying?.value {
             Log.controls.debug("Now playing changed: \(song == nil ? "nothing" : "a song in \(song!.app)", privacy: .public)")
         }
@@ -314,7 +338,7 @@ public actor ControlsHandler: OperationHandler, StateProvider {
                 values["media.status"] = .text(idle.status)
             }
             values["media.canOpen"] = .bool(controls.isInstalled(bundleID: Self.musicApp))
-            values["media.artworkID"] = .text(await artworkID(for: song))
+            values["media.artworkID"] = .text(artworkID(for: song))
         }
         return StateSnapshot(values: values)
     }

@@ -112,9 +112,6 @@
     "Choose Allow on %@. No code is needed over the cable." : {
 
     },
-    "Clear" : {
-
-    },
     "Close" : {
 
     },
@@ -191,6 +188,9 @@
 
     },
     "Edit Dashboard" : {
+
+    },
+    "Edit Page" : {
 
     },
     "Empty page" : {
@@ -317,9 +317,6 @@
 
     },
     "Name" : {
-
-    },
-    "Name and Icon" : {
 
     },
     "Needs a newer app" : {

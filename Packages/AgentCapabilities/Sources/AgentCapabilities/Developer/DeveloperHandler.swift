@@ -69,6 +69,10 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
     /// unavailable: state refreshes often, so only changes are logged.
     private var repoProblems: [String: String] = [:]
     private var simulatorsUnavailable = false
+    /// The last simulator list: the state is read again on every change of
+    /// any topic (Now Playing every few seconds), and `simctl` takes ~0.3 s.
+    private var simulatorCache: (at: Date, list: [SimulatorDevice]?)?
+    static let simulatorListAge: TimeInterval = 10
 
     public init(settings: @escaping @Sendable () async -> DeveloperSettings, sources: Sources = .system) {
         self.settings = settings
@@ -118,6 +122,7 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
             throw WireError(code: .failed, message: "The simulator didn't respond.")
         }
         Log.developer.info("\(op, privacy: .public) of \(body.udid, privacy: .public) ok in \(Date().timeIntervalSince(started), format: .fixed(precision: 3), privacy: .public) s")
+        simulatorCache = nil
         changed.yield()
         return Empty()
     }
@@ -128,7 +133,8 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
         var values: [String: StateItem] = ["developer.enabled": .bool(true)]
 
         let sources = self.sources
-        async let simulators = sources.simulators()
+        let reuse = simulatorCache.map { Date().timeIntervalSince($0.at) < Self.simulatorListAge } ?? false
+        async let listed: [SimulatorDevice]? = reuse ? nil : sources.simulators()
         async let runs = sources.results(settings.resultFolders.map { URL(fileURLWithPath: $0) })
         let tasks = sources.tasks()
 
@@ -161,7 +167,13 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
         }
         repoProblems = problems
 
-        let simulatorList = await simulators
+        let simulatorList: [SimulatorDevice]?
+        if reuse {
+            simulatorList = simulatorCache?.list
+        } else {
+            simulatorList = await listed
+            simulatorCache = (Date(), simulatorList)
+        }
         if (simulatorList == nil) != simulatorsUnavailable {
             simulatorsUnavailable = simulatorList == nil
             if simulatorsUnavailable {

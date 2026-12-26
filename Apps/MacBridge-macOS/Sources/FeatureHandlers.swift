@@ -11,11 +11,16 @@ import BridgeProtocol
 /// Registers the feature packages' handlers with the router (docs 3.4).
 /// Each phase adds its handlers here.
 enum FeatureHandlers {
+    /// Kept for the app's lifetime.
+    @MainActor private static var powerWatcher: PowerSourceWatcher?
+
     @MainActor
     static func register(with controller: AgentController, controls settings: ControlSettingsStore, developer: DeveloperSettingsStore,
                          webhooks: WebhookStore) -> AutomationEngine {
         let metrics = MetricsHub()
         controller.register(metrics)
+        // Plugging in or unplugging shows on the iPhone at once, not at the next sample.
+        powerWatcher = PowerSourceWatcher { Task { await metrics.sampleNow(.power) } }
         let state = StateHub()
         let controls = ControlsHandler(controls: MacSystemControls(), settings: { await MainActor.run { settings.settings } })
         settings.onChange = { Task { await controls.settingsChanged() } }

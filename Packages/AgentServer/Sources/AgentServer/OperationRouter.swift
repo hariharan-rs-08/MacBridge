@@ -159,9 +159,17 @@ public actor OperationRouter {
             return await finish(policy, principal, .error(WireError(code: .macLocked, message: "The Mac is locked.", retryable: true)))
         }
         let availability = await handler.availability(of: op)
+        if availability == .osPermissionRequired {
+            let permission = await handler.missingOSPermission(for: op)
+            Log.server.notice("\(op.rawValue, privacy: .public) refused: macOS \(permission ?? "privacy", privacy: .public) permission missing")
+            let message = permission.map {
+                "MacBridge needs the \($0) permission on the Mac: System Settings › Privacy & Security › \($0)."
+            } ?? "MacBridge needs a macOS permission on the Mac: System Settings › Privacy & Security."
+            return await finish(policy, principal, .error(WireError(code: .osPermissionRequired, message: message,
+                                                                    details: permission.map { ["permission": $0] })))
+        }
         if availability != .available {
-            let code: ErrorCode = availability == .osPermissionRequired ? .osPermissionRequired : .unsupported
-            return await finish(policy, principal, .error(WireError(code: code, message: "Not available on this Mac right now.")))
+            return await finish(policy, principal, .error(WireError(code: .unsupported, message: "Not available on this Mac right now.")))
         }
         // 8. Confirmation from the native sheet.
         if policy.requiresConfirmation, (request.body as? any ConfirmableBody)?.confirmed != true {
@@ -173,8 +181,11 @@ public actor OperationRouter {
         }
         // 8. Rate limits.
         let general = policy.kind == .read ? limits.reads : limits.commands
-        guard allow("\(deviceID)|\(policy.kind)", general),
-              policy.rateLimit.map({ allow("\(deviceID)|\(op)", $0) }) ?? true else {
+        let allowed = policy.continuous
+            ? allow("\(deviceID)|\(op)", policy.rateLimit ?? OperationPolicy.continuousLimit)
+            : allow("\(deviceID)|\(policy.kind)", general) && (policy.rateLimit.map { allow("\(deviceID)|\(op)", $0) } ?? true)
+        guard allowed else {
+            Log.server.notice("\(op.rawValue, privacy: .public) from \(deviceID.uuidString, privacy: .public) refused: rate limit")
             return .error(WireError(code: .rateLimited, message: "Too many requests. Try again in a moment.", retryable: true))
         }
         // 9. Execute, within the deadline.

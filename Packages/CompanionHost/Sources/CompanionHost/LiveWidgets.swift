@@ -95,7 +95,15 @@ public final class LiveWidgets: WidgetDataSource {
     public func connected(to session: CompanionSession, capabilities: [CapabilityDescriptor]) async {
         let first = self.session !== session
         self.session = session
-        availableOperations = Set(capabilities.filter { $0.availability == .available }.map(\.id.rawValue))
+        // A missing macOS permission (Accessibility for the media keys) leaves
+        // the control enabled: tapping it shows the Mac's answer saying which
+        // permission to turn on, and it works as soon as it is on.
+        availableOperations = Set(capabilities.filter { $0.availability == .available || $0.availability == .osPermissionRequired }
+            .map(\.id.rawValue))
+        let missing = capabilities.filter { $0.availability == .osPermissionRequired }.map(\.id.rawValue)
+        if !missing.isEmpty {
+            Log.widgets.notice("Operations waiting for a macOS permission on the Mac: \(missing.joined(separator: ", "), privacy: .public)")
+        }
         needsConfirmation = Set(capabilities.filter(\.requiresConfirmation).map(\.id.rawValue))
         clockOffset = await session.agentClockOffset ?? 0
         do {

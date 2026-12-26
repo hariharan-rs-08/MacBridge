@@ -396,12 +396,22 @@ public struct BadgeNode: Codable, Sendable, Equatable {
     public var bind: DataBinding?
     public var level: ThresholdLevel?
     public var thresholds: [Threshold]?
+    /// Drawn at the trailing end of the card's title row instead of in
+    /// place (Memory's pressure, Battery's "Plugged in"). Level 3; older
+    /// companions draw it in place.
+    public var inTitleRow: Bool?
+    /// The level of a text value that isn't a level word ("Plugged in":
+    /// normal), compared without case. Text not listed is plain. Level 3.
+    public var levels: [String: ThresholdLevel]?
 
-    public init(text: String? = nil, bind: DataBinding? = nil, level: ThresholdLevel? = nil, thresholds: [Threshold]? = nil) {
+    public init(text: String? = nil, bind: DataBinding? = nil, level: ThresholdLevel? = nil, thresholds: [Threshold]? = nil,
+                inTitleRow: Bool? = nil, levels: [String: ThresholdLevel]? = nil) {
         self.text = text
         self.bind = bind
         self.level = level
         self.thresholds = thresholds
+        self.inTitleRow = inTitleRow
+        self.levels = levels
     }
 }
 

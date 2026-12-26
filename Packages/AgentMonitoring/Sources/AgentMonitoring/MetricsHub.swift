@@ -82,6 +82,18 @@ public actor MetricsHub: StreamingOperationHandler {
         return lastValues[group]?.first { $0.id == metric }?.value?.number
     }
 
+    /// Reads `group` now and sends it to its subscribers, instead of at the
+    /// next tick (a power source change). With nobody subscribed, the next
+    /// subscriber reads it fresh.
+    public func sampleNow(_ group: MetricGroup) {
+        guard samplers[group] != nil else {
+            lastValues[group] = nil
+            return
+        }
+        Log.monitoring.debug("Sampling \(group.rawValue, privacy: .public) now (change reported by macOS)")
+        sample(group)
+    }
+
     /// Groups being sampled now, and how often (for tests and diagnostics).
     public var activeSamplers: [MetricGroup: TimeInterval] { samplers.mapValues(\.interval) }
     public var subscriberCount: Int { subscribers.count }

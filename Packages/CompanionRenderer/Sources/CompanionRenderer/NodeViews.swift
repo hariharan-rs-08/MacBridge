@@ -166,6 +166,12 @@ private struct StackView: View {
 
     @Environment(\.rowFailureText) private var failureText
     @Environment(\.inGlassGroup) private var inGlassGroup
+    @Environment(\.hasTitleRow) private var hasTitleRow
+
+    /// The children drawn here: title-row chips go to the card's title.
+    private var placed: [UINode] {
+        hasTitleRow ? node.children.filter { !$0.isTitleRowBadge } : node.children
+    }
 
     var body: some View {
         if let field = node.whenItem, !(row?[field]?.isTruthy ?? false) {
@@ -203,24 +209,36 @@ private struct StackView: View {
         }
     }
 
-    @ViewBuilder
     private var stack: some View {
+        stackContent.background {
+            // Zero-size: each reports its text and level to the card's title row.
+            if hasTitleRow {
+                ForEach(Array(node.children.filter(\.isTitleRowBadge).enumerated()), id: \.offset) { _, badge in
+                    NodeView(node: badge, source: source, row: row, depth: depth + 1)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var stackContent: some View {
         let spacing = (node.spacing ?? .medium).points
+        let nodes = placed
         switch node.axis {
         case .vertical:
-            VStack(alignment: .leading, spacing: spacing) { children(node.children) }
+            VStack(alignment: .leading, spacing: spacing) { children(nodes) }
         case .horizontal:
-            if row != nil, let split = Self.rowSplit(node.children) {
+            if row != nil, let split = Self.rowSplit(nodes) {
                 rowLayout(split, spacing: spacing)
-            } else if Self.isLabelAndChip(node.children), let chip = node.children.last {
+            } else if Self.isLabelAndChip(nodes), let chip = nodes.last {
                 // "Pressure … Normal": the label left, the chip right, like a value row (D3).
                 HStack(spacing: spacing) {
-                    children(Array(node.children.dropLast()))
+                    children(Array(nodes.dropLast()))
                     Spacer(minLength: 8)
                     NodeView(node: chip, source: source, row: row, depth: depth + 1)
                 }
             } else {
-                HStack(spacing: spacing) { children(node.children) }
+                HStack(spacing: spacing) { children(nodes) }
             }
         }
     }
@@ -641,10 +659,12 @@ private struct ButtonView: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                     .fixedSize()
-                    .frame(minHeight: Theme.minimumTarget - 14)
+                    // In a list row (Open, Quit, Run) a compact capsule; the row stays 44 pt high.
+                    .frame(minHeight: row == nil ? Theme.minimumTarget - 14 : nil)
             }
             .buttonStyle(.bordered)
             .buttonBorderShape(.capsule)
+            .controlSize(row == nil ? .regular : .small)
             .tint(isDestructive ? Theme.critical : appColour.text)
             .disabled(unavailable || node.disabled == true)
         }
@@ -715,6 +735,40 @@ private struct SliderView: View {
     @Environment(\.appColour) private var appColour
     @Environment(\.widgetsAreStale) private var stale
     @State private var dragging: Double?
+    @State private var editing = false
+    @State private var lastSent: (value: Double, at: Date)?
+    @State private var trailing: Task<Void, Never>?
+
+    /// While dragging, the Mac follows: at most 5 values a second, and
+    /// always the last one (the Mac limits a device to 10 a second).
+    static let sendInterval: TimeInterval = 0.2
+
+    private func send(_ value: Double) {
+        trailing?.cancel()
+        trailing = nil
+        guard lastSent?.value != value else {
+            if !editing { dragging = nil }
+            return
+        }
+        let wait = Self.sendInterval - Date().timeIntervalSince(lastSent?.at ?? .distantPast)
+        if wait <= 0 {
+            dispatch(value)
+        } else {
+            trailing = Task {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                dispatch(value)
+            }
+        }
+    }
+
+    private func dispatch(_ value: Double) {
+        lastSent = (value, Date())
+        Log.renderer.debug("Slider dispatched \(node.action.op, privacy: .public)")
+        source.perform(node.action, controlValue: .number(value), row: row)
+        // Show the Mac's value again once the last one is sent.
+        if !editing { dragging = nil }
+    }
 
     var body: some View {
         let lower = node.range[0], upper = node.range[1]
@@ -735,25 +789,29 @@ private struct SliderView: View {
             // Rounded here, not with Slider's `step:`, which draws a tick per step.
             let step = node.step ?? (upper - lower) / 100
             Slider(
-                value: Binding(get: { current }, set: { dragging = min(max(($0 / step).rounded() * step, lower), upper) }),
+                value: Binding(get: { current }, set: {
+                    let value = min(max(($0 / step).rounded() * step, lower), upper)
+                    dragging = value
+                    send(value)
+                }),
                 in: lower...upper
             ) {
                 Text(node.label)
-            } onEditingChanged: { editing in
-                if !editing, let value = dragging {
-                    Log.renderer.debug("Slider dispatched \(node.action.op, privacy: .public)")
-                    source.perform(node.action, controlValue: .number(value), row: row)
-                    dragging = nil
-                }
+            } onEditingChanged: { isEditing in
+                editing = isEditing
+                if !isEditing, let value = dragging { send(value) }
             }
             .tint(appColour.fill)
             .frame(minHeight: Theme.minimumTarget)
             .accessibilityValue(spoken(Formatting.string(current, format), stale: stale))
             if let symbol = node.symbol {
                 // Level 3: a symbol after the track instead of the label (WMedia).
-                Image(systemName: symbol)
+                // The waves fill with the value, like the system volume slider.
+                Image(systemName: symbol, variableValue: upper > lower ? (current - lower) / (upper - lower) : 1)
                     .font(.body)
                     .foregroundStyle(Theme.secondaryLabel)
+                    .frame(minWidth: 28)
+                    .animation(.default, value: current)
                     .accessibilityHidden(true)
             }
             }
@@ -883,7 +941,7 @@ struct ListView: View {
                       selected: node.pinned != nil && ListRows.isPinned(row, field: node.pinned?.field, value: pinnedValue),
                       compact: isCompactChoice ? CompactChoice(all: all, list: node) : nil)
         } else if isCompactChoice, all.count > 1 {
-            HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
                 NodeView(node: node.row, source: source, row: row, depth: 1)
                 ChangeButton(list: node)
             }
@@ -900,7 +958,7 @@ struct CompactChoice {
     let list: ListNode
 }
 
-/// "Change", in place of the tick on a one-row choice (WOutput small).
+/// "Change", under the single row of a one-row choice (WOutput small).
 private struct ChangeButton: View {
     let list: ListNode
     @Environment(\.showAllRows) private var showAllRows
@@ -910,9 +968,10 @@ private struct ChangeButton: View {
         Button {
             showAllRows?(list)
         } label: {
+            // Under the current output, as wide as the card (WOutput small).
             Text("Change")
                 .font(.subheadline.weight(.semibold))
-                .frame(minHeight: Theme.minimumTarget - 14)
+                .frame(maxWidth: .infinity, minHeight: Theme.minimumTarget - 14)
         }
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)
@@ -956,7 +1015,9 @@ private struct ChoiceRow: View {
         let parts = parts
         let state = state
         VStack(alignment: .leading, spacing: parts.spacing) {
-            HStack(spacing: 12) {
+            // Small: the current output, then Change across the card.
+            let line = compact == nil ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            line {
                 Button {
                     guard !selected, state != .sending else { return }
                     Log.renderer.debug("Row action dispatched \(action.op, privacy: .public)")
@@ -990,13 +1051,9 @@ private struct ChoiceRow: View {
 
     @ViewBuilder
     private func trailing(_ state: ActionState) -> some View {
+        // No tick on the selected row: its filled tile shows it (and VoiceOver's "Selected").
         if state == .sending {
             switching
-        } else if selected {
-            Image(systemName: "checkmark")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(appColour.text)
-                .accessibilityHidden(true)
         }
     }
 
@@ -1177,14 +1234,30 @@ private struct BadgeView: View {
     @Environment(\.widgetsAreStale) private var stale
     @Environment(\.rowRole) private var rowRole
     @Environment(\.widgetConfiguration) private var configuration
+    @Environment(\.hasTitleRow) private var hasTitleRow
 
     var body: some View {
         let number = node.bind.flatMap { currentValue($0, source, row: row) }
         let text = node.text ?? node.bind.flatMap { currentText($0, source, row: row) } ?? "–"
         let level: ThresholdLevel? = node.level
             ?? (node.thresholds != nil ? number.map { Formatting.level($0, node.thresholds, configuration: configuration) } : nil)
+            ?? node.levels?.first { $0.key.caseInsensitiveCompare(text) == .orderedSame }?.value
             ?? ThresholdLevel.from(text: text)
         let shown = Self.sentenceCase(text)
+        if node.inTitleRow == true, hasTitleRow {
+            Color.clear
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+                .preference(key: TitleBadgePreference.self, value: TitleBadge(text: shown, level: level))
+        } else if shown.isEmpty {
+            // No time from macOS yet: nothing, not an empty chip.
+            EmptyView()
+        } else {
+            inPlace(shown, level: level)
+        }
+    }
+
+    private func inPlace(_ shown: String, level: ThresholdLevel?) -> some View {
         Group {
             if let level {
                 ThresholdLabel(level: level, text: shown,
