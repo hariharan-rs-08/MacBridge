@@ -98,15 +98,19 @@ struct ControlsHandlerTests {
                                               context: context([.mediaControl]))
         let snapshot = try #require(audioOnly.first as? StateSnapshot)
         #expect(snapshot.values["audio.volume"] == .number(50))
-        #expect(snapshot.values["media.apps"] == .rows([["id": .string("com.apple.Music"), "label": .string("Music")]]))
+        #expect(snapshot.values["media.apps"] == .rows([
+            ["id": .string("com.apple.Music"), "label": .string("Music"), "running": .bool(false), "status": .string("Closed")],
+        ]))
         #expect(snapshot.values["apps.launchable"] == nil, "no apps grant")
         #expect(snapshot.values["shortcuts.list"] == nil, "no shortcuts grant")
 
         let full = try await hub.subscribe(try message(.stateSubscribe, StateSubscription(topics: ["apps", "shortcuts"])), context: context(all))
         let values = try #require(full.first as? StateSnapshot).values
         #expect(values["apps.launchable"] == .rows([
-            ["id": .string("com.apple.Notes"), "label": .string("Notes"), "running": .bool(false)],
-            ["id": .string("com.apple.Safari"), "label": .string("Safari"), "running": .bool(true)],
+            ["id": .string("com.apple.Notes"), "label": .string("Notes"), "running": .bool(false),
+             "notRunning": .bool(true), "status": .string("Not running")],
+            ["id": .string("com.apple.Safari"), "label": .string("Safari"), "running": .bool(true),
+             "notRunning": .bool(false), "status": .string("Running")],
         ]))
         #expect(values["shortcuts.list"] == .rows([["id": .string("Start focus"), "label": .string("Start focus")]]))
     }
@@ -151,9 +155,10 @@ struct ControlWidgetTests {
         let ops = Set(ControlsHandler(controls: FakeSystemControls(), settings: { ControlSettings() }).policies.map(\.op.rawValue))
         let report = CatalogLoader.load(Data(try #require(message.definition).utf8), rendererLevel: 1, availableOperations: ops)
         for widget in report.widgets {
-            guard case .ready = widget.status else { Issue.record("\(widget.id): \(widget.status)"); continue }
+            // Ready, or the fallback of a widget made for a newer renderer.
+            guard widget.node(for: .medium) != nil else { Issue.record("\(widget.id): \(widget.status)"); continue }
             #expect(widget.warnings.isEmpty, "\(widget.id): \(widget.warnings)")
         }
-        #expect(report.widgets.count == 5)
+        #expect(report.widgets.count == ControlWidgets.all.count)
     }
 }

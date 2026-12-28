@@ -56,7 +56,7 @@ struct CatalogLevel2Tests {
     }
 
     @Test func firstDashboardUsesTheDesignSizes() {
-        let small = WidgetDefinition(id: "memory.overview", title: "Memory", root: sampleWidget.root, sizes: [.small, .medium, .large])
+        let small = WidgetDefinition(id: "network.overview", title: "Network", root: sampleWidget.root, sizes: [.small, .medium, .large])
         let mediumOnly = WidgetDefinition(id: "shortcuts.list", title: "Shortcuts", root: sampleWidget.root, sizes: [.medium])
         let dashboard = WidgetCatalog.firstDashboard(monitoring: [sampleWidget, small], controls: [mediumOnly])
         #expect(dashboard.pages[0].widgets.map(\.size) == [.medium, .small])

@@ -95,7 +95,8 @@ struct MonitoringWidgetTests {
         let report = CatalogLoader.load(Data(try #require(message.definition).utf8), rendererLevel: 1)
         #expect(report.catalogError == nil)
         for widget in report.widgets {
-            guard case .ready = widget.status else { Issue.record("\(widget.id): \(widget.status)"); continue }
+            // Ready, or the fallback of a widget made for a newer renderer.
+            guard widget.node(for: .medium) != nil else { Issue.record("\(widget.id): \(widget.status)"); continue }
             #expect(widget.warnings.isEmpty, "\(widget.id): \(widget.warnings)")
         }
     }

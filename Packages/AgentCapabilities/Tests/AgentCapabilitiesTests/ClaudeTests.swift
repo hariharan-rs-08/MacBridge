@@ -91,13 +91,17 @@ struct ClaudeTests {
         #expect(ClaudeUsageState.items(connected: false, sessions: [], now: Date())["claude.status"] == .text("off"))
     }
 
-    @Test func widgetValidatesAndFallsBackBeforeLevel4() throws {
+    @Test func widgetValidatesAndFallsBackBeforeLevel6() throws {
         let data = try JSONEncoder().encode(WidgetCatalog(catalogVersion: 1, widgets: ClaudeWidgets.all))
         for level in [3, 5, 6] {
             let report = CatalogLoader.load(data, rendererLevel: level)
             #expect(report.catalogError == nil)
             for widget in report.widgets {
-                guard case .ready = widget.status else { Issue.record("level \(level) \(widget.id): \(widget.status)"); continue }
+                switch widget.status {
+                case .ready: #expect(level >= 6, "level \(level) \(widget.id)")
+                case .fallback: #expect(level < 6, "level \(level) \(widget.id)")
+                default: Issue.record("level \(level) \(widget.id): \(widget.status)")
+                }
             }
         }
     }

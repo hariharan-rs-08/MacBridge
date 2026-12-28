@@ -2,8 +2,9 @@ import BridgeProtocol
 import Testing
 @testable import CompanionRenderer
 
-@Test func moduleIsLinked() {
-    #expect(CompanionRendererModule.rendererLevel == 2)
+@Test func rendererLevelMatchesTheProtocol() {
+    #expect(CompanionRendererModule.rendererLevel == ProtocolVersion.rendererLevel)
+    #expect(UINode.supportedTypes.isSuperset(of: UINode.level1Types) && UINode.supportedTypes.contains("artwork"))
 }
 
 @Test func parametersAreResolved() {

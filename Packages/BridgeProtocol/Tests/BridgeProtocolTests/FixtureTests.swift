@@ -201,5 +201,14 @@ struct FixtureWriter {
         try write(.notificationsHistory, Empty(), NotificationHistory(alerts: [alert]), event: NotificationHistory(alerts: [alert]))
         try write(.notificationsPreferences, NotificationPreferences(), NotificationPreferences())
         try write(.notificationsPost, PostAlert(title: "Build done"), Empty())
+        try write(.stateSnapshot, StateSubscription(topics: ["audio"]), state)
+        try write(.audioSetDeviceVolume, SetDeviceVolume(id: "BuiltInSpeakerDevice", value: 42), Empty())
+        let picture = Data([0xFF, 0xD8, 0xFF, 0xD9])
+        try write(.mediaArtwork, ArtworkRequest(id: "a1b2c3"), Artwork(id: "a1b2c3", jpeg: picture))
+        try write(.appsIcon, ArtworkRequest(id: "com.apple.Safari"), Artwork(id: "com.apple.Safari", jpeg: picture))
+        try write(.automationTemplates, Empty(), AutomationTemplateList(templates: [
+            AutomationTemplate(id: "quietEvening", name: "Quiet evening", summary: "Every day at 21:00", symbol: "moon", isAutomatic: true),
+        ]))
+        try write(.automationCreateFromTemplate, CreateFromTemplate(templateID: "quietEvening"), AutomationCreated(id: automationID, revision: 1))
     }
 }

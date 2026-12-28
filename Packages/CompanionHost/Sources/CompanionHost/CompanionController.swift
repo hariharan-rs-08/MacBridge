@@ -593,7 +593,7 @@ public final class CompanionController {
 
     private func hello() -> Hello {
         Hello(protocolVersions: dependencies.protocolVersions, rendererLevel: CompanionRendererModule.rendererLevel,
-              primitives: UINode.level1Types.sorted(), locale: Locale.current.identifier, appVersion: dependencies.appVersion)
+              primitives: UINode.supportedTypes.sorted(), locale: Locale.current.identifier, appVersion: dependencies.appVersion)
     }
 }
 

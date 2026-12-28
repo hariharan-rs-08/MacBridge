@@ -80,7 +80,14 @@ struct WidgetRedesignTests {
     @Test func nowPlayingState() async {
         let controls = FakeSystemControls()
         controls.playing = NowPlaying(title: "Harbour Lights", artist: "The Night Ferry", app: "com.apple.Music", playing: true)
-        let values = await handler(controls).values(for: "media")
+        // The song is read in the background (decision log "Now Playing never
+        // blocks"): the first answer comes before it, the next ones have it.
+        let h = handler(controls)
+        var values = await h.values(for: "media")
+        for _ in 0..<200 where values["media.hasSong"] != .bool(true) {
+            try? await Task.sleep(for: .milliseconds(10))
+            values = await h.values(for: "media")
+        }
         #expect(values["media.title"] == .text("Harbour Lights") && values["media.artist"] == .text("The Night Ferry"))
         #expect(values["media.app"] == .text("Music") && values["media.playing"] == .bool(true))
         let nothing = await handler().values(for: "media")
@@ -120,10 +127,10 @@ struct WidgetRedesignTests {
             for key in widget.layouts?.keys ?? [:].keys { #expect(WidgetSize(rawValue: key) != nil, "\(widget.id): \(key)") }
         }
         #expect(ControlWidgets.media.title == "Now Playing" && ControlWidgets.media.offeredSizes == [.small, .medium])
-        #expect(ControlWidgets.output.id == "audio.output" && ControlWidgets.output.offeredSizes == [.small, .medium, .large])
+        #expect(ControlWidgets.output.id == "audio.output" && ControlWidgets.output.offeredSizes == [.small, .medium])
 
         let data = try JSONEncoder().encode(WidgetCatalog(catalogVersion: 1, widgets: widgets))
-        let report = CatalogLoader.load(data, rendererLevel: 2)
+        let report = CatalogLoader.load(data, rendererLevel: ProtocolVersion.rendererLevel)
         #expect(report.catalogError == nil)
         for widget in report.widgets {
             guard case .ready = widget.status else { Issue.record("\(widget.id): \(widget.status)"); continue }

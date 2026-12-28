@@ -160,16 +160,16 @@ visible in every import.
 | AgentRuntime | `OperationHandler`, `AuditSink`, `SessionEnvironment` protocols (4.4) | ✓ | | BridgeProtocol, BridgeCore |
 | AgentServer | Sessions, router with audit layer, device registry, authorization, trusted networks, session environment | ✓ | | Shared packages, AgentRuntime, AgentStore, Network, Security, CryptoKit, AppKit, CoreGraphics, IOKit (session environment, hardware UUID) |
 | AgentHost | The Mac app's controller: identity and hardware binding, stores, server life cycle, pairing window, approvals, device list, QR code | ✓ | | BridgeProtocol, BridgeCore, BridgeSecurity, AgentRuntime, AgentStore, AgentServer, CoreImage, IOKit |
-| AgentMonitoring | macOS metric adapters, sampler, coalescing | ✓ | | BridgeProtocol, BridgeCore, AgentRuntime, IOKit |
+| AgentMonitoring | macOS metric adapters, sampler, coalescing | ✓ | | BridgeProtocol, BridgeCore, AgentRuntime, IOKit, AppKit (volume mount notifications), CoreFoundation (power source run loop) |
 | AgentCapabilities | Launch, audio, media keys, Shortcuts, developer tools | ✓ | | BridgeProtocol, BridgeCore, AgentRuntime, AppKit, CoreAudio, CoreGraphics, ApplicationServices |
 | AgentAutomation | Triggers, conditions, runner, manual macros, webhook listener | ✓ | | BridgeProtocol, BridgeCore, AgentRuntime, Network, CryptoKit |
 | AgentUSB | usbmuxd client and pipe management | ✓ | | Network, CryptoKit, BridgeSecurity |
 | AgentStore | Paired devices, grants, automations, dashboards, trusted networks, audit files; schema versions and migrations (4.15) | ✓ | | CryptoKit, Security |
 | AgentCatalog | Widget catalog, widget kinds and configuration schemas, dashboards, renderer-level fallbacks | ✓ | | BridgeProtocol, BridgeCore, AgentRuntime, AgentStore |
-| CompanionRenderer | Primitive views, binding resolver, layout of agent-defined dashboards | | ✓ | SwiftUI, Charts, BridgeProtocol, BridgeCore |
+| CompanionRenderer | Primitive views, binding resolver, layout of agent-defined dashboards | | ✓ | SwiftUI, Charts, UIKit and AppKit (dynamic colours, images), BridgeProtocol, BridgeCore |
 | CompanionStore | Catalog and dashboard cache per Mac, local preferences | | ✓ | BridgeProtocol, BridgeCore |
 | CompanionSession | Pairing client and the live session driver (runs `ConnectionMachine` over `BridgeTLS`) | | ✓ | BridgeProtocol, BridgeCore, BridgeSecurity, BridgeTransport, Network, Security |
-| CompanionHost | The companion app's controller: pairing from a scanned or pasted link, screens I1–I8 from the connection state, discovery, credentials | | ✓ | BridgeProtocol, BridgeCore, BridgeSecurity, BridgeDiscovery, CompanionSession, Network |
+| CompanionHost | The companion app's controller: pairing from a scanned or pasted link, screens I1–I8 from the connection state, discovery, credentials | | ✓ | BridgeProtocol, BridgeCore, BridgeSecurity, BridgeDiscovery, CompanionSession, CompanionRenderer, CompanionStore, Network, OSLog, CoreGraphics (resize geometry) |
 | IntegrationTests | End-to-end tests only: agent and companion in one process over TLS on loopback | tests | tests | Shared packages, AgentServer, CompanionSession |
 
 Foundation, Darwin, Dispatch, `os`, Observation and Synchronization are

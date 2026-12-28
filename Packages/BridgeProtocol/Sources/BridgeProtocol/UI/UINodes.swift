@@ -59,6 +59,9 @@ public indirect enum UINode: Sendable, Equatable {
         "stack", "grid", "text", "value", "gauge", "chart", "button", "slider", "toggle",
         "list", "picker", "progress", "badge", "symbol",
     ]
+
+    /// Every primitive this build draws, sent in `session.hello`.
+    public static let supportedTypes: Set<String> = level1Types.union(["artwork"])
 }
 
 extension UINode: Codable {

@@ -46,22 +46,29 @@ struct MonitoringWidgetsTests {
     }
 
     @Test func widgetsCarryTheirMetadataAndValidate() throws {
+        // Decision log "Large cards" (2026-12-26).
+        let sizes: [String: [WidgetSize]] = [
+            "cpu.overview": [.medium, .large], "memory.overview": [.medium], "network.overview": [.small, .medium, .large],
+            "disk.overview": [.small, .medium], "power.overview": [.small, .medium],
+        ]
         for widget in MonitoringWidgets.all {
             #expect(widget.summary?.isEmpty == false && widget.symbol?.isEmpty == false, "\(widget.id)")
-            #expect(widget.offeredSizes == [.small, .medium, .large], "\(widget.id)")
-            #expect(Set(widget.layouts?.keys.map { $0 } ?? []) == ["small", "medium", "large"], "\(widget.id)")
+            #expect(widget.offeredSizes == sizes[widget.id], "\(widget.id)")
+            #expect(Set(widget.layouts?.keys.map { $0 } ?? []) == Set(widget.offeredSizes.map(\.rawValue)), "\(widget.id)")
         }
         let data = try JSONEncoder().encode(WidgetCatalog(catalogVersion: 1, widgets: MonitoringWidgets.all))
-        let report = CatalogLoader.load(data, rendererLevel: 2)
+        let report = CatalogLoader.load(data, rendererLevel: ProtocolVersion.rendererLevel)
         #expect(report.catalogError == nil)
         for widget in report.widgets {
             guard case .ready = widget.status else { Issue.record("\(widget.id): \(widget.status)"); continue }
             // Disk's layouts name metrics with "$config.volume" (substituted on the iPhone).
             #expect(!widget.warnings.contains { $0.contains("ignored") }, "\(widget.id): \(widget.warnings)")
         }
-        // Level 1 draws root, which uses no level-2 features.
-        let level1 = CatalogLoader.load(data, rendererLevel: 1)
-        #expect(level1.widgets.allSatisfy { if case .ready = $0.status { true } else { false } })
+        // Older companions draw every widget too: its root, or its fallback
+        // when it needs a newer renderer.
+        for level in 1..<ProtocolVersion.rendererLevel {
+            #expect(CatalogLoader.load(data, rendererLevel: level).widgets.allSatisfy { $0.node(for: .medium) != nil }, "level \(level)")
+        }
     }
 }
 
@@ -87,6 +94,6 @@ struct BatteryDetailTests {
     @Test func smallBatteryHasNoTimeRows() throws {
         let small = try #require(MonitoringWidgets.power.layouts?["small"])
         let json = String(decoding: try JSONEncoder().encode(small), as: UTF8.self)
-        #expect(json.contains("power.detail") && !json.contains("power.timeToFull"))
+        #expect(json.contains("power.statusDetailCompact") && !json.contains("power.timeToFull"))
     }
 }
