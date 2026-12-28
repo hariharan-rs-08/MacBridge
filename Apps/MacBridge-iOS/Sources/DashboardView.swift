@@ -32,6 +32,7 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
     @ViewBuilder let header: () -> Header
     /// The Mac's name and status, at the top of the iPad sidebar (P19Activity).
     @ViewBuilder let sidebarHeader: () -> SidebarHeader
+    @Environment(AlertReadState.self) private var readState
     @State private var addingWidget = false
     @State private var naming: NamePrompt?
     /// New Page or Edit Page (design S23).
@@ -501,8 +502,7 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
 
     /// Alerts not yet read on this device: the badge on More (S06Activity).
     private var unreadAlerts: Int {
-        let state = AlertReadState.shared
-        return controller.automations.alerts.filter { !state.read.contains($0.id) && !state.deleted.contains($0.id) }.count
+        controller.automations.alerts.filter { !readState.read.contains($0.id) && !readState.deleted.contains($0.id) }.count
     }
 
     private var pageDeleteTitle: Text {

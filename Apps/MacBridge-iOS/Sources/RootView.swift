@@ -6,6 +6,8 @@ struct RootView: View {
     let controller: CompanionController
     /// `-demo` screenshots ignore `macbridge://` so the sample screen stays put.
     var acceptsExternalLinks = true
+    /// Which alerts were read here: the badge and the Alerts screen share it.
+    @State private var alertReadState = AlertReadState()
     @State private var scanning = false
     @State private var showingSettings = false
     @State private var showingAutomations = false
@@ -22,6 +24,7 @@ struct RootView: View {
 
     var body: some View {
         presented
+            .environment(alertReadState)
             .appColour(appColourChoice)
             .preferredColorScheme(appearance.colorScheme)
     }

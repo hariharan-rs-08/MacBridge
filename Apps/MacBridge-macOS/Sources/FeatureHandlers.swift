@@ -20,7 +20,7 @@ enum FeatureHandlers {
 
     @MainActor
     static func register(with controller: AgentController, controls settings: ControlSettingsStore, developer: DeveloperSettingsStore,
-                         webhooks: WebhookStore) -> AutomationEngine {
+                         webhooks: WebhookStore, webhookRunner: WebhookRunner) -> AutomationEngine {
         let metrics = MetricsHub()
         controller.register(metrics)
         // Plugging in or unplugging shows on the iPhone at once, not at the next sample.
@@ -66,7 +66,7 @@ enum FeatureHandlers {
             guard let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier else { return }
             Task { await engine.appLaunched(id) }
         }
-        WebhookRunner.shared.configure(engine: engine, store: webhooks)
+        webhookRunner.configure(engine: engine, store: webhooks)
 
         do {
             let catalog = try CatalogHandler(widgets: MonitoringWidgets.all + ControlWidgets.all + DeveloperWidgets.all
@@ -86,7 +86,6 @@ enum FeatureHandlers {
 /// Starts and stops the webhook listener as the settings change (docs 6.9).
 @MainActor
 final class WebhookRunner {
-    static let shared = WebhookRunner()
     private var listener: WebhookListener?
 
     func configure(engine: AutomationEngine, store: WebhookStore) {

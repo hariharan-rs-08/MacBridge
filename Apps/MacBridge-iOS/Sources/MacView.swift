@@ -184,6 +184,7 @@ private struct PageStatusChip: View {
     let controller = demoController(editing: false)
     MacView(controller: controller, screen: .connected(.wifi),
             more: MoreActions(automations: {}, alerts: {}, settings: {}), scan: {})
+        .environment(AlertReadState(defaults: UserDefaults(suiteName: "preview") ?? .standard))
         .appColour(.macBridge)
 }
 
@@ -191,6 +192,7 @@ private struct PageStatusChip: View {
     let controller = demoController(editing: true)
     MacView(controller: controller, screen: .connected(.wifi),
             more: MoreActions(automations: {}, alerts: {}, settings: {}), scan: {})
+        .environment(AlertReadState(defaults: UserDefaults(suiteName: "preview") ?? .standard))
         .appColour(.macBridge)
 }
 #endif

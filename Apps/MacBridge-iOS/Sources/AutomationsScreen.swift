@@ -424,7 +424,6 @@ struct DayGroup<Item: Identifiable>: Identifiable {
 @MainActor
 @Observable
 final class AlertReadState {
-    static let shared = AlertReadState()
     private(set) var read: Set<UUID>
     private(set) var deleted: Set<UUID>
     @ObservationIgnored private let defaults: UserDefaults
@@ -469,12 +468,13 @@ final class AlertReadState {
 /// FR-11 6a: the Mac's alerts.
 struct AlertsScreen: View {
     let model: AutomationsModel
+    @Environment(AlertReadState.self) private var readState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isTabRoot) private var isTabRoot
 
     var body: some View {
         NavigationStack {
-            AlertsList(alerts: model.alerts, state: .shared)
+            AlertsList(alerts: model.alerts, state: readState)
                 .toolbar {
                     if !isTabRoot { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
                 }
@@ -633,6 +633,6 @@ private enum Sample {
 }
 
 #Preview("No alerts") {
-    NavigationStack { AlertsList(alerts: [], state: .shared) }
+    NavigationStack { AlertsList(alerts: [], state: AlertReadState(defaults: UserDefaults(suiteName: "preview") ?? .standard)) }
         .appColour(.macBridge)
 }

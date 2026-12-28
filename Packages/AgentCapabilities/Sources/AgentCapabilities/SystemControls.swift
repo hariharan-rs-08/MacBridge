@@ -177,45 +177,58 @@ public struct RunningApp: Sendable, Equatable {
     }
 }
 
-/// What the agent can do to the Mac: the narrow adapters of docs 4.7 step 9.
-/// `MacSystemControls` is the real one; tests use `FakeSystemControls`.
-public protocol SystemControls: Sendable {
+// What the agent can do to the Mac: the narrow adapters of docs 4.7 step 9,
+// one per area, so a caller asks only for what it uses.
+
+public protocol AudioControlling: Sendable {
     func audioState() -> AudioState
     func setVolume(_ percent: Double) throws(ControlError)
     func setMute(_ muted: Bool) throws(ControlError)
     func setOutput(_ id: String) throws(ControlError)
     /// Sets one output's volume (0–100), current or not.
     func setDeviceVolume(_ id: String, _ percent: Double) throws(ControlError)
+}
 
+public protocol MediaControlling: Sendable {
+    /// Media keys need the Accessibility permission.
     var accessibilityTrusted: Bool { get }
     /// Asks macOS to show its Accessibility prompt (at most once per launch).
     func requestAccessibility()
     func press(_ key: MediaKey) throws(ControlError)
-
-    func appName(bundleID: String) -> String?
-    func launch(bundleID: String) async throws(ControlError)
-    /// Regular (Dock) apps only.
-    func runningApps() -> [RunningApp]
-    /// The app's icon as a 96 px PNG (Open Apps, Running Apps), nil when
-    /// the app isn't installed.
-    func appIcon(bundleID: String) -> Data?
-    func quit(bundleID: String, force: Bool) throws(ControlError)
-
-    func isInstalled(bundleID: String) -> Bool
     func mediaAppCommand(bundleID: String, command: MediaKey) async throws(ControlError)
     /// The song in Music or Spotify, asking only apps that are running; nil when neither plays one.
     func nowPlaying() async -> NowPlaying?
     /// The current song's album cover (system Now Playing only).
     func nowPlayingArtwork() async -> NowPlayingArtwork?
+}
+
+public protocol AppControlling: Sendable {
+    func appName(bundleID: String) -> String?
+    func isInstalled(bundleID: String) -> Bool
+    func launch(bundleID: String) async throws(ControlError)
+    /// Regular (Dock) apps only.
+    func runningApps() -> [RunningApp]
     /// True while an app with this bundle ID runs.
     func isRunning(bundleID: String) -> Bool
+    /// The app's icon as a 96 px PNG (Open Apps, Running Apps), nil when
+    /// the app isn't installed.
+    func appIcon(bundleID: String) -> Data?
+    func quit(bundleID: String, force: Bool) throws(ControlError)
+}
 
+public protocol ShortcutRunning: Sendable {
     func shortcutNames() async -> [String]
     func runShortcut(_ name: String) async throws(ControlError)
+}
 
+public protocol ControlChangeReporting: Sendable {
     /// Fires when audio devices, volume or running apps change.
     var changes: AsyncStream<Void> { get }
 }
+
+/// Everything the control deck uses. `MacSystemControls` is the real one;
+/// tests use `FakeSystemControls`.
+public typealias SystemControls = AudioControlling & MediaControlling & AppControlling & ShortcutRunning & ControlChangeReporting
 
 /// For tests and previews: records what was asked.
 public final class FakeSystemControls: SystemControls, @unchecked Sendable {
@@ -324,9 +337,12 @@ public final class FakeSystemControls: SystemControls, @unchecked Sendable {
     }
 }
 
-extension SystemControls {
+extension MediaControlling {
     public func nowPlayingArtwork() async -> NowPlayingArtwork? { nil }
+    public func requestAccessibility() {}
+}
+
+extension AppControlling {
     public func appIcon(bundleID: String) -> Data? { nil }
     public func isRunning(bundleID: String) -> Bool { runningApps().contains { $0.bundleID == bundleID } }
-    public func requestAccessibility() {}
 }

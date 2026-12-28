@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let controlSettings = ControlSettingsStore()
     let developerSettings = DeveloperSettingsStore()
     let webhooks = WebhookStore()
+    let webhookRunner = WebhookRunner()
     var automations: AutomationEngine?
     var usb: USBBridge?
     lazy var windows = WindowPresenter(controller: controller, controls: controlSettings, developer: developerSettings)
@@ -35,7 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Log.app.notice("MacBridge \(AppDelegate.version, privacy: .public) launched")
-        let engine = FeatureHandlers.register(with: controller, controls: controlSettings, developer: developerSettings, webhooks: webhooks)
+        let engine = FeatureHandlers.register(with: controller, controls: controlSettings, developer: developerSettings, webhooks: webhooks,
+                                              webhookRunner: webhookRunner)
         automations = engine
         windows.automations = (engine, webhooks)
         startUSB()

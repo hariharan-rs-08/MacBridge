@@ -51,7 +51,7 @@ public final class AgentController {
         public var storeKey: any StoreKeyProvider
         public var clock: any BridgeClock
         public var environment: any SessionEnvironment
-        public var audit: any AuditSink
+        public var audit: any AuditReading
         public var agentName: String
         public var agentVersion: String
         public var port: UInt16
@@ -61,7 +61,7 @@ public final class AgentController {
         public var networks: any NetworkProvider
 
         public init(folder: URL, identityStore: any IdentityStore, identityLabel: String, storeKey: any StoreKeyProvider,
-                    clock: any BridgeClock, environment: any SessionEnvironment, audit: any AuditSink,
+                    clock: any BridgeClock, environment: any SessionEnvironment, audit: any AuditReading,
                     agentName: String, agentVersion: String, port: UInt16, advertise: Bool,
                     addresses: @escaping @Sendable () -> [String], hardwareUUID: @escaping @Sendable () -> String?,
                     networks: any NetworkProvider = FixedNetworkProvider(FixedNetworkProvider.home)) {
@@ -108,10 +108,10 @@ public final class AgentController {
         }
     }
     public private(set) var devices: [DeviceRow] = []
-    public private(set) var pairing: PairingWindow?
-    public private(set) var pendingApprovals: [PendingApproval] = []
+    public var pairing: PairingWindow? { pairingDesk.window }
+    public var pendingApprovals: [PendingApproval] { pairingDesk.approvals }
     /// Why the last "Pair a device" couldn't open a window.
-    public private(set) var pairingProblem: String?
+    public var pairingProblem: String? { pairingDesk.problem }
     /// Set when `devices.json` couldn't be used (UX: "devices need pairing again").
     public private(set) var storeProblem: String?
     /// Set when the Mac's hardware changed and a new identity was made (6.10).
@@ -121,19 +121,20 @@ public final class AgentController {
     public private(set) var keyStorage: KeyStorage?
     public var holdsActivity: Bool { activity != nil }
     /// Trusted networks and the "Share on every network" switch (ADR-019, UX M7).
-    public private(set) var trust: NetworkTrust?
+    public var trust: NetworkTrust? { networkTrust.trust }
     /// The network the Mac is on now, and its trusted entry if any.
     public private(set) var currentNetwork: ObservedNetwork?
-    public var currentTrustedNetwork: TrustedNetwork? { currentNetwork.flatMap { trust?.trusted($0) } }
+    public var currentTrustedNetwork: TrustedNetwork? { currentNetwork.flatMap(networkTrust.entry(for:)) }
     public var agentName: String { dependencies.agentName }
 
     public let dependencies: Dependencies
+    private let pairingDesk: PairingDesk
+    private let networkTrust: NetworkTrustStore
+    private let lockedScreen: LockedScreenSettings
     public private(set) var server: AgentServer?
     private var registry: PersistentDeviceRegistry?
-    private var pairingCoordinator: PairingCoordinator?
     private var identity: DeviceIdentity?
     private var eventsTask: Task<Void, Never>?
-    private var pairingTimer: Task<Void, Never>?
     /// Handlers the app registers; re-registered on every (re)start.
     private var handlers: [any OperationHandler] = []
     /// Called with each new server (e.g. the automation engine needs its router).
@@ -148,15 +149,14 @@ public final class AgentController {
     private var grantRequests: GrantRequests?
     /// Permission requests from devices waiting for the Mac user.
     public private(set) var pendingGrantRequests: [GrantRequestEvent] = []
-    /// The Mac user's "allowed while locked" switches (requirements 2.4).
-    public private(set) var lockedSettings: [String: Bool] = [:]
-    private var settingsStore: VersionedStore<[String: Bool]>?
-    private var trustStore: VersionedStore<NetworkTrust>?
     /// Held while a device is connected so App Nap doesn't slow the agent (4.17).
     private var activity: NSObjectProtocol?
 
     public init(dependencies: Dependencies) {
         self.dependencies = dependencies
+        pairingDesk = PairingDesk(macName: dependencies.agentName)
+        networkTrust = NetworkTrustStore(folder: dependencies.folder, key: dependencies.storeKey)
+        lockedScreen = LockedScreenSettings(folder: dependencies.folder, key: dependencies.storeKey)
     }
 
     public func register(_ handler: any OperationHandler) {
@@ -183,7 +183,7 @@ public final class AgentController {
         sharing = .starting
         do {
             try prepareIdentity()
-            loadTrust()
+            networkTrust.load()
             // ADR-019: listen only on a trusted network, bound to its interface.
             currentNetwork = await dependencies.networks.current()
             guard let network = currentNetwork else {
@@ -192,14 +192,14 @@ public final class AgentController {
                 sharing = .offline
                 return
             }
-            guard trust?.isTrusted(network) == true else {
-                Log.network.notice("Network \(self.summary(of: network), privacy: .public) isn't trusted; serving USB only")
+            guard networkTrust.isTrusted(network) else {
+                Log.network.notice("Network \(self.networkTrust.summary(of: network), privacy: .public) isn't trusted; serving USB only")
                 try await startUSBOnly()
                 sharing = .untrustedNetwork
                 return
             }
-            let everyNetwork = trust?.shareOnEveryNetwork == true
-            Log.network.info("Network \(self.summary(of: network), privacy: .public) trusted\(everyNetwork ? " (share on every network)" : "", privacy: .public)")
+            let everyNetwork = networkTrust.sharesOnEveryNetwork
+            Log.network.info("Network \(self.networkTrust.summary(of: network), privacy: .public) trusted\(everyNetwork ? " (share on every network)" : "", privacy: .public)")
             let interface = everyNetwork ? nil : await dependencies.networks.interface(named: network.interfaceName)
             if !everyNetwork, interface == nil {
                 Log.network.error("Interface \(network.interfaceName, privacy: .public) not found in the current path; listening on every interface")
@@ -238,70 +238,29 @@ public final class AgentController {
 
     // MARK: - Trusted networks (ADR-019, UX M2/M7)
 
-    private func loadTrust() {
-        guard trust == nil else { return }
-        let store = VersionedStore<NetworkTrust>(name: "networks", folder: dependencies.folder, schemaVersion: 1,
-                                                 signer: dependencies.storeKey)
-        trustStore = store
-        do {
-            trust = try store.load()?.value ?? .fresh()
-            Log.network.info("Loaded \(self.trust?.networks.count ?? 0, privacy: .public) trusted networks; share on every network: \(self.trust?.shareOnEveryNetwork ?? false, privacy: .public)")
-        } catch {
-            // An edited networks.json is refused (moved to Quarantine): start
-            // with no trusted networks rather than trusting what it said.
-            trust = .fresh()
-            Log.network.error("Trusted networks couldn't be loaded (\(String(describing: error), privacy: .public)); starting with none")
-        }
-    }
-
-    private func saveTrust() {
-        guard let trust, let store = trustStore else { return }
-        let revision = ((try? store.load())?.revision ?? 0) + 1
-        do {
-            try store.save(trust, revision: revision)
-        } catch {
-            Log.network.error("Saving trusted networks failed: \(String(describing: error), privacy: .public)")
-        }
-    }
-
-    /// Interface, type, router readability and a short fingerprint prefix;
-    /// never the router's hardware address.
-    private func summary(of network: ObservedNetwork) -> String {
-        let fingerprint = trust.map { String(network.fingerprint(salt: $0.salt).prefix(8)) } ?? "?"
-        return "\(network.interfaceName) \(network.interfaceType) \(network.subnet), router \(network.certain ? "read" : "unreadable"), fp \(fingerprint)"
-    }
-
     /// UX M2 "Share on this network" (also done by pairing, ADR-019).
     public func trustCurrentNetwork() async {
-        loadTrust()
+        networkTrust.load()
         if currentNetwork == nil { currentNetwork = await dependencies.networks.current() }
         guard let network = currentNetwork else {
             Log.network.error("Can't trust the current network: the Mac isn't on one")
             return
         }
-        trust?.trust(network)
-        Log.network.notice("Trusted network \(self.summary(of: network), privacy: .public)")
-        saveTrust()
+        networkTrust.add(network)
         if sharing == .untrustedNetwork { await start() }
     }
 
     public func removeTrustedNetwork(_ fingerprint: String) async {
-        Log.network.notice("Removing trusted network fp \(fingerprint.prefix(8), privacy: .public)")
-        trust?.remove(fingerprint)
-        saveTrust()
+        networkTrust.remove(fingerprint)
         await networkChanged()
     }
 
     public func renameTrustedNetwork(_ fingerprint: String, to label: String) {
-        Log.network.info("Renaming trusted network fp \(fingerprint.prefix(8), privacy: .public) to \(label)")
-        trust?.rename(fingerprint, to: label)
-        saveTrust()
+        networkTrust.rename(fingerprint, to: label)
     }
 
     public func setShareOnEveryNetwork(_ on: Bool) async {
-        Log.network.notice("Share on every network: \(on, privacy: .public)")
-        trust?.shareOnEveryNetwork = on
-        saveTrust()
+        networkTrust.setSharesOnEveryNetwork(on)
         await networkChanged()
     }
 
@@ -316,7 +275,6 @@ public final class AgentController {
         }
     }
 
-    /// A path change: serve, or stop, according to the new network's trust.
     /// The loopback port USB pipes are spliced into (ADR-016).
     public var usbBridgePort: UInt16? { server?.loopbackPort }
 
@@ -326,18 +284,19 @@ public final class AgentController {
         return record.usbLinkKey
     }
 
+    /// A path change: serve, or stop, according to the new network's trust.
     public func networkChanged() async {
         for hook in onEvent { await hook("networkChanged") }
         switch sharing {
         case .on, .untrustedNetwork, .offline, .failed:
             let previous = currentNetwork
             let now = await dependencies.networks.current()
-            let stillTrusted = now.map { trust?.isTrusted($0) == true } ?? false
+            let stillTrusted = now.map(networkTrust.isTrusted) ?? false
             if case .on = sharing, now == previous, stillTrusted {
                 Log.network.debug("Network path changed; same trusted network, listener kept")
                 return
             }
-            Log.network.notice("Network changed: \(previous.map { self.summary(of: $0) } ?? "none", privacy: .public) -> \(now.map { self.summary(of: $0) } ?? "none", privacy: .public), trusted \(stillTrusted, privacy: .public); restarting sharing")
+            Log.network.notice("Network changed: \(previous.map { self.networkTrust.summary(of: $0) } ?? "none", privacy: .public) -> \(now.map { self.networkTrust.summary(of: $0) } ?? "none", privacy: .public), trusted \(stillTrusted, privacy: .public); restarting sharing")
             if server != nil { await stopServer(.restarting) }
             sharing = .off
             await start()
@@ -394,57 +353,30 @@ public final class AgentController {
 
     private func prepareIdentity() throws {
         if identity != nil { return }
-        let store = VersionedStore<AgentRecord>(name: "agent", folder: dependencies.folder, schemaVersion: 1)
-        let currentHardware = dependencies.hardwareUUID()
-        if currentHardware == nil { Log.identity.error("Hardware UUID unavailable; hardware binding can't be checked") }
-        var record: AgentRecord?
-        do {
-            record = try store.load()?.value
-        } catch {
-            Log.identity.error("agent.json couldn't be loaded: \(String(describing: error), privacy: .public)")
-        }
-        var existing = try dependencies.identityStore.load(label: dependencies.identityLabel)
-
-        // 6.10: a different Mac (restored backup, Migration Assistant) gets a
-        // new identity, and its paired devices must pair again.
-        if let saved = record?.hardwareUUID, let currentHardware, saved != currentHardware {
-            Log.identity.notice("Hardware changed since the identity was made; renewing it, paired devices must pair again")
-            dependencies.identityStore.delete(label: dependencies.identityLabel)
-            existing = nil
-            record = nil
-            identityRenewed = true
-            do {
-                try FileManager.default.removeItem(at: dependencies.folder.appendingPathComponent("devices.json"))
-            } catch CocoaError.fileNoSuchFile {
-                // nothing to remove
-            } catch {
-                Log.identity.error("Removing the old device list failed: \(String(describing: error), privacy: .public)")
-            }
-        }
-        if record == nil || existing == nil {
-            if existing == nil {
-                existing = try dependencies.identityStore.create(label: dependencies.identityLabel,
-                                                                 commonName: "MacBridge \(dependencies.agentName)",
-                                                                 preferSecureEnclave: true)
-            }
-            record = AgentRecord(agentID: record?.agentID ?? UUID(), hardwareUUID: currentHardware)
-            do {
-                try store.save(record!, revision: 1)
-            } catch {
-                Log.identity.error("Saving agent.json failed: \(String(describing: error), privacy: .public)")
-            }
-        }
-        Log.identity.info("Agent \(record!.agentID.uuidString, privacy: .public) ready, key in \(existing!.storage.rawValue, privacy: .public)")
-        identity = existing
-        agentID = record!.agentID
-        agentPin = existing!.pin
-        keyStorage = existing!.storage
+        let loaded = try AgentIdentityLoader(folder: dependencies.folder, store: dependencies.identityStore, label: dependencies.identityLabel,
+                                             commonName: "MacBridge \(dependencies.agentName)", hardwareUUID: dependencies.hardwareUUID()).load()
+        if loaded.renewed { identityRenewed = true }
+        identity = loaded.identity
+        agentID = loaded.agentID
+        agentPin = loaded.identity.pin
+        keyStorage = loaded.identity.storage
     }
 
     /// USB is never affected by network trust (ADR-019, docs 7.4): with no
     /// trusted network the server runs with only its loopback listener.
     private func startUSBOnly() async throws {
         try await startServer(on: nil, network: false)
+    }
+
+    private func deviceRegistry() async -> PersistentDeviceRegistry {
+        if let registry { return registry }
+        let registry = PersistentDeviceRegistry(folder: dependencies.folder, key: dependencies.storeKey)
+        self.registry = registry
+        if let problem = await registry.loadProblem {
+            storeProblem = Self.describe(problem)
+            Log.devices.error("Device list problem shown to the user: \(String(describing: problem), privacy: .public)")
+        }
+        return registry
     }
 
     private func startServer(on interface: NWInterface?, network: Bool = true) async throws {
@@ -460,20 +392,8 @@ public final class AgentController {
             Log.controller.fault("startServer called without an identity")
             return
         }
-        if registry == nil {
-            let registry = PersistentDeviceRegistry(folder: dependencies.folder, key: dependencies.storeKey)
-            self.registry = registry
-            if let problem = await registry.loadProblem {
-                storeProblem = Self.describe(problem)
-                Log.devices.error("Device list problem shown to the user: \(String(describing: problem), privacy: .public)")
-            }
-        }
-        let registry = self.registry!
-        let coordinator = PairingCoordinator(agentID: agentID, agentPin: identity.pin, registry: registry,
-                                             clock: dependencies.clock) { [weak self] approval in
-            Task { @MainActor in self?.approvalArrived(approval) }
-        }
-        pairingCoordinator = coordinator
+        let registry = await deviceRegistry()
+        let coordinator = pairingDesk.serverStarting(agentID: agentID, pin: identity.pin, registry: registry, clock: dependencies.clock)
         var configuration = AgentConfiguration(agentID: agentID, agentName: dependencies.agentName,
                                                agentVersion: dependencies.agentVersion)
         configuration.port = dependencies.port
@@ -483,14 +403,13 @@ public final class AgentController {
                                  pairing: coordinator, clock: dependencies.clock, audit: dependencies.audit,
                                  environment: dependencies.environment)
         for handler in handlers { await server.router.register(handler) }
-        if grantRequests == nil {
-            grantRequests = GrantRequests(clock: dependencies.clock) { [weak self] event in
-                Task { @MainActor in self?.pendingGrantRequests.append(event) }
-            }
+        let requests = grantRequests ?? GrantRequests(clock: dependencies.clock) { [weak self] event in
+            Task { @MainActor in self?.pendingGrantRequests.append(event) }
         }
-        await server.router.register(grantRequests!)
-        loadLockedSettings()
-        for (permission, allowed) in lockedSettings {
+        grantRequests = requests
+        await server.router.register(requests)
+        lockedScreen.load()
+        for (permission, allowed) in lockedScreen.changed {
             await server.router.setAllowedWhileLocked(allowed, forPermission: PermissionID(rawValue: permission))
         }
         let port = network ? try await server.start() : 0
@@ -507,8 +426,7 @@ public final class AgentController {
 
     private func stopServer(_ reason: GoodbyeReason) async {
         Log.controller.info("Stopping server (\(reason.rawValue, privacy: .public))")
-        cancelPairing()
-        pendingApprovals = []
+        pairingDesk.serverStopping()
         eventsTask?.cancel()
         eventsTask = nil
         await server?.stop(reason)
@@ -524,31 +442,11 @@ public final class AgentController {
     public func beginPairing() async -> PairingWindow? {
         // ADR-019: pairing a device trusts the network the Mac is on.
         if sharing == .untrustedNetwork { await trustCurrentNetwork() }
-        guard case let .on(port) = sharing, let coordinator = pairingCoordinator, let agentID, let agentPin else {
+        guard case let .on(port) = sharing else {
             Log.pairing.error("Can't open a pairing window: sharing is \(String(describing: self.sharing), privacy: .public)")
             return nil
         }
-        let hosts = dependencies.addresses()
-        guard !hosts.isEmpty else {
-            Log.pairing.error("Can't open a pairing window: no usable local address")
-            pairingProblem = "This Mac isn't on a local network. Connect to Wi-Fi or Ethernet and try again."
-            return nil
-        }
-        pairingProblem = nil
-        let code = await coordinator.open()
-        let payload = PairingPayload(macName: dependencies.agentName, agentID: agentID, agentPin: agentPin,
-                                     hosts: hosts, port: port, code: code)
-        let lifetime = await coordinator.codeLifetime
-        let window = PairingWindow(link: payload.url.absoluteString, expiresAt: Date().addingTimeInterval(lifetime), hosts: hosts)
-        pairing = window
-        Log.pairing.notice("Pairing link ready: hosts [\(hosts.joined(separator: ", "), privacy: .public)], port \(port, privacy: .public), expires in \(Int(lifetime), privacy: .public) s")
-        pairingTimer?.cancel()
-        pairingTimer = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(lifetime))
-            guard !Task.isCancelled else { return }
-            self?.pairingExpired()
-        }
-        return window
+        return await pairingDesk.open(hosts: dependencies.addresses(), port: port)
     }
 
     // MARK: - Pairing over the USB cable (docs 7.4)
@@ -556,7 +454,7 @@ public final class AgentController {
     /// Which Mac this is, for an unpaired iPhone on the cable; nil while the
     /// agent isn't serving (paused, asleep, another user at the screen).
     public func usbPairingIdentity() -> (agentID: UUID, name: String)? {
-        guard server != nil, pairingCoordinator != nil, let agentID else { return nil }
+        guard server != nil, let agentID else { return nil }
         return (agentID, dependencies.agentName)
     }
 
@@ -565,70 +463,24 @@ public final class AgentController {
     /// Unlike the QR flow this doesn't trust the current network (ADR-019):
     /// the cable says nothing about it.
     public func usbPairingOffer() async -> String? {
-        guard server != nil, let coordinator = pairingCoordinator, let agentID, let agentPin else {
+        guard server != nil else {
             Log.pairing.error("USB pairing offer refused: the agent isn't serving")
             return nil
         }
-        let code: PairingCode
-        if let window = pairing, await coordinator.isOpen, let open = try? PairingPayload.parse(window.link) {
-            code = open.code
-            Log.pairing.info("USB pairing offer: using the open pairing window's code")
-        } else {
-            code = await coordinator.open()
-            Log.pairing.notice("USB pairing offer: opened a pairing window for the iPhone on the cable")
-        }
-        let port: UInt16
-        let hosts: [String]
-        if case let .on(listening) = sharing {
-            port = listening
-            hosts = dependencies.addresses()
-        } else {
-            port = dependencies.port      // Wi-Fi works once the network is trusted
-            hosts = []
-        }
-        let payload = PairingPayload(macName: dependencies.agentName, agentID: agentID, agentPin: agentPin,
-                                     hosts: hosts, port: port, code: code)
-        return payload.usbOfferLink
+        if case let .on(port) = sharing { return await pairingDesk.usbOffer(hosts: dependencies.addresses(), port: port) }
+        return await pairingDesk.usbOffer(hosts: [], port: dependencies.port)      // Wi-Fi works once the network is trusted
     }
 
-    public func cancelPairing() {
-        if pairing != nil { Log.pairing.info("Pairing window cancelled") }
-        pairingTimer?.cancel()
-        pairingTimer = nil
-        pairing = nil
-        if let coordinator = pairingCoordinator { Task { await coordinator.close() } }
-    }
-
-    private func pairingExpired() {
-        Log.pairing.notice("Pairing window expired")
-        pairing = nil
-    }
-
-    private func approvalArrived(_ approval: PendingApproval) {
-        Log.pairing.notice("Approval \(approval.id.uuidString, privacy: .public) waiting for the Mac user")
-        pendingApprovals.append(approval)
-        // The code was used: the QR code is no longer valid.
-        pairingTimer?.cancel()
-        pairing = nil
-    }
+    public func cancelPairing() { pairingDesk.cancel() }
 
     public func approve(_ id: UUID) async {
-        let approval = pendingApprovals.first { $0.id == id }
-        pendingApprovals.removeAll { $0.id == id }
-        let approved = await pairingCoordinator?.approve(id) ?? false
-        if approved {
-            Log.pairing.notice("Mac user approved \(id.uuidString, privacy: .public)")
-        } else {
-            Log.pairing.error("Approving \(id.uuidString, privacy: .public) failed: claim gone (timed out or server restarted) or key generation failed")
-        }
+        let (approved, approval) = await pairingDesk.approve(id)
         await audit("pairing.approve", outcome: approved ? "ok" : "failed", detail: approval.map { "\($0.platform) \($0.model)" })
         await refreshDevices()
     }
 
     public func reject(_ id: UUID) async {
-        pendingApprovals.removeAll { $0.id == id }
-        let rejected = await pairingCoordinator?.reject(id) ?? false
-        Log.pairing.notice("Mac user rejected \(id.uuidString, privacy: .public)\(rejected ? "" : " (no pending claim)", privacy: .public)")
+        await pairingDesk.reject(id)
         await audit("pairing.approve", outcome: "rejected")
     }
 
@@ -639,9 +491,7 @@ public final class AgentController {
     }
 
     /// The audit log, newest first (Mac app viewer).
-    public func auditEntries() -> [AuditEntry] {
-        (dependencies.audit as? FileAuditSink)?.entries() ?? []
-    }
+    public func auditEntries() async -> [AuditEntry] { await dependencies.audit.recent() }
 
     /// An automation owner's current grants (docs 6.8): the Mac user has
     /// everything; a device has its grants unless removed or revoked.
@@ -666,38 +516,14 @@ public final class AgentController {
 
     // MARK: - Allowed while locked (requirements 2.4)
 
-    public static let lockedDefaults: [PermissionID: Bool] = [
-        .metricsRead: true, .processesRead: true, .mediaControl: true, .developerStatusRead: true,
-        .applicationsLaunch: false, .shortcutsExecute: false, .processesSignal: false, .developerControl: false,
-    ]
+    public static var lockedDefaults: [PermissionID: Bool] { LockedScreenSettings.defaults }
 
-    public func allowedWhileLocked(_ permission: PermissionID) -> Bool {
-        lockedSettings[permission.rawValue] ?? Self.lockedDefaults[permission] ?? false
-    }
+    public func allowedWhileLocked(_ permission: PermissionID) -> Bool { lockedScreen.isAllowed(permission) }
 
     public func setAllowedWhileLocked(_ permission: PermissionID, _ allowed: Bool) async {
-        loadLockedSettings()
-        lockedSettings[permission.rawValue] = allowed
-        Log.controller.notice("Allowed while locked: \(permission.rawValue, privacy: .public) = \(allowed, privacy: .public)")
-        do {
-            try settingsStore?.save(lockedSettings, revision: Int(Date().timeIntervalSince1970))
-        } catch {
-            Log.controller.error("Saving locked-screen settings failed: \(String(describing: error), privacy: .public)")
-        }
+        lockedScreen.set(permission, allowed)
         await server?.router.setAllowedWhileLocked(allowed, forPermission: permission)
         await audit("settings.allowedWhileLocked", outcome: allowed ? "on" : "off", detail: permission.rawValue)
-    }
-
-    private func loadLockedSettings() {
-        guard settingsStore == nil else { return }
-        let store = VersionedStore<[String: Bool]>(name: "locked", folder: dependencies.folder, schemaVersion: 1, signer: dependencies.storeKey)
-        settingsStore = store
-        do {
-            lockedSettings = try store.load()?.value ?? [:]
-        } catch {
-            lockedSettings = [:]
-            Log.controller.error("Locked-screen settings couldn't be loaded (\(String(describing: error), privacy: .public)); using defaults")
-        }
     }
 
     // MARK: - Devices (UX M5)

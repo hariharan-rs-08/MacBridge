@@ -315,7 +315,7 @@ struct AuditLogView: View {
             TableColumn("Detail") { Text($0.detail ?? "") }
         }
         .frame(width: 760, height: 420)
-        .task { entries = controller.auditEntries() }
+        .task { entries = await controller.auditEntries() }
     }
 
     private func deviceName(_ principal: String) -> String {

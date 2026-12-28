@@ -134,11 +134,18 @@ public protocol AuditSink: Sendable {
     func record(_ entry: AuditEntry) async
 }
 
+/// An audit log that can be shown (the Mac app's viewer).
+public protocol AuditReading: AuditSink {
+    /// The newest entries, newest first.
+    func recent() async -> [AuditEntry]
+}
+
 /// Keeps entries in memory; tests and the first slice.
-public actor InMemoryAuditSink: AuditSink {
+public actor InMemoryAuditSink: AuditReading {
     public private(set) var entries: [AuditEntry] = []
     public init() {}
     public func record(_ entry: AuditEntry) { entries.append(entry) }
+    public func recent() -> [AuditEntry] { entries.reversed() }
 }
 
 /// The Mac's session state (docs 4.17).
