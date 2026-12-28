@@ -14,7 +14,8 @@ public final class LiveWidgets: WidgetDataSource {
         didSet { historyWindow = Self.longestChart(in: report) }
     }
     public private(set) var problem: String?
-    private var samples: [String: MetricSample] = [:]
+    private let metrics = MetricStore()
+    private let states = StateStore()
     private var availableOperations: Set<String> = []
     private var pending: Set<String> = []
     /// The newest change waiting while the same operation is in flight
@@ -22,6 +23,10 @@ public final class LiveWidgets: WidgetDataSource {
     private var queued: [String: (action: ActionRef, value: ParamValue?, row: Row?, confirmed: Bool)] = [:]
     /// Agent time of the newest snapshot, and the offset to the agent clock.
     public private(set) var lastSnapshotAt: Date?
+    /// True once the newest values are older than `staleAfter`. A stored flag,
+    /// so the dashboard is drawn again when it changes and not every second.
+    public private(set) var valuesAreStale = false
+    @ObservationIgnored private var staleWatch: Task<Void, Never>?
     private var clockOffset: TimeInterval = 0
     private var session: (any WidgetSession)?
     /// Goes up on every `reset()`: an answer to a request made before it (for
@@ -40,15 +45,6 @@ public final class LiveWidgets: WidgetDataSource {
     public var placedWidgets: [DashboardWidget]? {
         didSet { if oldValue != placedWidgets { resubscribeIfNeeded() } }
     }
-    /// Agent state widgets bind to (`state.subscribe`), by path.
-    private var states: [String: StateItem] = [:] {
-        // The Mac now says what an action expected: show the Mac's state again.
-        didSet { if !expected.isEmpty { expected = expected.filter { states[$0.key] != $0.value.item } } }
-    }
-    /// Level 6: what actions just sent lead to (`ActionRef.expect`), shown
-    /// before the Mac reports it (Play becoming Pause at once).
-    private var expected: [String: (item: StateItem, generation: Int)] = [:]
-    @ObservationIgnored private var expectations = 0
     /// Operations that need the native confirmation sheet (docs 6.7).
     private var needsConfirmation: Set<String> = []
     /// An action waiting for the user's confirmation (UX I9).
@@ -105,9 +101,9 @@ public final class LiveWidgets: WidgetDataSource {
     public init() {}
 
     /// Draws the cached catalog for a Mac until the live one arrives.
-    func showCached(for agentID: UUID) {
+    func showCached(_ entry: CompanionCache.Entry?, for agentID: UUID) {
         self.agentID = agentID
-        guard report == nil, let entry = cache?.load(agentID), let definition = entry.catalogDefinition else { return }
+        guard report == nil, let entry, let definition = entry.catalogDefinition else { return }
         report = CatalogLoader.load(Data(definition.utf8), rendererLevel: CompanionRendererModule.rendererLevel)
         cachedVersion = entry.catalogVersion
         Log.widgets.info("Showing the cached catalog (version \(entry.catalogVersion ?? -1, privacy: .public), \(self.report?.widgets.count ?? 0, privacy: .public) widgets)")
@@ -186,13 +182,14 @@ public final class LiveWidgets: WidgetDataSource {
         metricsTask = nil
         stateTask?.cancel()
         stateTask = nil
-        states = [:]
-        expected = [:]
+        states.removeAll()
         session = nil
         report = nil
-        samples = [:]
-        levels = [:]
+        metrics.removeAll()
         cachedVersion = nil
+        staleWatch?.cancel()
+        staleWatch = nil
+        valuesAreStale = false
         lastSnapshotAt = nil
         clockOffset = 0
         subscribedGroups = []
@@ -218,8 +215,30 @@ public final class LiveWidgets: WidgetDataSource {
     /// (6 s with CPU on the dashboard, 90 s with only Battery).
     public func isStale(now: Date = Date()) -> Bool {
         guard let age = secondsSinceUpdate(now: now) else { return false }
-        return age > 3 * (subscribedGroups.map(SamplingProfile.balanced.interval(for:)).min() ?? 2)
+        return age > staleAfter
     }
+
+    private var staleAfter: TimeInterval { 3 * (subscribedGroups.map(SamplingProfile.balanced.interval(for:)).min() ?? 2) }
+
+    /// New values came: they are live, and one task waits for the moment they
+    /// no longer are.
+    private func watchStaleness() {
+        if valuesAreStale { valuesAreStale = false }
+        guard staleWatch == nil else { return }
+        staleWatch = Task { [weak self] in
+            while let left = self?.secondsUntilStale {
+                if left <= 0 {
+                    self?.valuesAreStale = true
+                    break
+                }
+                try? await Task.sleep(for: .seconds(left + 0.1))
+                if Task.isCancelled { return }
+            }
+            self?.staleWatch = nil
+        }
+    }
+
+    private var secondsUntilStale: TimeInterval? { secondsSinceUpdate().map { staleAfter - $0 } }
 
     // MARK: - State
 
@@ -287,7 +306,7 @@ public final class LiveWidgets: WidgetDataSource {
                 let snapshot = try await session.request(.stateSnapshot, StateSubscription(topics: topics.sorted()),
                                                          as: StateSnapshot.self)
                 guard epoch == self?.epoch else { return }
-                self?.states.merge(snapshot.values) { _, new in new }
+                self?.states.merge(snapshot.values)
             } catch {
                 Log.widgets.info("State refresh failed: \(String(describing: error), privacy: .public)")
             }
@@ -314,13 +333,13 @@ public final class LiveWidgets: WidgetDataSource {
             for await message in stream {
                 guard !Task.isCancelled else { return }
                 guard let snapshot = message.body(as: StateSnapshot.self) else { continue }
-                self?.states = snapshot.values
+                self?.states.replace(with: snapshot.values)
             }
         }
     }
 
     /// Test hook: applies a state snapshot as if it came from the Mac.
-    func applyState(_ snapshot: StateSnapshot) { states = snapshot.values }
+    func applyState(_ snapshot: StateSnapshot) { states.replace(with: snapshot.values) }
 
     // MARK: - Metrics
 
@@ -333,6 +352,7 @@ public final class LiveWidgets: WidgetDataSource {
         let groupList = groups.map(\.rawValue).sorted().joined(separator: ", ")
         Log.widgets.info("Metrics subscription: [\(groupList, privacy: .public)]")
         guard !groups.isEmpty else {
+            valuesAreStale = false
             lastSnapshotAt = nil        // no metric on the dashboard: no "Updated … ago"
             return
         }
@@ -349,28 +369,16 @@ public final class LiveWidgets: WidgetDataSource {
 
     func apply(_ snapshot: MetricsSnapshot) {
         lastSnapshotAt = snapshot.capturedAt
-        for value in snapshot.values {
-            guard value.availability == .available, let reading = value.value else { continue }
-            if case let .level(text) = reading {
-                levels[value.id] = text
-                continue
-            }
-            guard let number = reading.number else { continue }
-            var sample = samples[value.id] ?? MetricSample(value: number)
-            sample.record(number, at: snapshot.time(of: value.id), keeping: historyWindow)
-            samples[value.id] = sample
-        }
+        metrics.apply(snapshot, keeping: historyWindow)
+        watchStaleness()
     }
-
-    /// Text readings ("normal", "nominal") for badges.
-    private var levels: [String: String] = [:]
 
     // MARK: - WidgetDataSource
 
-    public func sample(for metric: String) -> MetricSample? { samples[metric] }
+    public func sample(for metric: String) -> MetricSample? { metrics.sample(metric) }
 
     public func state(for path: String) -> StateValue? {
-        if let item = expected[path]?.item ?? states[path] {
+        if let item = states[path] {
             return switch item {
             case let .number(value): .number(value)
             case let .bool(value): .bool(value)
@@ -378,7 +386,7 @@ public final class LiveWidgets: WidgetDataSource {
             case let .rows(rows): .rows(rows.map(Row.init))
             }
         }
-        return levels[path].map(StateValue.text)
+        return metrics.level(path).map(StateValue.text)
     }
 
     public func collection(for id: String) -> [Row] {
@@ -520,7 +528,7 @@ public final class LiveWidgets: WidgetDataSource {
             return
         }
         pending.insert(action.op)
-        let expectation = expect(action.expect)
+        let expectation = states.expect(action.expect)
         // A new action clears the last failure (S14Fail: "until the next action").
         for (key, state) in actionStates where state == .failed { actionStates[key] = nil }
         lastActionError = nil
@@ -543,37 +551,10 @@ public final class LiveWidgets: WidgetDataSource {
                 let message: String? = if case let .refused(wire) = error { wire.message } else { nil }
                 self.lastActionError = Self.failureSentence(action, row, macMessage: message, macName: self.macName)
                 self.setState(.failed, op, row)
-                self.dropExpectation(expectation)
+                self.states.drop(expectation)
             }
             self.finished(action.op)
         }
-    }
-
-    /// Shows `values` until the Mac agrees, the action fails or 4 s pass.
-    private func expect(_ values: [String: ParamValue]?) -> Int? {
-        guard let values, !values.isEmpty else { return nil }
-        expectations += 1
-        let generation = expectations
-        for (key, value) in values {
-            let item: StateItem = switch value {
-            case let .string(text): .text(text)
-            case let .number(number): .number(number)
-            case let .bool(flag): .bool(flag)
-            }
-            if states[key] != item { expected[key] = (item, generation) }
-        }
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(ActionRef.expectationSeconds))
-            self?.dropExpectation(generation)
-        }
-        return generation
-    }
-
-    private func dropExpectation(_ generation: Int?) {
-        guard let generation else { return }
-        let before = expected.count
-        expected = expected.filter { $0.value.generation != generation }
-        if expected.count != before { Log.widgets.debug("Expected state given up: showing the Mac's") }
     }
 
     private func finished(_ op: String) {

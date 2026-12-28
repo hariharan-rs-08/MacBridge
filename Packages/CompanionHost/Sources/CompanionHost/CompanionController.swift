@@ -436,8 +436,9 @@ public final class CompanionController {
         }
         widgets.reset()
         widgets.macName = mac.agentName
-        widgets.showCached(for: mac.agentID)
-        dashboards.showCached(for: mac.agentID)
+        let cached = await dependencies.cache.load(mac.agentID)
+        widgets.showCached(cached, for: mac.agentID)
+        dashboards.showCached(cached, for: mac.agentID)
         stateTask?.cancel()
         self.mac = mac
         do {

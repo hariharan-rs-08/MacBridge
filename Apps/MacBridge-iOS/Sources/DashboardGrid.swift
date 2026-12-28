@@ -80,17 +80,14 @@ struct DashboardGrid: View {
     private var animation: Animation? { reduceMotion ? nil : .snappy }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let stale = !connected || widgets.isStale(now: context.date)
-            VStack(alignment: .leading, spacing: 12) {
-                if page.widgets.isEmpty {
-                    emptyPage
-                } else {
-                    grid.environment(\.widgetsAreStale, stale)
-                }
-                if let error = widgets.lastActionError {
-                    ActionFailureLine(text: error)
-                }
+        VStack(alignment: .leading, spacing: 12) {
+            if page.widgets.isEmpty {
+                emptyPage
+            } else {
+                grid.environment(\.widgetsAreStale, !connected || widgets.valuesAreStale)
+            }
+            if let error = widgets.lastActionError {
+                ActionFailureLine(text: error)
             }
         }
         .sensoryFeedback(.selection, trigger: resize?.live)

@@ -4,8 +4,13 @@ import Foundation
 /// What a companion keeps per Mac so the dashboard shows at once, even
 /// before (or without) a connection (docs 4.10 read cache, 4.14 catalog
 /// cache). Nothing secret: credentials live in the Keychain.
-public struct CompanionCache: Sendable {
-    public let folder: URL
+///
+/// Files are read and written on its own queue, never on the main thread.
+/// Changes run in the order they were asked for, and `load` sees them.
+public actor CompanionCache {
+    public nonisolated let folder: URL
+    private let queue = DispatchSerialQueue(label: "macbridge.companion-cache", qos: .utility)
+    public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     public init(folder: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("MacBridgeCache", isDirectory: true)) {
@@ -47,7 +52,17 @@ public struct CompanionCache: Sendable {
         }
     }
 
-    public func update(_ agentID: UUID, _ change: (inout Entry) -> Void) {
+    /// Changes the Mac's entry, soon; the caller doesn't wait.
+    public nonisolated func update(_ agentID: UUID, _ change: @escaping @Sendable (inout Entry) -> Void) {
+        queue.async { self.assumeIsolated { $0.write(agentID, change) } }
+    }
+
+    /// Forgets the Mac's entry, soon.
+    public nonisolated func remove(_ agentID: UUID) {
+        queue.async { self.assumeIsolated { $0.delete(agentID) } }
+    }
+
+    private func write(_ agentID: UUID, _ change: (inout Entry) -> Void) {
         var entry = load(agentID) ?? Entry()
         change(&entry)
         entry.savedAt = Date()
@@ -73,7 +88,7 @@ public struct CompanionCache: Sendable {
         }
     }
 
-    public func remove(_ agentID: UUID) {
+    private func delete(_ agentID: UUID) {
         do {
             try FileManager.default.removeItem(at: file(agentID))
             Log.cache.info("Cache for agent \(agentID, privacy: .public) removed")

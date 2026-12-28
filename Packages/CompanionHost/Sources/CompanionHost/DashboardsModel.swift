@@ -48,9 +48,9 @@ public final class DashboardsModel {
     }
 
     /// Shows the cached dashboards for a Mac before the connection is up.
-    public func showCached(for agentID: UUID) {
+    public func showCached(_ entry: CompanionCache.Entry?, for agentID: UUID) {
         self.agentID = agentID
-        if dashboards.isEmpty, let entry = cache.load(agentID) {
+        if dashboards.isEmpty, let entry {
             Log.dashboards.info("Showing \(entry.dashboards.count, privacy: .public) cached dashboard(s)")
             dashboards = entry.dashboards
             loaded = !entry.dashboards.isEmpty

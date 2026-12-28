@@ -574,16 +574,33 @@ struct SpanGrid: Layout {
     var spacing: CGFloat
     var spans: [Int] = []
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    /// The rows measured last. SwiftUI measures and then places with the same
+    /// width; measuring every card again would double the work. A changed
+    /// card makes a new cache (`updateCache` calls `makeCache`).
+    struct Cache {
+        fileprivate var key: Key?
+        fileprivate var rows: [Row] = []
+    }
+
+    fileprivate struct Key: Equatable {
+        var width: CGFloat
+        var columns: Int
+        var spacing: CGFloat
+        var spans: [Int]
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let width = proposal.width ?? 360
-        let rows = arrange(width: width, subviews: subviews)
+        let rows = rows(width: width, subviews: subviews, cache: &cache)
         let height = rows.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(rows.count - 1, 0))
         return CGSize(width: width, height: height)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         var y = bounds.minY
-        for row in arrange(width: bounds.width, subviews: subviews) {
+        for row in rows(width: bounds.width, subviews: subviews, cache: &cache) {
             for item in row.items {
                 subviews[item.index].place(at: CGPoint(x: bounds.minX + item.x, y: y), anchor: .topLeading,
                                            proposal: ProposedViewSize(width: item.width, height: row.height))
@@ -592,7 +609,16 @@ struct SpanGrid: Layout {
         }
     }
 
-    private struct Row {
+    private func rows(width: CGFloat, subviews: Subviews, cache: inout Cache) -> [Row] {
+        let key = Key(width: width, columns: columns, spacing: spacing, spans: spans)
+        if cache.key != key {
+            cache.rows = arrange(width: width, subviews: subviews)
+            cache.key = key
+        }
+        return cache.rows
+    }
+
+    fileprivate struct Row {
         var items: [(index: Int, x: CGFloat, width: CGFloat)] = []
         var used = 0
         var height: CGFloat = 0
