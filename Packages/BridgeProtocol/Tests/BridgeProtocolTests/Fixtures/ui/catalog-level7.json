@@ -1,0 +1,19 @@
+{
+  "catalogVersion": 7,
+  "widgets": [
+    {
+      "id": "apps.running",
+      "minRendererLevel": 1,
+      "title": "Running Apps",
+      "root": {
+        "type": "list", "bind": { "collection": "apps.running" },
+        "row": { "type": "stack", "axis": "horizontal", "children": [
+          { "type": "value", "bind": { "item": "label" }, "format": "number" },
+          { "type": "button", "label": "Quit", "role": "destructive", "progressLabel": "Quitting…",
+            "action": { "op": "processes.quit", "params": { "bundleID": "$item.id" }, "failureText": "Couldn’t quit {label}." } },
+          { "type": "button", "label": "Hide", "role": "from-a-newer-mac", "action": { "op": "apps.hide" } }
+        ] }
+      }
+    }
+  ]
+}

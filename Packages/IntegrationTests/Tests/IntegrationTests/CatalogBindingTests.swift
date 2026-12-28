@@ -35,4 +35,18 @@ struct CatalogBindingTests {
             }
         }
     }
+
+    /// Buttons that show their progress say what they do in the definition
+    /// (level 7): the iPhone needs no table of operations and labels.
+    @Test(arguments: widgets)
+    func buttonsCarryTheirMeaning(_ widget: WidgetDefinition) {
+        func check(_ node: UINode, inRow: Bool) {
+            if case let .button(button) = node, inRow || button.iconOnly != true {
+                #expect(button.role != nil && button.progressLabel != nil && button.action.failureText != nil, "\(widget.id): \(button.label)")
+            }
+            let list = if case .list = node { true } else { false }
+            for child in node.children { check(child, inRow: inRow || list) }
+        }
+        for tree in [widget.root] + [widget.fallback].compactMap(\.self) + (widget.layouts ?? [:]).values { check(tree, inRow: false) }
+    }
 }

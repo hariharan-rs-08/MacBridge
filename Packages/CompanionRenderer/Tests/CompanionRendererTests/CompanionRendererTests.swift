@@ -26,3 +26,14 @@ import Testing
     #expect(Formatting.level(10, nil) == .normal)
     #expect(Formatting.string(0, .bytes).contains("0"))
 }
+
+/// Level 7: the Mac's role and progress text win over the guesses, which
+/// only older Mac apps need.
+@MainActor
+@Test func theMacSaysWhatAButtonMeans() {
+    let quit = ButtonNode(label: "Beenden", action: ActionRef(op: "apps.close"), role: .destructive, progressLabel: "Wird beendet…")
+    #expect(ButtonView.isDestructive(quit) && ButtonView.progressText(quit) == "Wird beendet…")
+    #expect(!ButtonView.isDestructive(ButtonNode(label: "Stop", action: ActionRef(op: "timer.stop"), role: .standard)))
+    let old = ButtonNode(label: "Quit", action: ActionRef(op: "processes.quit"))
+    #expect(ButtonView.isDestructive(old) && ButtonView.progressText(old) == "Quitting…")
+}

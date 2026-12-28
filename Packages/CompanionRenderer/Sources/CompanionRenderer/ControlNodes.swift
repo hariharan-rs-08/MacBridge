@@ -7,13 +7,20 @@ struct ButtonView: View {
     let row: Row?
     @Environment(\.appColour) private var appColour
 
-    /// Red means something stops, closes or is deleted (D6).
+    /// Red means something stops, closes or is deleted (D6). The Mac says so
+    /// (`ButtonNode.role`, level 7); these guess it for older Mac apps.
     static let destructiveOperations: Set<String> = ["processes.quit", "developer.simulators.shutdown"]
     static let destructiveWords: Set<String> = ["quit", "force quit", "shut down", "stop", "delete", "remove", "eject"]
 
-    private var isDestructive: Bool {
-        Self.destructiveOperations.contains(node.action.op) || Self.destructiveWords.contains(node.label.lowercased())
+    static func isDestructive(_ node: ButtonNode) -> Bool {
+        if let role = node.role { return role == .destructive }
+        return destructiveOperations.contains(node.action.op) || destructiveWords.contains(node.label.lowercased())
     }
+
+    private var isDestructive: Bool { Self.isDestructive(node) }
+
+    /// "Quitting…" while the Mac works on it (S14Send).
+    static func progressText(_ node: ButtonNode) -> String { node.progressLabel ?? progressVerb(node.label) }
 
     private var iconOnly: Bool { node.iconOnly == true && node.symbol != nil }
 
@@ -64,12 +71,12 @@ struct ButtonView: View {
         HStack(spacing: 6) {
             ProgressView().controlSize(.small).tint(appColour.fill)
             if !iconOnly {
-                Text(Self.progressVerb(node.label)).font(.subheadline).foregroundStyle(Theme.secondaryLabel)
+                Text(Self.progressText(node)).font(.subheadline).foregroundStyle(Theme.secondaryLabel)
             }
         }
         .frame(minWidth: Theme.minimumTarget)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.progressVerb(node.label))
+        .accessibilityLabel(Self.progressText(node))
     }
 
     private var done: some View {
@@ -98,7 +105,7 @@ struct ButtonView: View {
         .accessibilityHint("Tries again.")
     }
 
-    /// "Quitting…", "Opening…" while the Mac works on it (S14Send).
+    /// The progress text for older Mac apps, from the English label.
     static func progressVerb(_ label: String) -> String {
         switch label.lowercased() {
         case "quit", "force quit": String(localized: "Quitting…")

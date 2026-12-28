@@ -18,6 +18,9 @@ struct ActionWordingTests {
     @Test func failuresCarryTheMacsReason() {
         let quit = ActionRef(op: "processes.quit")
         #expect(ActionWording.failure(quit, xcode, macMessage: "it has unsaved changes", macName: "Studio Mac") == "Couldn’t quit Xcode. It has unsaved changes.")
+        let own = ActionRef(op: "apps.hide", failureText: "Couldn’t hide {label}.")
+        #expect(ActionWording.failure(own, xcode, macMessage: "no", macName: nil) == "Couldn’t hide Xcode. No.")
+        #expect(ActionWording.failure(own, nil, macMessage: "no", macName: nil) == "That didn’t work. No.", "no {label} is ever shown")
         #expect(ActionWording.failure(quit, nil, macMessage: nil, macName: "Studio Mac") == "Couldn’t quit the app. Studio Mac didn’t answer.")
     }
 }

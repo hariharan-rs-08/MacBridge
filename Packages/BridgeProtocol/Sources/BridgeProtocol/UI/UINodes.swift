@@ -266,9 +266,16 @@ public struct ButtonNode: Codable, Sendable, Equatable {
     public var style: ButtonLook?
     /// Shown dimmed and can't be tapped (Previous with no song). Level 3.
     public var disabled: Bool?
+    /// Level 7: what the button does to the Mac, for its colour. Without it
+    /// the companion guesses from the operation and the English label.
+    public var role: ActionRole?
+    /// Level 7: shown while the Mac works on it ("Quitting…").
+    public var progressLabel: String?
 
     public init(label: String, symbol: String? = nil, iconOnly: Bool? = nil, action: ActionRef,
-                style: ButtonLook? = nil, disabled: Bool? = nil) {
+                style: ButtonLook? = nil, disabled: Bool? = nil, role: ActionRole? = nil, progressLabel: String? = nil) {
+        self.role = role
+        self.progressLabel = progressLabel
         self.label = label
         self.symbol = symbol
         self.iconOnly = iconOnly
@@ -321,6 +328,15 @@ public struct ToggleNode: Codable, Sendable, Equatable {
         self.onSymbol = onSymbol
         self.iconOnly = iconOnly
     }
+}
+
+/// What a button does (level 7). It only sets the look: whether an action
+/// needs confirmation comes from the capability list (ADR-020).
+public enum ActionRole: String, Codable, Sendable {
+    case standard
+    /// Something stops, closes or is deleted: red (D6).
+    case destructive
+    public init(from decoder: Decoder) throws { self = try decodeTolerant(decoder, fallback: .standard) }
 }
 
 /// Icon-only button looks (level 3).
@@ -604,10 +620,15 @@ public struct ActionRef: Codable, Sendable, Equatable {
     /// the same, the action fails, or `expectationSeconds` pass. Older
     /// companions wait for the Mac.
     public var expect: [String: ParamValue]?
+    /// Level 7: the sentence shown when it fails ("Couldn’t quit {label}."),
+    /// before the Mac's reason. `{label}` is the row's `label` field.
+    public var failureText: String?
 
     public static let expectationSeconds: Double = 4
+    public static let labelPlaceholder = "{label}"
 
-    public init(op: String, params: [String: ParamValue]? = nil, expect: [String: ParamValue]? = nil) {
+    public init(op: String, params: [String: ParamValue]? = nil, expect: [String: ParamValue]? = nil, failureText: String? = nil) {
+        self.failureText = failureText
         self.op = op
         self.params = params
         self.expect = expect

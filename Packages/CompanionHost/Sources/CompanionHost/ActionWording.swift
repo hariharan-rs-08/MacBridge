@@ -24,8 +24,24 @@ enum ActionWording {
     /// The reason line for a failed action: "Couldn’t quit Xcode." and the
     /// Mac's explanation when it gave one (S14Fail).
     static func failure(_ action: ActionRef, _ row: Row?, macMessage: String?, macName: String?) -> String {
-        let name = rowName(row)
-        let what: String = switch action.op {
+        let what = sentence(action, rowName(row))
+        guard var reason = macMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty else {
+            let mac = macName.flatMap { $0.isEmpty ? nil : $0 }
+            return what + " " + (mac.map { String(localized: "\($0) didn’t answer.") } ?? String(localized: "The Mac didn’t answer."))
+        }
+        if let first = reason.first, first.isLowercase { reason = first.uppercased() + reason.dropFirst() }
+        if let last = reason.last, !".!?…".contains(last) { reason += "." }
+        return what + " " + reason
+    }
+
+    /// The Mac's own sentence (`ActionRef.failureText`, level 7), unless it
+    /// names a row that has no label; else one for older Mac apps.
+    private static func sentence(_ action: ActionRef, _ name: String?) -> String {
+        if let text = action.failureText {
+            if let name { return text.replacingOccurrences(of: ActionRef.labelPlaceholder, with: name) }
+            if !text.contains(ActionRef.labelPlaceholder) { return text }
+        }
+        return switch action.op {
         case "processes.quit": name.map { String(localized: "Couldn’t quit \($0).") } ?? String(localized: "Couldn’t quit the app.")
         case "apps.launch": name.map { String(localized: "Couldn’t open \($0).") } ?? String(localized: "Couldn’t open the app.")
         case "shortcuts.run", "automations.run": name.map { String(localized: "Couldn’t run “\($0)”.") } ?? String(localized: "Couldn’t run it.")
@@ -34,13 +50,6 @@ enum ActionWording {
         case "audio.setOutput": name.map { String(localized: "Couldn’t switch to \($0).") } ?? String(localized: "Couldn’t switch the sound output.")
         default: String(localized: "That didn’t work.")
         }
-        guard var reason = macMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty else {
-            let mac = macName.flatMap { $0.isEmpty ? nil : $0 }
-            return what + " " + (mac.map { String(localized: "\($0) didn’t answer.") } ?? String(localized: "The Mac didn’t answer."))
-        }
-        if let first = reason.first, first.isLowercase { reason = first.uppercased() + reason.dropFirst() }
-        if let last = reason.last, !".!?…".contains(last) { reason += "." }
-        return what + " " + reason
     }
 
     private static func rowName(_ row: Row?) -> String? {

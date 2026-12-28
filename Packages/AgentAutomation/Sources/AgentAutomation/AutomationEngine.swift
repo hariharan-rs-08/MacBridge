@@ -682,7 +682,9 @@ public enum AutomationWidgets {
         id: "automations.macros", title: "Macros",
         root: .list(ListNode(bind: .collection("automations.macros"), row: .stack(StackNode(axis: .horizontal, children: [
             .value(ValueNode(bind: .item("label"), format: .number)),
-            .button(ButtonNode(label: "Run", symbol: "play.fill", action: ActionRef(op: "automations.run", params: ["id": .string("$item.id")]))),
+            .button(ButtonNode(label: "Run", symbol: "play.fill",
+                               action: ActionRef(op: "automations.run", params: ["id": .string("$item.id")], failureText: "Couldn’t run “{label}”."),
+                               role: .standard, progressLabel: "Running…")),
         ])), limit: 20, emptyText: "Create automations with “Run by hand” in MacBridge on the Mac.")),
         summary: "Run your automations by hand", symbol: "play.square.stack", sizes: [.small, .medium])
 }

@@ -136,6 +136,18 @@ Optional fields for cards drawn in status colours instead of the app colour, fir
 - **`ActionRef.expect`:** the state an action leads to. The companion shows it at once and drops it when the Mac's state agrees, the action fails, or 4 s pass (Now Playing's Play and Pause). Older companions ignore it and wait for the Mac.
 - Claude and Antigravity set `minRendererLevel: 6`, with their level 4 cards as `fallback`. Now Playing uses `spread` without raising its level.
 
+## Level 7 (2026-12-28, the Mac says what a button means)
+
+The companion used to decide a button's colour, its progress text and its
+failure sentence from operation IDs and English labels, so a new or
+translated action needed an iPhone update. The definition now says it:
+
+- **`ButtonNode.role`:** `standard` or `destructive` (red). An unknown role is `standard`. It sets the look only: whether an action needs confirmation still comes from the capability list.
+- **`ButtonNode.progressLabel`:** shown while the Mac works on it ("Quitting…").
+- **`ActionRef.failureText`:** the sentence before the Mac's reason ("Couldn’t quit {label}."); `{label}` is the row's `label` field.
+- The companion's tables stay as the fallback for Mac apps before level 7. Older companions ignore the fields, so no widget raises its `minRendererLevel`.
+- The confirmation sheet's words stay native: a definition must not be able to change or fake them.
+
 ## Consequences
 
 - Most features (new metrics, controls, developer views, automations UI) need only an agent update.

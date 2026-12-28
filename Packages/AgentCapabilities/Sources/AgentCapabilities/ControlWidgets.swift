@@ -93,7 +93,9 @@ public enum ControlWidgets {
             when("media.canOpen", .bool(true), [
                 .button(ButtonNode(label: "Open Music",
                                    action: ActionRef(op: "media.app.command",
-                                                     params: ["app": .string(ControlsHandler.musicApp), "command": .string("open")]))),
+                                                     params: ["app": .string(ControlsHandler.musicApp), "command": .string("open")],
+                                                     failureText: "Couldn’t open Music."),
+                                   role: .standard, progressLabel: "Opening Music…")),
             ]),
         ]),
     ]))
@@ -154,7 +156,7 @@ public enum ControlWidgets {
         .badge(BadgeNode(bind: .item("detail"))),
     ]))
 
-    static let switchOutput = ActionRef(op: "audio.setOutput", params: ["id": .string("$item.id")])
+    static let switchOutput = ActionRef(op: "audio.setOutput", params: ["id": .string("$item.id")], failureText: "Couldn’t switch to {label}.")
 
     static let outputMedium: UINode = .list(ListNode(
         label: "Sound Output", bind: .collection("audio.outputs"), row: outputLine, limit: 3,
@@ -175,9 +177,23 @@ public enum ControlWidgets {
 
     // MARK: - Apps
 
+    /// One Quit and one Open for every app list: what they do and what the
+    /// iPhone says about it is decided here, not on the iPhone (level 7).
+    static let quitButton: UINode = .button(ButtonNode(
+        label: "Quit", symbol: "xmark.circle",
+        action: ActionRef(op: "processes.quit", params: ["bundleID": .string("$item.id")], failureText: "Couldn’t quit {label}."),
+        role: .destructive, progressLabel: "Quitting…"))
+
+    static let openButton: UINode = .button(ButtonNode(
+        label: "Open", symbol: "arrow.up.forward.app",
+        action: ActionRef(op: "apps.launch", params: ["bundleID": .string("$item.id")], failureText: "Couldn’t open {label}."),
+        role: .standard, progressLabel: "Opening…"))
+
     static func appCommand(_ label: String, _ symbol: String, _ command: String) -> UINode {
         .button(ButtonNode(label: label, symbol: symbol, iconOnly: true,
-                           action: ActionRef(op: "media.app.command", params: ["app": .string("$item.id"), "command": .string(command)])))
+                           action: ActionRef(op: "media.app.command", params: ["app": .string("$item.id"), "command": .string(command)],
+                                             failureText: "Couldn’t control {label}."),
+                           role: .standard, progressLabel: "Sending…"))
     }
 
     public static let mediaApps = WidgetDefinition(
@@ -195,7 +211,9 @@ public enum ControlWidgets {
         .list(ListNode(label: showsAll == true ? "Shortcuts" : nil, bind: .collection("shortcuts.list"),
                        row: .stack(StackNode(axis: .horizontal, children: [
                            .value(ValueNode(bind: .item("label"), format: .number)),
-                           .button(ButtonNode(label: "Run", symbol: "play.circle", action: ActionRef(op: "shortcuts.run", params: ["name": .string("$item.id")]))),
+                           .button(ButtonNode(label: "Run", symbol: "play.circle",
+                                              action: ActionRef(op: "shortcuts.run", params: ["name": .string("$item.id")], failureText: "Couldn’t run “{label}”."),
+                                              role: .standard, progressLabel: "Running…")),
                        ])),
                        limit: limit, emptyText: "Choose Shortcuts in MacBridge Settings on the Mac.", showsAll: showsAll))
     }
@@ -217,10 +235,10 @@ public enum ControlWidgets {
             .value(ValueNode(bind: .item("label"), format: .number)),
             .badge(BadgeNode(bind: .item("status"))),
             .stack(StackNode(axis: .horizontal, children: [
-                .button(ButtonNode(label: "Open", symbol: "arrow.up.forward.app", action: ActionRef(op: "apps.launch", params: ["bundleID": .string("$item.id")]))),
+                openButton,
             ], whenItem: "notRunning")),
             .stack(StackNode(axis: .horizontal, children: [
-                .button(ButtonNode(label: "Quit", symbol: "xmark.circle", action: ActionRef(op: "processes.quit", params: ["bundleID": .string("$item.id")]))),
+                quitButton,
             ], whenItem: "running")),
         ]))
     }
@@ -240,7 +258,7 @@ public enum ControlWidgets {
     static func runningRow(icon: Bool) -> UINode {
         .stack(StackNode(axis: .horizontal, children: (icon ? [appIcon] : []) + [
             .value(ValueNode(bind: .item("label"), format: .number)),
-            .button(ButtonNode(label: "Quit", symbol: "xmark.circle", action: ActionRef(op: "processes.quit", params: ["bundleID": .string("$item.id")]))),
+            quitButton,
         ]))
     }
 

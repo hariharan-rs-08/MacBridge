@@ -29,13 +29,15 @@ public enum DeveloperWidgets {
         root: .list(ListNode(bind: .collection("developer.simulators"), row: .stack(StackNode(axis: .horizontal, children: [
             .value(ValueNode(bind: .item("label"), format: .number)),
             .badge(BadgeNode(bind: .item("state"))),
-            .button(ButtonNode(label: "Boot", symbol: "power", iconOnly: true,
-                               action: ActionRef(op: "developer.simulators.boot", params: ["udid": .string("$item.id")]))),
-            .button(ButtonNode(label: "Shut Down", symbol: "stop.circle", iconOnly: true,
-                               action: ActionRef(op: "developer.simulators.shutdown", params: ["udid": .string("$item.id")]))),
+            .button(ButtonNode(label: "Boot", symbol: "power", iconOnly: true, action: boot, role: .standard, progressLabel: "Booting…")),
+            .button(ButtonNode(label: "Shut Down", symbol: "stop.circle", iconOnly: true, action: shutDown,
+                               role: .destructive, progressLabel: "Shutting down…")),
         ])), limit: 12, emptyText: "No simulators.")),
         summary: "Boot and shut down simulators", symbol: "iphone", sizes: [.medium, .large],
         layouts: [.medium: simulatorList(limit: 3), .large: simulatorList(limit: 8)])
+
+    static let boot = ActionRef(op: "developer.simulators.boot", params: ["udid": .string("$item.id")], failureText: "Couldn’t boot {label}.")
+    static let shutDown = ActionRef(op: "developer.simulators.shutdown", params: ["udid": .string("$item.id")], failureText: "Couldn’t shut down {label}.")
 
     /// Medium shows 3 simulators and Large 8; "All N" opens the rest.
     /// One glass capsule per row: Start while shut down, Stop while running.
@@ -45,12 +47,10 @@ public enum DeveloperWidgets {
             .value(ValueNode(bind: .item("name"), format: .number)),
             .badge(BadgeNode(bind: .item("state"))),
             .stack(StackNode(axis: .horizontal, children: [
-                .button(ButtonNode(label: "Start", action: ActionRef(op: "developer.simulators.boot", params: ["udid": .string("$item.id")]),
-                                   style: .glass)),
+                .button(ButtonNode(label: "Start", action: boot, style: .glass, role: .standard, progressLabel: "Starting…")),
             ], whenItem: "canStart")),
             .stack(StackNode(axis: .horizontal, children: [
-                .button(ButtonNode(label: "Stop", action: ActionRef(op: "developer.simulators.shutdown", params: ["udid": .string("$item.id")]),
-                                   style: .glass)),
+                .button(ButtonNode(label: "Stop", action: shutDown, style: .glass, role: .destructive, progressLabel: "Stopping…")),
             ], whenItem: "canStop")),
         ])), limit: limit, emptyText: "No simulators.", showsAll: true))
     }

@@ -85,6 +85,7 @@ private struct ConfigApplier {
             return .chart(chart)
         case var .button(button):
             button.label = string(button.label)
+            button.progressLabel = button.progressLabel.map(string)
             button.action = action(button.action)
             return .button(button)
         case var .slider(slider):
@@ -149,6 +150,7 @@ private struct ConfigApplier {
 
     private func action(_ action: ActionRef) -> ActionRef {
         var action = action
+        action.failureText = action.failureText.map(string)
         action.params = action.params?.mapValues { value in
             guard case let .string(text) = value, text.contains("$config.") else { return value }
             // A parameter that is exactly one option keeps the option's type.

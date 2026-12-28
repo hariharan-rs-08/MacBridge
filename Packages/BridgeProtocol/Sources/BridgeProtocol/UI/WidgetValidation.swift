@@ -244,7 +244,7 @@ private struct Walker {
                 throw Violation(message: "chart window must be 1–\(limits.maxChartWindowSeconds) s at \(path)")
             }
         case let .button(button):
-            try check(button.label, path); try checkSymbol(button.symbol, path); try check(button.action, path)
+            try check(button.label, path); try check(button.progressLabel, path); try checkSymbol(button.symbol, path); try check(button.action, path)
         case let .slider(slider):
             try check(slider.label, path); try check(slider.bind, path); try checkRange(slider.range, path)
             if let step = slider.step, !(step > 0 && step.isFinite) { throw Violation(message: "slider step must be > 0 at \(path)") }
@@ -338,6 +338,7 @@ private struct Walker {
         guard CatalogLoader.isIdentifier(action.op), action.op.count <= limits.maxStringLength else {
             throw Violation(message: "invalid operation at \(path)")
         }
+        try check(action.failureText, path)
         for (key, value) in action.params ?? [:] {
             try check(key, path)
             if case let .string(text) = value { try check(text, path) }
