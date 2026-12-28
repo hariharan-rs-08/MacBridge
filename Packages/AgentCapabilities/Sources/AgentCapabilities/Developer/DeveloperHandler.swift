@@ -48,13 +48,7 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
         /// The real tools.
         public static let system = Sources(
             simulators: { await Simulators.list() },
-            results: { folders in
-                var runs: [TestRun] = []
-                for bundle in TestResults.newestBundles(in: folders) {
-                    if let run = await TestResults.summary(of: bundle) { runs.append(run) }
-                }
-                return runs
-            },
+            results: { [cache = TestRunCache()] folders in await cache.runs(in: folders) },
             repository: { url throws(GitSummary.Problem) in try await GitSummary.summary(of: url) },
             tasks: { BuildTasks.running() },
             boot: { udid throws(ToolRunner.Failure) in try await Simulators.boot(udid) },
@@ -70,13 +64,19 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
     private var repoProblems: [String: String] = [:]
     private var simulatorsUnavailable = false
     /// The last simulator list: the state is read again on every change of
-    /// any topic (Now Playing every few seconds), and `simctl` takes ~0.3 s.
+    /// this topic and every 10 s, and `simctl` takes ~0.3 s.
     private var simulatorCache: (at: Date, list: [SimulatorDevice]?)?
     static let simulatorListAge: TimeInterval = 10
+    /// The last summary of each repository (three `git` runs), by path.
+    private var repoCache: [String: (at: Date, result: Result<RepoSummary, GitSummary.Problem>)] = [:]
+    static let repositoryAge: TimeInterval = 30
+    private let now: @Sendable () -> Date
 
-    public init(settings: @escaping @Sendable () async -> DeveloperSettings, sources: Sources = .system) {
+    public init(settings: @escaping @Sendable () async -> DeveloperSettings, sources: Sources = .system,
+                now: @escaping @Sendable () -> Date = { Date() }) {
         self.settings = settings
         self.sources = sources
+        self.now = now
         (changes, changed) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
     }
 
@@ -97,6 +97,8 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
     /// The Mac user changed the developer settings.
     public func settingsChanged() {
         Log.developer.info("Developer settings changed")
+        repoCache = [:]
+        simulatorCache = nil
         changed.yield()
     }
 
@@ -127,13 +129,25 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
         return Empty()
     }
 
+    private func repository(_ path: String) async -> Result<RepoSummary, GitSummary.Problem> {
+        if let cached = repoCache[path], now().timeIntervalSince(cached.at) < Self.repositoryAge { return cached.result }
+        let result: Result<RepoSummary, GitSummary.Problem>
+        do throws(GitSummary.Problem) {
+            result = .success(try await sources.repository(URL(fileURLWithPath: path)))
+        } catch {
+            result = .failure(error)
+        }
+        repoCache[path] = (now(), result)
+        return result
+    }
+
     public func values(for topic: String) async -> [String: StateItem] {
         let settings = await settings()
         guard settings.enabled else { return ["developer.enabled": .bool(false)] }
         var values: [String: StateItem] = ["developer.enabled": .bool(true)]
 
         let sources = self.sources
-        let reuse = simulatorCache.map { Date().timeIntervalSince($0.at) < Self.simulatorListAge } ?? false
+        let reuse = simulatorCache.map { now().timeIntervalSince($0.at) < Self.simulatorListAge } ?? false
         async let listed: [SimulatorDevice]? = reuse ? nil : sources.simulators()
         async let runs = sources.results(settings.resultFolders.map { URL(fileURLWithPath: $0) })
         let tasks = sources.tasks()
@@ -141,20 +155,19 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
         var repos: [[String: ParamValue]] = []
         var problems: [String: String] = [:]
         for path in settings.repositories.prefix(20) {
-            let url = URL(fileURLWithPath: path)
-            do throws(GitSummary.Problem) {
-                let summary = try await sources.repository(url)
+            switch await repository(path) {
+            case let .success(summary):
                 repos.append(["id": .string(path), "label": .string(summary.name), "branch": .string(summary.branch),
                               "changes": .number(Double(summary.changes)), "ahead": .number(Double(summary.ahead)),
                               "behind": .number(Double(summary.behind)), "last": .string(summary.lastCommit),
                               "status": .string(summary.changes == 0 ? "No changes" : summary.changes == 1 ? "1 change" : "\(summary.changes) changes")])
-            } catch {
+            case let .failure(error):
                 let reason = switch error {
                 case .notARepository: "not a repository"
                 case .unsafeConfig: "settings could run programs: not read"
                 case .failed: "couldn't be read"
                 }
-                repos.append(["id": .string(path), "label": .string(url.lastPathComponent), "status": .string(reason)])
+                repos.append(["id": .string(path), "label": .string(URL(fileURLWithPath: path).lastPathComponent), "status": .string(reason)])
                 problems[path] = reason
             }
         }
@@ -172,7 +185,7 @@ public actor DeveloperHandler: OperationHandler, StateProvider {
             simulatorList = simulatorCache?.list
         } else {
             simulatorList = await listed
-            simulatorCache = (Date(), simulatorList)
+            simulatorCache = (now(), simulatorList)
         }
         if (simulatorList == nil) != simulatorsUnavailable {
             simulatorsUnavailable = simulatorList == nil

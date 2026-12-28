@@ -116,3 +116,64 @@ struct SwitchingMacsTests {
         #expect(widgets.sample(for: "cpu.total") == nil && !widgets.isAvailable("processes.quit"))
     }
 }
+
+@Suite("LiveWidgets: subscriptions follow the dashboard")
+@MainActor
+struct SubscriptionTests {
+    static let catalog = WidgetCatalog(catalogVersion: 1, widgets: [
+        WidgetDefinition(id: "cpu.overview", title: "CPU", root: .value(ValueNode(label: "CPU", bind: .metric("cpu.total"), format: .percent))),
+        WidgetDefinition(id: "power.overview", title: "Battery",
+                         root: .symbol(SymbolNode(name: "battery.100percent", label: "Battery", levelBind: .metric("power.band")))),
+        WidgetDefinition(id: "audio.output", title: "Sound", root: .value(ValueNode(bind: .state("audio.volume"), format: .number))),
+        WidgetDefinition(id: "disk.overview", title: "Disk", root: .value(ValueNode(label: "Free", bind: .metric("disk.available.$config.volume"), format: .bytes)),
+                         options: [.picker("volume", "Disk", default: "boot", from: .state("disk.volumes"))]),
+    ])
+
+    @Test func theWholeCatalogUntilDashboardsAreKnown() async {
+        let widgets = LiveWidgets(), session = FakeWidgetSession(catalog: Self.catalog)
+        await widgets.connected(to: session, capabilities: [])
+        #expect(await eventually { await session.subscribed(.metricsSubscribe) == ["cpu", "power", "disk"] })
+        #expect(await eventually { await session.subscribed(.stateSubscribe) == ["audio", "disk"] })
+    }
+
+    @Test func onlyWhatIsPlaced() async {
+        let widgets = LiveWidgets(), session = FakeWidgetSession(catalog: Self.catalog)
+        widgets.placedWidgets = [DashboardWidget(kind: "power.overview", size: .small)]
+        await widgets.connected(to: session, capabilities: [])
+        #expect(await eventually { await session.subscribed(.metricsSubscribe) == ["power"] }, "read through levelBind only")
+        #expect(await session.subscriptions.count == 1, "no state subscription")
+
+        widgets.placedWidgets = [DashboardWidget(kind: "disk.overview", size: .small)]
+        #expect(await eventually { await session.subscribed(.metricsSubscribe) == ["disk"] })
+        #expect(await eventually { await session.subscribed(.stateSubscribe) == ["disk"] }, "its option's choices")
+    }
+
+    @Test func staleFollowsTheSlowestRateShown() async {
+        let widgets = LiveWidgets()
+        widgets.placedWidgets = [DashboardWidget(kind: "power.overview", size: .small)]
+        await widgets.connected(to: FakeWidgetSession(catalog: Self.catalog), capabilities: [])
+        let now = Date()
+        widgets.apply(MetricsSnapshot(capturedAt: now, values: []))
+        #expect(!widgets.isStale(now: now.addingTimeInterval(40)), "Battery is read every 30 s")
+        #expect(widgets.isStale(now: now.addingTimeInterval(91)))
+        widgets.placedWidgets = [DashboardWidget(kind: "cpu.overview", size: .small)]
+        #expect(widgets.isStale(now: now.addingTimeInterval(7)))
+        widgets.placedWidgets = []
+        #expect(widgets.secondsSinceUpdate(now: now) == nil && !widgets.isStale(now: now.addingTimeInterval(100)))
+    }
+
+    @Test func theDashboardModelReportsItsWidgets() {
+        let model = DashboardsModel(cache: companionDependencies().cache)
+        var reported: [DashboardWidget]?? = .none
+        model.onPlacedWidgets = { reported = .some($0) }
+        #expect(model.placedWidgets == nil)
+        let first = Dashboard(name: "A", pages: [DashboardPage(name: "1", widgets: [DashboardWidget(kind: "cpu.overview", size: .small)])])
+        let second = Dashboard(name: "B", pages: [DashboardPage(name: "1", widgets: [DashboardWidget(kind: "disk.overview", size: .small)])])
+        model.received([first, second])
+        #expect(reported??.map(\.kind) == ["cpu.overview"])
+        model.selectDashboard(second.id)
+        #expect(reported??.map(\.kind) == ["disk.overview"])
+        model.reset()
+        #expect(reported == .some(nil))
+    }
+}

@@ -125,6 +125,51 @@ struct DeveloperTests {
         #expect(values["developer.simulators"] != nil && values["developer.results"] != nil)
     }
 
+    final class Time: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = Date(timeIntervalSince1970: 1_800_000_000)
+        var now: Date { lock.withLock { value } }
+        func advance(_ seconds: TimeInterval) { lock.withLock { value += seconds } }
+    }
+
+    @Test func repositoriesAreReadEvery30Seconds() async {
+        let calls = Calls(), time = Time()
+        let sources = DeveloperHandler.Sources(
+            simulators: { [] }, results: { _ in [] },
+            repository: { url throws(GitSummary.Problem) in
+                calls.add(url.path)
+                return RepoSummary(name: url.lastPathComponent, branch: "main", ahead: 0, behind: 0, changes: 0, lastCommit: "")
+            },
+            tasks: { [] }, boot: { _ throws(ToolRunner.Failure) in }, shutdown: { _ throws(ToolRunner.Failure) in })
+        let h = DeveloperHandler(settings: { DeveloperSettings(enabled: true, resultFolders: [], repositories: ["/src/a", "/src/b"]) },
+                                 sources: sources, now: { time.now })
+        for _ in 0..<3 { _ = await h.values(for: "developer") }
+        #expect(calls.all == ["/src/a", "/src/b"])
+        time.advance(31)
+        _ = await h.values(for: "developer")
+        #expect(calls.all.count == 4)
+        await h.settingsChanged()
+        _ = await h.values(for: "developer")
+        #expect(calls.all.count == 6, "new settings are read at once")
+    }
+
+    @Test func aBundleIsSummarisedOnceUntilItChanges() async {
+        let calls = Calls(), time = Time()
+        let done = URL(fileURLWithPath: "/r/done.xcresult"), writing = URL(fileURLWithPath: "/r/writing.xcresult")
+        let start = time.now
+        let cache = TestRunCache(bundles: { _ in [writing, done] }, modified: { $0 == done ? start : start.addingTimeInterval(time.now >= start + 100 ? 100 : 0) },
+                                 summary: { url in
+                                     calls.add(url.lastPathComponent)
+                                     if url == writing, time.now < start + 100 { return nil }
+                                     return TestRun(title: url.lastPathComponent, result: "Passed", passed: 1, failed: 0, skipped: 0, finished: nil)
+                                 })
+        for _ in 0..<3 { #expect(await cache.runs(in: []).map(\.title) == ["done.xcresult"]) }
+        #expect(calls.all == ["writing.xcresult", "done.xcresult"])
+        time.advance(100)       // the run finished: its bundle changed
+        #expect(await cache.runs(in: []).map(\.title) == ["writing.xcresult", "done.xcresult"])
+        #expect(calls.all.count == 3)
+    }
+
     @Test func simulatorActionsAreValidated() async throws {
         let calls = Calls()
         let h = handler(enabled: true, calls: calls)

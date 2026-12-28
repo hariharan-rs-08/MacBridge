@@ -11,12 +11,23 @@ import Observation
 @MainActor
 @Observable
 public final class DashboardsModel {
-    public private(set) var dashboards: [Dashboard] = []
-    public var selectedDashboardID: UUID?
+    public private(set) var dashboards: [Dashboard] = [] { didSet { reportPlacedWidgets() } }
+    public var selectedDashboardID: UUID? { didSet { reportPlacedWidgets() } }
     public var selectedPage = 0
     public var editing = false
     /// Shown after a conflict or a refused save.
     public private(set) var notice: String?
+
+    /// False until the dashboards came from the Mac or the cache.
+    private var loaded = false { didSet { reportPlacedWidgets() } }
+    /// Called when the widgets on the selected dashboard change; nil while
+    /// the dashboards aren't known (`LiveWidgets.placedWidgets`).
+    @ObservationIgnored var onPlacedWidgets: (([DashboardWidget]?) -> Void)?
+
+    /// Every widget on the selected dashboard, all pages.
+    var placedWidgets: [DashboardWidget]? { loaded ? selected?.pages.flatMap(\.widgets) ?? [] : nil }
+
+    private func reportPlacedWidgets() { onPlacedWidgets?(placedWidgets) }
 
     private let cache: CompanionCache
     private var agentID: UUID?
@@ -42,6 +53,7 @@ public final class DashboardsModel {
         if dashboards.isEmpty, let entry = cache.load(agentID) {
             Log.dashboards.info("Showing \(entry.dashboards.count, privacy: .public) cached dashboard(s)")
             dashboards = entry.dashboards
+            loaded = !entry.dashboards.isEmpty
         }
     }
 
@@ -66,6 +78,7 @@ public final class DashboardsModel {
         session = nil
         if let agentID { cache.remove(agentID) }
         agentID = nil
+        loaded = false
         dashboards = []
         selectedDashboardID = nil
         selectedPage = 0
@@ -75,6 +88,7 @@ public final class DashboardsModel {
     func received(_ list: [Dashboard]) {
         Log.dashboards.debug("Received \(list.count, privacy: .public) dashboard(s)")
         dashboards = list
+        loaded = true
         if let agentID { cache.update(agentID) { $0.dashboards = list } }
     }
 
@@ -418,5 +432,6 @@ extension DashboardsModel {
             ]),
             DashboardPage(name: "Controls"),
         ])]
+        loaded = true
     }
 }

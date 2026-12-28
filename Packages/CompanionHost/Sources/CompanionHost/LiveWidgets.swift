@@ -33,10 +33,11 @@ public final class LiveWidgets: WidgetDataSource {
     private var subscribedTopics: Set<String> = []
     /// When each set of topics was last refreshed for a card coming on screen.
     private var lastRefresh: [String: Date] = [:]
-    /// The widgets on the dashboards, so bindings that read an option
-    /// (`$config.<key>`, level 2) subscribe to what each placed widget
-    /// chose. The app sets it when dashboards load or change.
-    public var placedWidgets: [DashboardWidget] = [] {
+    /// The widgets on the selected dashboard: only what they read is
+    /// subscribed to, with the options each one chose (`$config.<key>`,
+    /// level 2). Nil until the dashboards are known: the whole catalog then.
+    /// The controller sets it.
+    public var placedWidgets: [DashboardWidget]? {
         didSet { if oldValue != placedWidgets { resubscribeIfNeeded() } }
     }
     /// Agent state widgets bind to (`state.subscribe`), by path.
@@ -167,7 +168,7 @@ public final class LiveWidgets: WidgetDataSource {
             Log.widgets.error("Couldn't load the catalog: \(String(describing: error), privacy: .public)")
             problem = "Couldn't load widgets from the Mac."
         }
-        let groups = Set(boundMetrics.compactMap(MetricGroup.init(metricID:)))
+        let groups = boundGroups
         if first || metricsTask == nil || groups != subscribedGroups { subscribeMetrics(session) }
         let topics = boundTopics
         if first || stateTask == nil || topics != subscribedTopics { subscribeState(session, topics) }
@@ -213,86 +214,59 @@ public final class LiveWidgets: WidgetDataSource {
         lastSnapshotAt.map { now.addingTimeInterval(clockOffset).timeIntervalSince($0) }
     }
 
-    /// Values older than 3 sampling intervals (2 s, Balanced) are stale.
+    /// Values older than 3 intervals of the fastest group shown are stale
+    /// (6 s with CPU on the dashboard, 90 s with only Battery).
     public func isStale(now: Date = Date()) -> Bool {
-        (secondsSinceUpdate(now: now) ?? 0) > 6
+        guard let age = secondsSinceUpdate(now: now) else { return false }
+        return age > 3 * (subscribedGroups.map(SamplingProfile.balanced.interval(for:)).min() ?? 2)
     }
 
     // MARK: - State
 
-    /// Every tree a widget may draw: its root or fallback and each size's
-    /// layout, with the options of each placed copy (and the defaults)
-    /// applied, so `$config.` bindings name what is really read.
+    /// Every tree the dashboard may draw: each placed widget's root or
+    /// fallback and its layout for every size, with that copy's options
+    /// applied, so `$config.` bindings name what is really read. Before the
+    /// dashboards are known, every widget of the catalog.
     var drawnNodes: [UINode] {
         widgets.flatMap { widget -> [UINode] in
+            let configurations = configurations(of: widget)
+            guard !configurations.isEmpty else { return [] }
             var trees: [UINode] = []
             switch widget.status {
-            case let .ready(node), let .fallback(node): trees.append(node)
-            default: return []
-            }
-            if case .ready = widget.status {
-                trees += WidgetSize.allCases.compactMap { widget.layouts[$0] }
+            case let .ready(node): trees = [node] + WidgetSize.allCases.compactMap { widget.layouts[$0] }
+            case let .fallback(node): trees = [node]
+            case .needsUpdate, .rejected: return []
             }
             guard !widget.options.isEmpty else { return trees }
-            var configurations = [widget.resolvedConfiguration([:])]
-            for placed in placedWidgets where placed.kind == widget.id {
-                let resolved = widget.resolvedConfiguration(placed.configuration)
-                if !configurations.contains(resolved) { configurations.append(resolved) }
-            }
             return configurations.flatMap { configuration in trees.map { $0.applyingConfig(configuration) } }
         }
     }
 
-    /// State topics the widgets use: the first part of each bound path
-    /// ("audio.volume" -> "audio").
+    /// The options of each placed copy of a widget; none when it isn't placed.
+    private func configurations(of widget: ValidatedWidget) -> [[String: ParamValue]] {
+        guard let placedWidgets else { return [widget.resolvedConfiguration([:])] }
+        return placedWidgets.filter { $0.kind == widget.id }.reduce(into: []) { found, placed in
+            let resolved = widget.resolvedConfiguration(placed.configuration)
+            if !found.contains(resolved) { found.append(resolved) }
+        }
+    }
+
+    private var boundData: Set<DataBinding> { drawnNodes.reduce(into: []) { $0.formUnion($1.allBindings) } }
+
+    /// State topics the widgets use, with the choices of their options.
     var boundTopics: Set<String> {
-        var topics = Set(drawnNodes.flatMap(Self.topics(in:)))
-        for widget in widgets {
-            for option in widget.options {
-                if let from = option.choicesFrom, let topic = Self.topic(of: from) { topics.insert(topic) }
-            }
+        var topics = Set(boundData.compactMap(\.stateTopic))
+        for widget in widgets where !configurations(of: widget).isEmpty {
+            topics.formUnion(widget.options.compactMap { $0.choicesFrom?.stateTopic })
         }
         return topics
     }
 
-    private static func topic(of binding: DataBinding) -> String? {
-        switch binding {
-        case let .state(path), let .collection(path): path.split(separator: ".").first.map(String.init)
-        default: nil
-        }
-    }
+    /// Metric groups the widgets use.
+    var boundGroups: Set<MetricGroup> { Set(boundData.compactMap(\.metricGroup)) }
 
     /// The state topics one tree reads.
-    static func topics(in root: UINode) -> Set<String> {
-        var paths = Set<String>()
-        func add(_ binding: DataBinding) {
-            switch binding {
-            case let .state(path), let .collection(path): paths.insert(path)
-            default: break
-            }
-        }
-        func visit(_ node: UINode) {
-            switch node {
-            case let .value(n): add(n.bind)
-            case let .slider(n): add(n.bind)
-            case let .toggle(n): add(n.bind)
-            case let .progress(n): add(n.bind)
-            case let .badge(n): if let bind = n.bind { add(bind) }
-            case let .symbol(n): if let bind = n.bind { add(bind) }
-            case let .artwork(n): add(n.bind); if let bind = n.labelBind { add(bind) }
-            case let .stack(n): if let key = n.whenState?.key { paths.insert(key) }
-            case let .gauge(n): add(n.bind)
-            case let .list(n):
-                add(n.bind)
-                if let pinned = n.pinned { paths.insert(pinned.equalsState) }
-            case let .picker(n): add(n.bind); add(n.options)
-            default: break
-            }
-            node.children.forEach(visit)
-        }
-        visit(root)
-        return Set(paths.compactMap { $0.split(separator: ".").first.map(String.init) })
-    }
+    static func topics(in root: UINode) -> Set<String> { Set(root.allBindings.compactMap(\.stateTopic)) }
 
     /// A card came on screen: one `state.snapshot` request for its topics,
     /// merged into the current state. At most once per 2 s per set of
@@ -323,7 +297,7 @@ public final class LiveWidgets: WidgetDataSource {
     /// Placed widgets changed: subscribe to what their options now read.
     private func resubscribeIfNeeded() {
         guard let session else { return }
-        let groups = Set(boundMetrics.compactMap(MetricGroup.init(metricID:)))
+        let groups = boundGroups
         if groups != subscribedGroups { subscribeMetrics(session) }
         let topics = boundTopics
         if topics != subscribedTopics { subscribeState(session, topics) }
@@ -350,34 +324,18 @@ public final class LiveWidgets: WidgetDataSource {
 
     // MARK: - Metrics
 
-    var boundMetrics: Set<String> {
-        var metrics = Set<String>()
-        func visit(_ node: UINode) {
-            switch node {
-            case let .value(n): add(n.bind)
-            case let .gauge(n): add(n.bind)
-            case let .chart(n): add(n.bind)
-            case let .slider(n): add(n.bind)
-            case let .progress(n): add(n.bind)
-            case let .badge(n): if let bind = n.bind { add(bind) }
-            default: break
-            }
-            node.children.forEach(visit)
-        }
-        func add(_ binding: DataBinding) { if case let .metric(id) = binding { metrics.insert(id) } }
-        drawnNodes.forEach(visit)
-        return metrics
-    }
-
     private var subscribedGroups: Set<MetricGroup> = []
 
     private func subscribeMetrics(_ session: any WidgetSession) {
         metricsTask?.cancel()
-        let groups = Set(boundMetrics.compactMap(MetricGroup.init(metricID:)))
+        let groups = boundGroups
         subscribedGroups = groups
         let groupList = groups.map(\.rawValue).sorted().joined(separator: ", ")
         Log.widgets.info("Metrics subscription: [\(groupList, privacy: .public)]")
-        guard !groups.isEmpty else { return }
+        guard !groups.isEmpty else {
+            lastSnapshotAt = nil        // no metric on the dashboard: no "Updated … ago"
+            return
+        }
         metricsTask = Task { [weak self] in
             let stream = await session.subscribe(.metricsSubscribe,
                                                  MetricsSubscription(groups: groups.sorted { $0.rawValue < $1.rawValue }, profile: .balanced))

@@ -140,15 +140,6 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
                     model.editing = false
                 }
             }
-            // `$config` bindings subscribe with each placed widget's options.
-            .onChange(of: placedWidgets, initial: true) { _, placed in
-                widgets.placedWidgets = placed
-            }
-    }
-
-    /// Every widget on the selected dashboard, all pages.
-    private var placedWidgets: [DashboardWidget] {
-        model.selected?.pages.flatMap(\.widgets) ?? []
     }
 
     // MARK: - Layout (P19, P20Windows)

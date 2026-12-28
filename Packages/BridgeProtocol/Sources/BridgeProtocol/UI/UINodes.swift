@@ -54,6 +54,32 @@ public indirect enum UINode: Sendable, Equatable {
         }
     }
 
+    /// What this element itself reads, without its children. No `default`:
+    /// a new primitive must say what it reads, or its data is never
+    /// subscribed to.
+    public var bindings: [DataBinding] {
+        switch self {
+        case let .stack(node): node.whenState.map { [.state($0.key)] } ?? []
+        case .grid, .text, .button, .unknown: []
+        case let .value(node): [node.bind]
+        case let .gauge(node): [node.bind]
+        case let .chart(node): [node.bind]
+        case let .slider(node): [node.bind]
+        case let .toggle(node): [node.bind]
+        case let .list(node): [node.bind] + (node.pinned.map { [.state($0.equalsState)] } ?? [])
+        case let .picker(node): [node.bind, node.options]
+        case let .progress(node): [node.bind, node.levelBind].compactMap(\.self)
+        case let .badge(node): [node.bind].compactMap(\.self)
+        case let .symbol(node): [node.bind, node.levelBind].compactMap(\.self)
+        case let .artwork(node): [node.bind, node.labelBind].compactMap(\.self)
+        }
+    }
+
+    /// Everything the tree reads.
+    public var allBindings: Set<DataBinding> {
+        children.reduce(into: Set(bindings)) { $0.formUnion($1.allBindings) }
+    }
+
     /// The primitives renderer level 1 draws (frozen 2026-12-13, ADR-020).
     public static let level1Types: Set<String> = [
         "stack", "grid", "text", "value", "gauge", "chart", "button", "slider", "toggle",
@@ -551,6 +577,20 @@ public enum DataBinding: Sendable, Equatable, Hashable, Codable {
         switch self {
         case let .metric(id), let .state(id), let .collection(id), let .item(id): id
         }
+    }
+
+    /// The `state.subscribe` topic a state path or collection belongs to
+    /// ("audio.volume" -> "audio"); nil for metrics and row fields.
+    public var stateTopic: String? {
+        switch self {
+        case let .state(path), let .collection(path): path.split(separator: ".").first.map(String.init)
+        case .metric, .item: nil
+        }
+    }
+
+    /// The `metrics.subscribe` group a metric belongs to.
+    public var metricGroup: MetricGroup? {
+        if case let .metric(id) = self { MetricGroup(metricID: id) } else { nil }
     }
 }
 

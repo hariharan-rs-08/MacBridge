@@ -179,6 +179,8 @@ public final class CompanionController {
         widgets.cache = dependencies.cache
         let box = usbPairing
         usb = USBLink { box.get() }
+        let widgets = self.widgets
+        dashboards.onPlacedWidgets = { widgets.placedWidgets = $0 }
     }
 
     // MARK: - Life cycle
