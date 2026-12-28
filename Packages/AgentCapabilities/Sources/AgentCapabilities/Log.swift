@@ -9,4 +9,6 @@ enum Log {
     static let developer = Logger(subsystem: "com.macbridge", category: "developer")
     static let claude = Logger(subsystem: "com.macbridge", category: "claude")
     static let antigravity = Logger(subsystem: "com.macbridge", category: "antigravity")
+    static let servers = Logger(subsystem: "com.macbridge", category: "servers")
+    static let bluetooth = Logger(subsystem: "com.macbridge", category: "bluetooth")
 }

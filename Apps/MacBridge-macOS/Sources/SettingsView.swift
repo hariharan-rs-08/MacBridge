@@ -308,13 +308,7 @@ struct AntigravitySettingsView: View {
 
     private func openInTerminal(_ task: AntigravityCLI.TerminalTask) {
         do {
-            let script = try cli.terminalScript(task)
-            let configuration = NSWorkspace.OpenConfiguration()
-            if let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") {
-                NSWorkspace.shared.open([script], withApplicationAt: terminal, configuration: configuration)
-            } else {
-                NSWorkspace.shared.open(script)
-            }
+            TerminalScript.open(try cli.terminalScript(task))
             problem = nil
             summary = task == .install
                 ? String(localized: "Finish in Terminal, then click Sign In.")

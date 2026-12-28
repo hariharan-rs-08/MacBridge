@@ -159,9 +159,7 @@ public struct AntigravityCLI: Sendable {
     /// A `.command` file that Terminal runs when opened (no Automation
     /// permission needed): Google's installer, or `agy login`.
     public func terminalScript(_ task: TerminalTask) throws -> URL {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let quotedAgy = "'" + (executable ?? "\(FileManager.default.homeDirectoryForCurrentUser.path)/.local/bin/agy")
-            .replacingOccurrences(of: "'", with: "'\\''") + "'"
+        let quotedAgy = TerminalScript.quote(executable ?? "\(FileManager.default.homeDirectoryForCurrentUser.path)/.local/bin/agy")
         let (name, body) = switch task {
         case .install: ("install-antigravity-cli.command", """
             echo "Installing the Antigravity CLI with Google's installer (antigravity.google/cli/install.sh)…"
@@ -175,17 +173,10 @@ public struct AntigravityCLI: Sendable {
             \(quotedAgy) login
             """)
         }
-        let script = """
-        #!/bin/sh
-        # Written by MacBridge (Settings › Antigravity).
-        \(body)
-        echo
-        echo "Done. You can close this window and go back to MacBridge."
-
-        """
-        let url = folder.appendingPathComponent(name)
-        try Data(script.utf8).write(to: url, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.path)
-        return url
+        return try TerminalScript.write("""
+            \(body)
+            echo
+            echo "Done. You can close this window and go back to MacBridge."
+            """, named: name, in: folder, note: "Settings › Antigravity")
     }
 }

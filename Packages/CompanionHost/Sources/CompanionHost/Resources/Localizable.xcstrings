@@ -1,56 +1,237 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%@ didn’t answer." : {},
-    "A dashboard has at most 4 pages. Delete a page to make room." : {},
-    "A page holds at most 30 widgets." : {},
-    "Ask the Mac for a new one." : {},
-    "Check the cable, keep MacBridge open on both devices, and try again." : {},
-    "Connect to the Mac to add automations." : {},
-    "Connect to the Mac to change dashboards." : {},
-    "Continue" : {},
-    "Couldn’t boot %@." : {},
-    "Couldn’t boot the simulator." : {},
-    "Couldn’t load widgets from the Mac." : {},
-    "Couldn’t open %@." : {},
-    "Couldn’t open the app." : {},
-    "Couldn’t pair." : {},
-    "Couldn’t quit %@." : {},
-    "Couldn’t quit the app." : {},
-    "Couldn’t reach %@." : {},
-    "Couldn’t run it." : {},
-    "Couldn’t run “%@”." : {},
-    "Couldn’t shut down %@." : {},
-    "Couldn’t shut down the simulator." : {},
-    "Couldn’t switch the sound output." : {},
-    "Couldn’t switch to %@." : {},
-    "Couldn’t verify this Mac." : {},
-    "Do this on %@?" : {},
-    "It points outside your local network." : {},
-    "Lost the cable connection to %@." : {},
-    "Make sure this device is on the same network as the Mac." : {},
-    "Make sure you scanned the code on your own Mac’s screen." : {},
-    "Pairing failed: %@" : {},
-    "Quit %@" : {},
-    "Quit App" : {},
-    "Quit this app on %@?" : {},
-    "Quit “%@” on %@?" : {},
-    "Something went wrong while pairing (%@)." : {},
-    "That didn’t work." : {},
-    "That file isn’t a MacBridge dashboard." : {},
-    "That isn’t a MacBridge pairing code." : {},
-    "The Mac answered something unexpected." : {},
-    "The Mac didn’t allow this device." : {},
-    "The Mac didn’t answer." : {},
-    "The Mac refused: %@" : {},
-    "This code can’t be used." : {},
-    "This code has expired." : {},
-    "This device’s key isn’t available: %@" : {},
-    "This happens on %@." : {},
-    "This happens on %@. Unsaved work in the app may be lost." : {},
-    "Too many attempts." : {},
-    "Wait a minute, then scan a new code." : {},
-    "the Mac" : {}
+    "%@ didn’t answer." : {
+
+    },
+    "A dashboard has at most 4 pages. Delete a page to make room." : {
+
+    },
+    "A page holds at most 30 widgets." : {
+
+    },
+    "Ask the Mac for a new one." : {
+
+    },
+    "Check the cable, keep MacBridge open on both devices, and try again." : {
+
+    },
+    "Connect to the Mac to add automations." : {
+
+    },
+    "Connect to the Mac to change dashboards." : {
+
+    },
+    "Continue" : {
+
+    },
+    "Couldn’t boot %@." : {
+
+    },
+    "Couldn’t boot the simulator." : {
+
+    },
+    "Couldn’t connect %@." : {
+
+    },
+    "Couldn’t connect the device." : {
+
+    },
+    "Couldn’t disconnect %@." : {
+
+    },
+    "Couldn’t disconnect the device." : {
+
+    },
+    "Couldn’t load widgets from the Mac." : {
+
+    },
+    "Couldn’t open %@." : {
+
+    },
+    "Couldn’t open the app." : {
+
+    },
+    "Couldn’t pair." : {
+
+    },
+    "Couldn’t quit %@." : {
+
+    },
+    "Couldn’t quit the app." : {
+
+    },
+    "Couldn’t reach %@." : {
+
+    },
+    "Couldn’t restart %@." : {
+
+    },
+    "Couldn’t restart the server." : {
+
+    },
+    "Couldn’t run “%@”." : {
+
+    },
+    "Couldn’t run it." : {
+
+    },
+    "Couldn’t shut down %@." : {
+
+    },
+    "Couldn’t shut down the simulator." : {
+
+    },
+    "Couldn’t stop %@." : {
+
+    },
+    "Couldn’t stop the server." : {
+
+    },
+    "Couldn’t switch the sound output." : {
+
+    },
+    "Couldn’t switch to %@." : {
+
+    },
+    "Couldn’t verify this Mac." : {
+
+    },
+    "Disconnect" : {
+
+    },
+    "Disconnect “%@” from %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Disconnect “%1$@” from %2$@?"
+          }
+        }
+      }
+    },
+    "Disconnect this device from %@?" : {
+
+    },
+    "Do this on %@?" : {
+
+    },
+    "If it’s the only keyboard, mouse or trackpad, you may need to reconnect it at %@ (press a key or click)." : {
+
+    },
+    "It points outside your local network." : {
+
+    },
+    "Lost the cable connection to %@." : {
+
+    },
+    "Make sure this device is on the same network as the Mac." : {
+
+    },
+    "Make sure you scanned the code on your own Mac’s screen." : {
+
+    },
+    "Pairing failed: %@" : {
+
+    },
+    "Quit “%@” on %@?" : {
+
+    },
+    "Quit %@" : {
+
+    },
+    "Quit App" : {
+
+    },
+    "Quit this app on %@?" : {
+
+    },
+    "Restart" : {
+
+    },
+    "Restart “%@” on %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Restart “%1$@” on %2$@?"
+          }
+        }
+      }
+    },
+    "Restart this server on %@?" : {
+
+    },
+    "Something went wrong while pairing (%@)." : {
+
+    },
+    "Stop “%@” on %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Stop “%1$@” on %2$@?"
+          }
+        }
+      }
+    },
+    "Stop Server" : {
+
+    },
+    "Stop this server on %@?" : {
+
+    },
+    "That didn’t work." : {
+
+    },
+    "That file isn’t a MacBridge dashboard." : {
+
+    },
+    "That isn’t a MacBridge pairing code." : {
+
+    },
+    "the Mac" : {
+
+    },
+    "The Mac answered something unexpected." : {
+
+    },
+    "The Mac didn’t allow this device." : {
+
+    },
+    "The Mac didn’t answer." : {
+
+    },
+    "The Mac refused: %@" : {
+
+    },
+    "The server and the command that started it stop. Anything using it loses its connection." : {
+
+    },
+    "The server stops, then its command runs again in a new Terminal window on %@." : {
+
+    },
+    "This code can’t be used." : {
+
+    },
+    "This code has expired." : {
+
+    },
+    "This device’s key isn’t available: %@" : {
+
+    },
+    "This happens on %@." : {
+
+    },
+    "This happens on %@. Unsaved work in the app may be lost." : {
+
+    },
+    "Too many attempts." : {
+
+    },
+    "Wait a minute, then scan a new code." : {
+
+    }
   },
   "version" : "1.0"
 }

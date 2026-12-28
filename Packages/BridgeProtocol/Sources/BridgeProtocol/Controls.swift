@@ -204,3 +204,38 @@ public struct SimulatorAction: BridgeBody {
     public var udid: String
     public init(udid: String) { self.udid = udid }
 }
+
+// MARK: - Running Servers and Bluetooth (2026-12-29)
+
+extension OperationID {
+    /// Stops a dev server (SIGTERM), after the native confirmation.
+    public static let serversStop: OperationID = "servers.stop"
+    /// Stops a dev server and runs its command again in a new Terminal window.
+    public static let serversRestart: OperationID = "servers.restart"
+    public static let bluetoothConnect: OperationID = "bluetooth.connect"
+    /// Headphones, speakers and other devices that aren't input.
+    public static let bluetoothDisconnect: OperationID = "bluetooth.disconnect"
+    /// Keyboards, mice and trackpads: asks first (the Mac may be left without input).
+    public static let bluetoothDisconnectInput: OperationID = "bluetooth.disconnectInput"
+}
+
+/// A row of `servers.list`: `id` is "pid:start time", so a reused PID never
+/// stops another process.
+public struct ServerRef: ConfirmableBody {
+    public var id: String
+    public var confirmed: Bool?
+    public init(id: String, confirmed: Bool? = nil) {
+        self.id = id
+        self.confirmed = confirmed
+    }
+}
+
+/// A paired Bluetooth device by its address ("aa-bb-cc-dd-ee-ff").
+public struct BluetoothDeviceRef: ConfirmableBody {
+    public var address: String
+    public var confirmed: Bool?
+    public init(address: String, confirmed: Bool? = nil) {
+        self.address = address
+        self.confirmed = confirmed
+    }
+}

@@ -150,7 +150,7 @@ to the table above, with body types and fixtures:
 | Phase | Operations |
 |---|---|
 | 3 | `apps.list`, `shortcuts.list`, `audio.outputs`, `audio.setMute`, `media.app.state`, `media.app.command` (Music, Spotify; `open` opens the app without playing), `apps.icon` (an app's 96 px PNG by bundle ID, for Open Apps and Running Apps; level 6), `media.artwork`, `macros.run` |
-| 5 | `developer.results.latest`, `developer.simulators.list`, `developer.git.summary` |
+| 5 | `developer.results.latest`, `developer.simulators.list`, `developer.git.summary`; 2026-12-29: `servers.stop`, `servers.restart` (`ServerRef {id: "pid:start"}`, `processes.signal`, confirmed on the device), `bluetooth.connect`, `bluetooth.disconnect` (not input devices), `bluetooth.disconnectInput` (keyboards, mice, trackpads; confirmed) (`BluetoothDeviceRef {address}`, `media.control`); state topics `servers` (`developer.status.read`) and `bluetooth` (`metrics.read`) |
 | 6 | `automations.list`, `automations.save`, `automations.setEnabled`, `automations.run`, `automations.history`, `notifications.history`, `notifications.preferences` |
 
 ```swift

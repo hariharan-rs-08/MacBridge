@@ -1,37 +1,102 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%@: Done" : {},
-    "%@: Failed" : {},
-    "All %lld" : {},
-    "All %lld: %@" : {},
-    "Booting…" : {},
-    "Change" : {},
-    "Couldn’t switch" : {},
-    "Couldn’t switch. Is it on?" : {},
-    "Critical" : {},
-    "Done" : {},
-    "Failed" : {},
-    "Last %lld minutes" : {},
-    "Last %lld seconds" : {},
-    "Last minute" : {},
-    "Normal" : {},
-    "Nothing to show" : {},
-    "Opening Music…" : {},
-    "Opening…" : {},
-    "Quitting…" : {},
-    "Running…" : {},
-    "Sending…" : {},
-    "Shutting down…" : {},
-    "Starting…" : {},
-    "Stopping…" : {},
-    "Switching…" : {},
-    "Tries again." : {},
-    "Update the iPhone app to show “%@” (needs renderer level %lld)." : {},
-    "Warning" : {},
-    "old value" : {},
-    "“%@” couldn’t be shown" : {},
-    "“%@” needs a newer app" : {}
+    "“%@” couldn’t be shown" : {
+
+    },
+    "“%@” needs a newer app" : {
+
+    },
+    "%@: Done" : {
+
+    },
+    "%@: Failed" : {
+
+    },
+    "All %lld" : {
+
+    },
+    "All %lld: %@" : {
+
+    },
+    "Booting…" : {
+
+    },
+    "Change" : {
+
+    },
+    "Couldn’t switch" : {
+
+    },
+    "Couldn’t switch. Is it on?" : {
+
+    },
+    "Critical" : {
+
+    },
+    "Done" : {
+
+    },
+    "Failed" : {
+
+    },
+    "Last %lld minutes" : {
+
+    },
+    "Last %lld seconds" : {
+
+    },
+    "Last minute" : {
+
+    },
+    "Normal" : {
+
+    },
+    "Nothing to show" : {
+
+    },
+    "old value" : {
+
+    },
+    "Opening Music…" : {
+
+    },
+    "Opening…" : {
+
+    },
+    "Quitting…" : {
+
+    },
+    "Running…" : {
+
+    },
+    "Sending…" : {
+
+    },
+    "Shutting down…" : {
+
+    },
+    "Starting…" : {
+
+    },
+    "Stopping…" : {
+
+    },
+    "Switching…" : {
+
+    },
+    "Time" : {
+
+    },
+    "Tries again." : {
+
+    },
+    "Update the iPhone app to show “%@” (needs renderer level %lld)." : {
+
+    },
+    "Warning" : {
+
+    }
   },
   "version" : "1.0"
 }

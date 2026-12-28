@@ -25,6 +25,8 @@ MacBridge connects your iPhone or iPad to your own Mac on your own network
 | Offline copy of dashboards | iPhone app container | No keys or addresses |
 | Claude Code status (Claude widget, only after **Connect**) | `…/MacBridge/ClaudeCode/sessions/` (one file per session, newest only) | What Claude Code gives its status line: model, project folder, cost estimate, context use, plan usage limits. Deleted after 8 days or on **Disconnect**; sent only to paired devices with "See activity" |
 | Antigravity quota (Antigravity widget) | In memory only | Read with Google's `agy usage --json`; agy keeps its own sign-in in the Keychain, which MacBridge never reads. `…/MacBridge/Antigravity/` holds agy's working folder and the Terminal scripts for installing and signing in |
+| Running servers (Running Servers widget) | In memory only | Program name, ports, folder name and age of your own listening processes are sent to devices with "See developer status". Command lines are read on the Mac only, to restart a server; the restart script (`…/MacBridge/Servers/`, deleted after an hour) holds the command and its folder |
+| Bluetooth devices (Bluetooth widget) | In memory only | Names, kinds, connection state, battery and Bluetooth addresses of paired devices are sent to devices with "See activity" |
 
 ## Diagnostics
 

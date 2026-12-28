@@ -17,6 +17,8 @@ enum FeatureHandlers {
     @MainActor static let claudeUsage = ClaudeUsageState()
     /// The Antigravity widget's state; Settings › Antigravity checks through it.
     @MainActor static let antigravityUsage = AntigravityUsageState()
+    /// The Bluetooth widget's devices (IOBluetooth runs on the main thread).
+    @MainActor private static let bluetoothDevices = BluetoothDevices()
 
     @MainActor
     static func register(with controller: AgentController, controls settings: ControlSettingsStore, developer: DeveloperSettingsStore,
@@ -32,12 +34,19 @@ enum FeatureHandlers {
         let developerHandler = DeveloperHandler(settings: { await MainActor.run { developer.settings } })
         developer.onChange = { Task { await developerHandler.settingsChanged() } }
         controller.register(developerHandler)
+        let servers = ServersHandler()
+        controller.register(servers)
+        let bluetooth = BluetoothHandler(sources: .system(bluetoothDevices))
+        bluetoothDevices.onChange = { bluetooth.deviceChanged() }
+        controller.register(bluetooth)
         Task {
             await state.add(controls)
             await state.add(developerHandler)
             await state.add(DiskVolumeState())
             await state.add(claudeUsage)
             await state.add(antigravityUsage)
+            await state.add(servers)
+            await state.add(bluetooth)
         }
         controller.register(state)
         // Automations (FR-10, docs 6.8).
@@ -70,7 +79,8 @@ enum FeatureHandlers {
 
         do {
             let catalog = try CatalogHandler(widgets: MonitoringWidgets.all + ControlWidgets.all + DeveloperWidgets.all
-                                             + ClaudeWidgets.all + AntigravityWidgets.all + [AutomationWidgets.macros])
+                                             + ClaudeWidgets.all + AntigravityWidgets.all + ServersWidgets.all
+                                             + BluetoothWidgets.all + [AutomationWidgets.macros])
             controller.register(catalog)
         } catch {
             Log.app.fault("The widget catalog couldn't be encoded; ui.catalog is not registered: \(String(describing: error), privacy: .public)")

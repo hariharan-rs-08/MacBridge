@@ -258,10 +258,10 @@ enum PermissionGroups {
     static let all: [(PermissionID, String)] = [
         (.metricsRead, "See activity"),
         (.applicationsLaunch, "Launch apps"),
-        (.mediaControl, "Media control"),
+        (.mediaControl, "Media and Bluetooth control"),
         (.shortcutsExecute, "Run Shortcuts"),
-        (.processesSignal, "Quit apps (asks on the device)"),
-        (.developerStatusRead, "See developer status"),
+        (.processesSignal, "Quit apps and stop servers (asks on the device)"),
+        (.developerStatusRead, "See developer status and servers"),
         (.developerControl, "Control simulators"),
     ]
 

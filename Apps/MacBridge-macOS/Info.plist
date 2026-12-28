@@ -26,6 +26,8 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>MacBridge controls playback in apps such as Music when you ask it to from your iPhone.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>MacBridge shows your Mac's Bluetooth devices on your iPhone and connects them when you ask.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_macbridge._tcp</string>

@@ -71,6 +71,7 @@ targets:
         NSLocalNetworkUsageDescription: MacBridge lets your paired iPhone and iPad connect to this Mac on networks you trust.
         NSBonjourServices: [_macbridge._tcp]
         NSAppleEventsUsageDescription: MacBridge controls playback in apps such as Music when you ask it to from your iPhone.
+        NSBluetoothAlwaysUsageDescription: MacBridge shows your Mac's Bluetooth devices on your iPhone and connects them when you ask.
     entitlements:
       path: Apps/MacBridge-macOS/MacBridge-macOS.entitlements
       properties:

@@ -52,6 +52,18 @@ Settings.
   and weekly quota is used for the model group closest to a limit (named
   in the title row), coloured like Claude's, read at most every 5 minutes
   while a device shows it.
+- **Running Servers widget:** lists dev servers running on the Mac (node,
+  python, postgres…) with their ports and folder. **Stop** asks for Face ID
+  and stops the server; **Restart** (for servers you started in a terminal)
+  stops it and runs the same command again in a new Terminal window on the
+  Mac. Servers started by `brew services` can only be stopped. Turn on
+  **Show all listening ports** in the widget's options to see apps' ports
+  too. Stop and Restart need "Quit apps and stop servers" for the device.
+- **Bluetooth widget:** the Mac's paired devices, connected first, with
+  battery where the device reports it. **Connect** and **Disconnect** need
+  "Media and Bluetooth control"; disconnecting a keyboard, mouse or
+  trackpad asks first. The first time, the Mac asks to allow Bluetooth for
+  MacBridge. Bluetooth can't be turned on or off from the iPhone.
 - **Menu (•••) › Automations / Alerts** on the iPhone; **Automations…** on
   the Mac to create them.
 
