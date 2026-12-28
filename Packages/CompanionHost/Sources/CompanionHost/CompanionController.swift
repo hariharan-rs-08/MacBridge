@@ -427,6 +427,11 @@ public final class CompanionController {
     private func connect(to mac: PairedMac) async {
         Log.controller.info("Connecting to paired Mac \(mac.agentID, privacy: .public) (\(mac.hosts.count, privacy: .public) address(es) [\(mac.hosts.joined(separator: ", "), privacy: .public)], port \(mac.port, privacy: .public))")
         await session?.disconnect()
+        if let old = self.mac, old.agentID != mac.agentID {
+            // Another Mac: its dashboards and automations aren't this one's.
+            dashboards.reset()
+            automations.reset()
+        }
         widgets.reset()
         widgets.macName = mac.agentName
         widgets.showCached(for: mac.agentID)

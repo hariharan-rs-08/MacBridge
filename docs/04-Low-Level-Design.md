@@ -162,6 +162,7 @@ public struct MetricsSubscription: Codable, Sendable {
 public struct MetricsSnapshot: Codable, Sendable {
     public let capturedAt: Date              // agent clock
     public let values: [MetricValue]
+    public let sampledAt: [String: Date]?    // per group: when its values were read (nil from older agents)
 }
 
 public struct MetricValue: Codable, Sendable {

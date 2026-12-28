@@ -10,7 +10,9 @@ import Observation
 @MainActor
 @Observable
 public final class LiveWidgets: WidgetDataSource {
-    public private(set) var report: CatalogReport?
+    public private(set) var report: CatalogReport? {
+        didSet { historyWindow = Self.longestChart(in: report) }
+    }
     public private(set) var problem: String?
     private var samples: [String: MetricSample] = [:]
     private var availableOperations: Set<String> = []
@@ -21,7 +23,10 @@ public final class LiveWidgets: WidgetDataSource {
     /// Agent time of the newest snapshot, and the offset to the agent clock.
     public private(set) var lastSnapshotAt: Date?
     private var clockOffset: TimeInterval = 0
-    private var session: CompanionSession?
+    private var session: (any WidgetSession)?
+    /// Goes up on every `reset()`: an answer to a request made before it (for
+    /// another Mac) is ignored.
+    @ObservationIgnored private var epoch = 0
     private var cachedVersion: Int?
     private var metricsTask: Task<Void, Never>?
     private var stateTask: Task<Void, Never>?
@@ -76,7 +81,22 @@ public final class LiveWidgets: WidgetDataSource {
         /// The red button, saying what it does ("Quit Xcode").
         public let buttonTitle: String
     }
-    public static let historyLength = 120
+    /// Seconds of readings kept per metric: the longest chart in the catalog,
+    /// at least 5 minutes.
+    @ObservationIgnored private(set) var historyWindow: TimeInterval = minimumHistory
+    static let minimumHistory: TimeInterval = 300
+
+    static func longestChart(in report: CatalogReport?) -> TimeInterval {
+        func longest(_ node: UINode) -> Int {
+            let own = if case let .chart(chart) = node { chart.windowSeconds ?? 0 } else { 0 }
+            return node.children.reduce(own) { max($0, longest($1)) }
+        }
+        let windows = (report?.widgets ?? []).flatMap { widget in
+            WidgetSize.allCases.compactMap { widget.node(for: $0) }.map(longest)
+        }
+        return max(minimumHistory, TimeInterval(windows.max() ?? 0))
+    }
+
     /// Keeps the catalog so widgets draw before the connection (docs 4.14).
     var cache: CompanionCache?
     private var agentID: UUID?
@@ -102,7 +122,7 @@ public final class LiveWidgets: WidgetDataSource {
 
     /// Loads the catalog and subscribes to its metrics. Called on every
     /// (re)connect; the catalog is fetched again only if it changed.
-    public func connected(to session: CompanionSession, capabilities: [CapabilityDescriptor]) async {
+    public func connected(to session: any WidgetSession, capabilities: [CapabilityDescriptor]) async {
         let first = self.session !== session
         self.session = session
         // A missing macOS permission (Accessibility for the media keys) leaves
@@ -115,11 +135,15 @@ public final class LiveWidgets: WidgetDataSource {
             Log.widgets.notice("Operations waiting for a macOS permission on the Mac: \(missing.joined(separator: ", "), privacy: .public)")
         }
         needsConfirmation = Set(capabilities.filter(\.requiresConfirmation).map(\.id.rawValue))
-        clockOffset = await session.agentClockOffset ?? 0
+        let epoch = self.epoch
+        let offset = await session.agentClockOffset ?? 0
+        guard epoch == self.epoch else { return }
+        clockOffset = offset
         do {
             let answer = try await session.request(.uiCatalog,
                                                    UICatalogRequest(rendererLevel: CompanionRendererModule.rendererLevel, cachedVersion: cachedVersion),
                                                    as: UICatalog.self)
+            guard epoch == self.epoch else { return }
             if let definition = answer.definition {
                 report = CatalogLoader.load(Data(definition.utf8), rendererLevel: CompanionRendererModule.rendererLevel,
                                             availableOperations: availableOperations)
@@ -139,6 +163,7 @@ public final class LiveWidgets: WidgetDataSource {
                 report = current
             }
         } catch {
+            guard epoch == self.epoch else { return }
             Log.widgets.error("Couldn't load the catalog: \(String(describing: error), privacy: .public)")
             problem = "Couldn't load widgets from the Mac."
         }
@@ -148,10 +173,14 @@ public final class LiveWidgets: WidgetDataSource {
         if first || stateTask == nil || topics != subscribedTopics { subscribeState(session, topics) }
     }
 
-    /// Forget everything (another Mac, or forgotten).
+    /// Forget everything (another Mac, or forgotten): nothing of one Mac,
+    /// shown or waiting to be sent, may reach the next one.
     public func reset() {
         Log.widgets.debug("Widgets reset")
+        epoch += 1
         agentID = nil
+        macName = nil
+        problem = nil
         metricsTask?.cancel()
         metricsTask = nil
         stateTask?.cancel()
@@ -161,8 +190,20 @@ public final class LiveWidgets: WidgetDataSource {
         session = nil
         report = nil
         samples = [:]
+        levels = [:]
         cachedVersion = nil
         lastSnapshotAt = nil
+        clockOffset = 0
+        subscribedGroups = []
+        subscribedTopics = []
+        lastRefresh = [:]
+        artworks = []
+        availableOperations = []
+        needsConfirmation = []
+        confirmationRequest = nil
+        queued = [:]
+        pending = []
+        // `actionGeneration` stays: a "done" timer from before must not match.
         actionStates = [:]
         lastActionError = nil
     }
@@ -266,10 +307,12 @@ public final class LiveWidgets: WidgetDataSource {
         if let last = lastRefresh[key], now.timeIntervalSince(last) < 2 { return }
         lastRefresh[key] = now
         Log.widgets.debug("Refreshing state on appear: [\(key, privacy: .public)]")
+        let epoch = self.epoch
         Task { [weak self] in
             do throws(CompanionSession.RequestError) {
                 let snapshot = try await session.request(.stateSnapshot, StateSubscription(topics: topics.sorted()),
                                                          as: StateSnapshot.self)
+                guard epoch == self?.epoch else { return }
                 self?.states.merge(snapshot.values) { _, new in new }
             } catch {
                 Log.widgets.info("State refresh failed: \(String(describing: error), privacy: .public)")
@@ -286,7 +329,7 @@ public final class LiveWidgets: WidgetDataSource {
         if topics != subscribedTopics { subscribeState(session, topics) }
     }
 
-    private func subscribeState(_ session: CompanionSession, _ topics: Set<String>) {
+    private func subscribeState(_ session: any WidgetSession, _ topics: Set<String>) {
         stateTask?.cancel()
         subscribedTopics = topics
         let topicList = topics.sorted().joined(separator: ", ")
@@ -295,6 +338,7 @@ public final class LiveWidgets: WidgetDataSource {
         stateTask = Task { [weak self] in
             let stream = await session.subscribe(.stateSubscribe, StateSubscription(topics: topics.sorted()))
             for await message in stream {
+                guard !Task.isCancelled else { return }
                 guard let snapshot = message.body(as: StateSnapshot.self) else { continue }
                 self?.states = snapshot.values
             }
@@ -327,7 +371,7 @@ public final class LiveWidgets: WidgetDataSource {
 
     private var subscribedGroups: Set<MetricGroup> = []
 
-    private func subscribeMetrics(_ session: CompanionSession) {
+    private func subscribeMetrics(_ session: any WidgetSession) {
         metricsTask?.cancel()
         let groups = Set(boundMetrics.compactMap(MetricGroup.init(metricID:)))
         subscribedGroups = groups
@@ -338,6 +382,7 @@ public final class LiveWidgets: WidgetDataSource {
             let stream = await session.subscribe(.metricsSubscribe,
                                                  MetricsSubscription(groups: groups.sorted { $0.rawValue < $1.rawValue }, profile: .balanced))
             for await message in stream {
+                guard !Task.isCancelled else { return }
                 guard let snapshot = message.body(as: MetricsSnapshot.self) else { continue }
                 self?.apply(snapshot)
             }
@@ -353,11 +398,8 @@ public final class LiveWidgets: WidgetDataSource {
                 continue
             }
             guard let number = reading.number else { continue }
-            var sample = samples[value.id] ?? MetricSample(value: number, history: [])
-            sample.value = number
-            sample.history.append(number)
-            if sample.history.count > Self.historyLength { sample.history.removeFirst(sample.history.count - Self.historyLength) }
-            sample.at = snapshot.capturedAt
+            var sample = samples[value.id] ?? MetricSample(value: number)
+            sample.record(number, at: snapshot.time(of: value.id), keeping: historyWindow)
             samples[value.id] = sample
         }
     }
@@ -394,8 +436,10 @@ public final class LiveWidgets: WidgetDataSource {
         let key = "\(op)|\(id)"
         if let cached = artworks.first(where: { $0.key == key }) { return cached.data }
         guard let session, availableOperations.contains(op) else { return nil }
+        let epoch = self.epoch
         do {
             let answer = try await session.request(OperationID(rawValue: op), ArtworkRequest(id: id), as: Artwork.self)
+            guard epoch == self.epoch else { return nil }
             guard answer.id == id, answer.jpeg.count <= Artwork.maxBytes else { return nil }
             artworks.removeAll { $0.key == key }
             artworks.append((key, answer.jpeg))
@@ -527,13 +571,16 @@ public final class LiveWidgets: WidgetDataSource {
         if confirmed { values["confirmed"] = .bool(true) }
         let params = ActionParams(values)
         let op = action.op
+        let epoch = self.epoch
         Log.widgets.info("Action \(op, privacy: .public) sent")
         Task {
             do throws(CompanionSession.RequestError) {
                 try await session.call(OperationID(rawValue: action.op), params, idem: UUID())
+                guard epoch == self.epoch else { return }
                 Log.widgets.info("Action \(op, privacy: .public) succeeded")
                 self.setState(.done, op, row)
             } catch {
+                guard epoch == self.epoch else { return }
                 Log.widgets.error("Action \(op, privacy: .public) failed: \(String(describing: error), privacy: .public)")
                 let message: String? = if case let .refused(wire) = error { wire.message } else { nil }
                 self.lastActionError = Self.failureSentence(action, row, macMessage: message, macName: self.macName)
@@ -597,9 +644,10 @@ extension LiveWidgets {
         if let message = try? UICatalog.encoding(catalog), let definition = message.definition {
             report = CatalogLoader.load(Data(definition.utf8), rendererLevel: CompanionRendererModule.rendererLevel)
         }
-        let cpu = (0..<40).map { 35 + 20 * sin(Double($0) / 4) }
-        for value in cpu {
-            apply(MetricsSnapshot(capturedAt: Date(), values: [
+        let now = Date()
+        for step in 0..<40 {
+            let value = 35 + 20 * sin(Double(step) / 4)
+            apply(MetricsSnapshot(capturedAt: now.addingTimeInterval(Double(step - 39) * 2), values: [
                 MetricValue(id: "cpu.total", value: .percent(value), source: "demo"),
                 MetricValue(id: "memory.usedPercent", value: .percent(68), source: "demo"),
                 MetricValue(id: "memory.used", value: .bytes(11 << 30), source: "demo"),

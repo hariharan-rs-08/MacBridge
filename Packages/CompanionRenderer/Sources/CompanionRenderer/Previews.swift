@@ -20,8 +20,10 @@ final class PreviewSource: WidgetDataSource {
     }
     func perform(_ action: ActionRef, controlValue: ParamValue?, row: Row?) {}
 
-    static func history(_ base: Double, _ swing: Double) -> [Double] {
-        (0..<40).map { base + swing * sin(Double($0) / 4) }
+    /// Five minutes of readings, one every 2 s.
+    static func history(_ base: Double, _ swing: Double) -> [MetricPoint] {
+        let end = Date()
+        return (0...150).map { MetricPoint(at: end.addingTimeInterval(Double($0 - 150) * 2), value: base + swing * sin(Double($0) / 8)) }
     }
 }
 
@@ -65,9 +67,9 @@ private let appsCard = card("apps.running", "Open Apps", .list(ListNode(bind: .c
 private func previewSource() -> PreviewSource {
     let source = PreviewSource()
     source.samples["cpu.total"] = MetricSample(value: 42, history: PreviewSource.history(38, 12))
-    source.samples["cpu.user"] = MetricSample(value: 31, history: [])
-    source.samples["cpu.system"] = MetricSample(value: 11, history: [])
-    source.samples["power.battery"] = MetricSample(value: 82, history: [])
+    source.samples["cpu.user"] = MetricSample(value: 31)
+    source.samples["cpu.system"] = MetricSample(value: 11)
+    source.samples["power.battery"] = MetricSample(value: 82)
     source.states["thermal.state"] = .text("nominal")
     source.collections["apps.running"] = [
         Row(["id": .string("com.apple.dt.Xcode"), "label": .string("Xcode"), "state": .string("Running")]),

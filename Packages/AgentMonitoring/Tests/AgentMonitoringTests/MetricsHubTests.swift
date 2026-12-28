@@ -66,6 +66,20 @@ struct MetricsHubTests {
         if case let .percent(value) = newest.values.first?.value { #expect(abs(value - expected) < 0.0001) } else { Issue.record("no cpu") }
     }
 
+    /// A snapshot repeats the other groups' values; their times say so.
+    @Test func eachGroupKeepsItsOwnSampleTime() async throws {
+        let clock = ManualClock(now: 0)
+        let hub = MetricsHub(reader: SimulatedMetricReader(), clock: clock)
+        let stream = try await hub.subscribe(try request(.metricsSubscribe, [.cpu, .memory]), context: context)
+        let first = try #require((stream.first as? MetricsSnapshot)?.sampledAt)
+        #expect(Set(first.keys) == ["cpu", "memory"])
+        await hub.sampleNow(.cpu)
+        var iterator = stream.events.makeAsyncIterator()
+        let next = try #require((await iterator.next() as? MetricsSnapshot)?.sampledAt)
+        #expect(try #require(next["cpu"]) > (try #require(first["cpu"])))
+        #expect(next["memory"] == first["memory"])
+    }
+
     @Test func snapshotAndInvalidRequests() async throws {
         let hub = MetricsHub(reader: SimulatedMetricReader(), clock: ManualClock(now: 0))
         let snapshot = try #require(try await hub.handle(try request(.metricsSnapshot, [.memory]), context: context) as? MetricsSnapshot)

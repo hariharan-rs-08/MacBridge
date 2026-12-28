@@ -27,6 +27,8 @@ public actor MetricsHub: StreamingOperationHandler {
     private var samplers: [MetricGroup: (interval: TimeInterval, task: Task<Void, Never>)] = [:]
     /// Last values per group, so a new subscriber starts with something.
     private var lastValues: [MetricGroup: [MetricValue]] = [:]
+    /// When each group's `lastValues` were read (`MetricsSnapshot.sampledAt`).
+    private var readAt: [MetricGroup: Date] = [:]
 
     public init(reader: any MetricReader = SystemMetricReader(), clock: any BridgeClock = SystemClock()) {
         self.reader = reader
@@ -48,7 +50,7 @@ public actor MetricsHub: StreamingOperationHandler {
             values += await current(group)
         }
         Log.monitoring.debug("metrics.snapshot: \(Self.names(groups), privacy: .public), \(values.count, privacy: .public) values")
-        return MetricsSnapshot(capturedAt: Date(), values: values)
+        return MetricsSnapshot(capturedAt: Date(), values: values, sampledAt: times(of: groups))
     }
 
     /// `metrics.subscribe`.
@@ -67,14 +69,14 @@ public actor MetricsHub: StreamingOperationHandler {
             Task { await self.remove(id) }
         }
         reschedule()
-        return OperationStream(first: Self.snapshot(subscriber), events: events)
+        return OperationStream(first: snapshot(subscriber), events: events)
     }
 
     /// The newest value of one metric, reading its group if nobody samples
     /// it (automation triggers and conditions).
     public func current(_ metric: String) -> Double? {
         guard let group = MetricGroup(metricID: metric) else { return nil }
-        if samplers[group] == nil { lastValues[group] = reader.read(group) }
+        if samplers[group] == nil { remember(reader.read(group), for: group) }
         return lastValues[group]?.first { $0.id == metric }?.value?.number
     }
 
@@ -91,8 +93,17 @@ public actor MetricsHub: StreamingOperationHandler {
             if samplers[group] != nil, let sampled = lastValues[group] { return sampled }
             values = reader.read(group)
         }
-        lastValues[group] = values
+        remember(values, for: group)
         return values
+    }
+
+    private func remember(_ values: [MetricValue], for group: MetricGroup) {
+        lastValues[group] = values
+        readAt[group] = Date()
+    }
+
+    private func times(of groups: Set<MetricGroup>) -> [String: Date] {
+        Dictionary(uniqueKeysWithValues: groups.compactMap { group in readAt[group].map { (group.rawValue, $0) } })
     }
 
     /// Reads `group` now and sends it to its subscribers, instead of at the
@@ -160,17 +171,17 @@ public actor MetricsHub: StreamingOperationHandler {
         // Metrics of an interface or volume that went away: dropped, not
         // kept with their last value.
         let gone = Set((lastValues[group] ?? []).map(\.id)).subtracting(values.map(\.id))
-        lastValues[group] = values
+        remember(values, for: group)
         for (id, var subscriber) in subscribers where subscriber.groups.contains(group) {
             for metric in gone { subscriber.latest[metric] = nil }
             for value in values { subscriber.latest[value.id] = value }
             subscribers[id] = subscriber
-            subscriber.continuation.yield(Self.snapshot(subscriber))
+            subscriber.continuation.yield(snapshot(subscriber))
         }
     }
 
-    private static func snapshot(_ subscriber: Subscriber) -> MetricsSnapshot {
-        MetricsSnapshot(capturedAt: Date(), values: subscriber.latest.values.sorted { $0.id < $1.id })
+    private func snapshot(_ subscriber: Subscriber) -> MetricsSnapshot {
+        MetricsSnapshot(capturedAt: Date(), values: subscriber.latest.values.sorted { $0.id < $1.id }, sampledAt: times(of: subscriber.groups))
     }
 
     private static func groups(in request: IncomingMessage) throws(WireError) -> Set<MetricGroup> {

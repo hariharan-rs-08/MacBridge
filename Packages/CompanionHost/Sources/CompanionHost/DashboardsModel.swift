@@ -53,6 +53,7 @@ public final class DashboardsModel {
         Log.dashboards.info("Following dashboards.list")
         listTask = Task { [weak self] in
             for await message in await session.subscribe(.dashboardsList, Empty()) {
+                guard !Task.isCancelled else { return }      // another Mac's list now
                 guard let list = message.body(as: DashboardList.self) else { continue }
                 self?.received(list.dashboards)
             }

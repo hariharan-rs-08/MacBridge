@@ -42,16 +42,51 @@ public enum ActionState: Sendable, Equatable {
     case idle, sending, done, failed
 }
 
+/// One reading of a metric, at the agent's time.
+public struct MetricPoint: Sendable, Equatable {
+    public var at: Date
+    public var value: Double
+
+    public init(at: Date, value: Double) {
+        self.at = at
+        self.value = value
+    }
+}
+
 public struct MetricSample: Sendable, Equatable {
     public var value: Double
-    public var history: [Double]       // oldest first
+    public var history: [MetricPoint]  // oldest first
     /// Agent time of the value, for "Updated N s ago" (docs 4.11).
     public var at: Date?
 
-    public init(value: Double, history: [Double], at: Date? = nil) {
+    public init(value: Double, history: [MetricPoint] = [], at: Date? = nil) {
         self.value = value
         self.history = history
         self.at = at
+    }
+
+    /// Takes a reading made at `time`. The same reading again (another
+    /// group's update carries it) adds no point; points older than `window`
+    /// seconds are dropped. A time before the last point means the Mac's
+    /// clock was set back: the history starts again.
+    public mutating func record(_ value: Double, at time: Date, keeping window: TimeInterval) {
+        self.value = value
+        at = time
+        if let last = history.last {
+            if last.at == time { return }
+            if time < last.at { history = [] }
+        }
+        history.append(MetricPoint(at: time, value: value))
+        let oldest = time.addingTimeInterval(-window)
+        if let first = history.firstIndex(where: { $0.at >= oldest }), first > 0 { history.removeFirst(first) }
+    }
+
+    /// The time span a chart of `seconds` shows, ending at the newest
+    /// reading, and the readings in it.
+    public func chart(seconds: Int) -> (range: ClosedRange<Date>, points: [MetricPoint])? {
+        guard let end = history.last?.at else { return nil }
+        let start = end.addingTimeInterval(-TimeInterval(max(seconds, 1)))
+        return (start...end, history.filter { $0.at >= start })
     }
 }
 

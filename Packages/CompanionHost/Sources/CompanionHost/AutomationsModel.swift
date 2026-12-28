@@ -31,17 +31,20 @@ public final class AutomationsModel {
         tasks = [
             Task { [weak self] in
                 for await message in await session.subscribe(.automationsList, Empty()) {
+                    guard !Task.isCancelled else { return }      // another Mac's now
                     if let list = message.body(as: AutomationList.self) { self?.automations = list.automations }
                 }
             },
             Task { [weak self] in
                 for await message in await session.subscribe(.automationsHistory, Empty()) {
+                    guard !Task.isCancelled else { return }
                     if let history = message.body(as: AutomationHistory.self) { self?.runs = history.runs }
                 }
             },
             Task { [weak self] in
                 var first = true
                 for await message in await session.subscribe(.notificationsHistory, Empty()) {
+                    guard !Task.isCancelled else { return }
                     guard let history = message.body(as: NotificationHistory.self) else { continue }
                     self?.received(history.alerts, announce: !first)
                     first = false

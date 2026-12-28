@@ -131,9 +131,19 @@ public struct MetricValue: Codable, Sendable, Equatable {
 public struct MetricsSnapshot: BridgeBody {
     public var capturedAt: Date            // agent clock
     public var values: [MetricValue]
+    /// When each group (`MetricGroup.rawValue`) was last read. A snapshot
+    /// holds every group's newest values, so most of them aren't new: a chart
+    /// adds a point only when its group's time changed. Nil from older agents.
+    public var sampledAt: [String: Date]?
 
-    public init(capturedAt: Date, values: [MetricValue]) {
+    public init(capturedAt: Date, values: [MetricValue], sampledAt: [String: Date]? = nil) {
         self.capturedAt = capturedAt
         self.values = values
+        self.sampledAt = sampledAt
+    }
+
+    /// When the metric was read (`capturedAt` from older agents).
+    public func time(of metric: String) -> Date {
+        MetricGroup(metricID: metric).flatMap { sampledAt?[$0.rawValue] } ?? capturedAt
     }
 }
