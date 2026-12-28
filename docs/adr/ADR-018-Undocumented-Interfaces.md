@@ -54,6 +54,7 @@ Every adapter declares one tier, reported in its `CapabilityDescriptor.apiTier`.
 |---|---|---|---|
 | `xcrun xcresulttool get test-results summary` | 2 (documented tool) | Developer dashboard: test results | Results row shows nothing; other integrations unaffected (timeout 15 s) |
 | `xcrun simctl list devices --json`, `boot`, `shutdown` | 2 | Developer dashboard: simulators | "Simulators unavailable"; actions refused |
+| `devices://device/open?id=<UDID>` (Device Hub, Xcode 27), `-CurrentDeviceUDID` (Simulator app, up to Xcode 26), through `/usr/bin/open` | 3 | Showing a simulator started from the iPhone | The simulator runs without a window; the action still succeeds and the log says why |
 | `/usr/bin/git` (read-only subcommands, hardened flags) | 2 | Developer dashboard: repositories | Row shows "couldn't be read"; risky repository config refused before running (R-31) |
 | `/usr/bin/shortcuts list`, `run` | 2 | Shortcuts | Shortcut reports failure; list empty |
 | `libproc` (`proc_listallpids`, `proc_pidinfo`) | 1 | Running builds | Empty list |

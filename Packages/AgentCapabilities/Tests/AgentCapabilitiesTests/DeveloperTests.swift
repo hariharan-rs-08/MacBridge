@@ -70,6 +70,28 @@ struct DeveloperTests {
         #expect(devices == [SimulatorDevice(udid: "0D200000-0000-4000-8000-000000000001", name: "iPhone 16", runtime: "iOS 18.0", state: "Booted")])
     }
 
+    @Test func aBootedSimulatorIsShownByTheSelectedXcode() {
+        let udid = "0D200000-0000-4000-8000-000000000001"
+        let xcode = URL(fileURLWithPath: "/Applications/Xcode.app/Contents/Developer")
+        func arguments(_ app: String?, _ id: String = udid) -> [String]? {
+            Simulators.openArguments(id, developerDirectory: xcode) { url in app.map { url.path.hasSuffix($0) } ?? false }
+        }
+        #expect(arguments("DeviceHub.app") == ["-a", "/Applications/Xcode.app/Contents/Applications/DeviceHub.app", "devices://device/open?id=\(udid)"])
+        #expect(arguments("Simulator.app") == ["-a", "/Applications/Xcode.app/Contents/Developer/Applications/Simulator.app", "--args", "-CurrentDeviceUDID", udid])
+        #expect(arguments(nil) == nil, "Command Line Tools only")
+        #expect(arguments("DeviceHub.app", "x&y=1") == nil, "only a UDID goes into the link")
+    }
+
+    /// Boots a simulator you name and opens its window (off by default):
+    /// MACBRIDGE_BOOT_SIMULATOR=<udid>
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["MACBRIDGE_BOOT_SIMULATOR"] != nil))
+    func bootsAndShowsARealSimulator() async throws {
+        let udid = try #require(ProcessInfo.processInfo.environment["MACBRIDGE_BOOT_SIMULATOR"])
+        try await Simulators.boot(udid)
+        #expect(await Simulators.list()?.first { $0.udid == udid }?.state == "Booted")
+        try await Simulators.boot(udid)       // again: already booted, only shown
+    }
+
     @Test func buildTasksReadTheProcessTable() {
         #expect(BuildTasks.running().allSatisfy { BuildTasks.names.contains($0.name) && $0.seconds >= 0 })
     }

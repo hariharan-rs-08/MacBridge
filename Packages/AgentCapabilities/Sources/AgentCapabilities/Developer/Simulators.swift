@@ -60,8 +60,49 @@ public enum Simulators {
         return "\(platform) \(parts.dropFirst().joined(separator: "."))"
     }
 
+    /// Boots the device and shows it on the Mac: `simctl boot` alone starts
+    /// it without a window. The order matters: Device Hub opens no window for
+    /// a device that starts booting after the link.
     public static func boot(_ udid: String) async throws(ToolRunner.Failure) {
-        _ = try await ToolRunner.run(xcrun, ["simctl", "boot", udid], timeout: 60)
+        do {
+            _ = try await ToolRunner.run(xcrun, ["simctl", "boot", udid], timeout: 60)
+        } catch .failed(alreadyBooted) {
+            Log.developer.info("Simulator \(udid, privacy: .public) was already booted; showing it")
+        }
+        await show(udid)
+    }
+
+    /// simctl's exit status for "Unable to boot device in current state:
+    /// Booted" before Xcode 27, which reports success.
+    static let alreadyBooted: Int32 = 149
+
+    /// Opens the device's window. The device runs either way, so a failure
+    /// here is logged and doesn't fail the action.
+    static func show(_ udid: String) async {
+        do {
+            let selected = try await ToolRunner.run("/usr/bin/xcode-select", ["-p"], timeout: 5).text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let arguments = openArguments(udid, developerDirectory: URL(fileURLWithPath: selected)) else {
+                Log.developer.error("No Device Hub or Simulator app beside \(selected, privacy: .public); the simulator runs without a window")
+                return
+            }
+            _ = try await ToolRunner.run("/usr/bin/open", arguments, timeout: 15)
+            Log.developer.info("Showing simulator \(udid, privacy: .public) on the Mac")
+        } catch {
+            Log.developer.error("Simulator \(udid, privacy: .public) is booted, but its window didn't open: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// `open`'s arguments for the selected Xcode: the Simulator app (up to
+    /// Xcode 26), else Device Hub (Xcode 27) with its link to one device.
+    /// Nil when neither is there (Command Line Tools only) or `udid` isn't one.
+    static func openArguments(_ udid: String, developerDirectory: URL,
+                              exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }) -> [String]? {
+        guard UUID(uuidString: udid) != nil else { return nil }
+        let simulator = developerDirectory.appendingPathComponent("Applications/Simulator.app")
+        if exists(simulator) { return ["-a", simulator.path, "--args", "-CurrentDeviceUDID", udid] }
+        let deviceHub = developerDirectory.deletingLastPathComponent().appendingPathComponent("Applications/DeviceHub.app")
+        if exists(deviceHub) { return ["-a", deviceHub.path, "devices://device/open?id=\(udid)"] }
+        return nil
     }
 
     public static func shutdown(_ udid: String) async throws(ToolRunner.Failure) {

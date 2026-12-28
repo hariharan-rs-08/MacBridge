@@ -130,6 +130,7 @@ Lines starting `nw_` come from Network.framework itself, not from MacBridge.
 | 5.2 | Run tests in Xcode, then look at Test results | The newest run with passed/failed counts |
 | 5.3 | Add a repository in a protected folder (Documents/Desktop) | macOS may ask for access; then branch and changes show |
 | 5.4 | Allow "Control simulators"; shut down a booted simulator from the iPhone | It shuts down; the badge changes |
+| 5.4a | Start a simulator that is shut down from the iPhone | It boots and its window opens on the Mac (Device Hub with Xcode 27, Simulator before) |
 | 5.5 | Run a long build | "Builds running" lists it with the elapsed time |
 
 
