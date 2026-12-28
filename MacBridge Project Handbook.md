@@ -20,7 +20,7 @@ github.com/hariharan-rs-08/MacBridge
 
 See and control your Mac from your iPhone or iPad, on your own network or over a USB cable. A menu-bar agent on the Mac serves live activity, controls, dashboards and automations; a thin universal companion app draws what the Mac defines. No server, no account, nothing on the internet.
 
-macOS 15+ · iOS 18+ Swift 6 · SwiftUI mutual TLS 1.3, pinned keys no App Store 20 Swift packages
+macOS 15+ · iOS 18+ Swift 6 · SwiftUI mutual TLS 1.3, pinned keys no App Store 21 Swift packages
 
 ## How it fits together
 

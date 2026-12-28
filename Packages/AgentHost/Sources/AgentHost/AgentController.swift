@@ -583,11 +583,11 @@ public final class AgentController {
         switch error {
         case let error as StoreLoadProblem:
             switch error {
-            case .signatureInvalid: "The device list was changed outside MacBridge, so it can't be trusted."
-            case .unreadable: "The device list is damaged."
-            case .newerSchema: "The device list was saved by a newer version of MacBridge."
-            case .migrationFailed: "The device list couldn't be updated to this version."
-            case .key: "The key that protects the device list isn't available."
+            case .signatureInvalid: String(localized: "The device list was changed outside MacBridge, so it can’t be trusted.", bundle: .module)
+            case .unreadable: String(localized: "The device list is damaged.", bundle: .module)
+            case .newerSchema: String(localized: "The device list was saved by a newer version of MacBridge.", bundle: .module)
+            case .migrationFailed: String(localized: "The device list couldn’t be updated to this version.", bundle: .module)
+            case .key: String(localized: "The key that protects the device list isn’t available.", bundle: .module)
             }
         case let error as NWErrorDescription: error.text
         default: String(describing: error)

@@ -1,4 +1,5 @@
 import BridgeCore
+import BridgeDesign
 import CompanionHost
 import CompanionRenderer
 import SwiftUI
@@ -91,8 +92,8 @@ struct MacView: View {
     /// Shown at the top of every dashboard page: status, the Mac message,
     /// the build expiry banner, a notice and why the last action failed.
     private var statusHeader: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.block) {
+            HStack(spacing: Theme.Spacing.related) {
                 PageStatusChip(screen: screen)
                 Spacer(minLength: 0)
                 UpdatedLine(widgets: controller.widgets)
@@ -109,7 +110,7 @@ struct MacView: View {
 
     /// The Mac's name and status above the iPad sidebar's pages (P19Activity).
     private var sidebarHeader: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.related) {
             Text(name)
                 .font(.title2.bold())
                 .foregroundStyle(Theme.label)
@@ -120,7 +121,7 @@ struct MacView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 4)
+        .padding(.vertical, Theme.Spacing.tight)
     }
 
     private var isConnected: Bool { if case .connected = screen { true } else { false } }

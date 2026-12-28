@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import SwiftUI
 #if canImport(UIKit)
@@ -149,7 +150,7 @@ struct FilledBadge: View {
                     .frame(width: circle, height: circle)
                     .background(Circle().fill(fill))
             } else {
-                HStack(spacing: 4) {
+                HStack(spacing: Theme.Spacing.tight) {
                     if let symbol = badge.symbol {
                         Image(systemName: symbol).font((wide ? Font.footnote : .caption2).weight(.bold))
                     }

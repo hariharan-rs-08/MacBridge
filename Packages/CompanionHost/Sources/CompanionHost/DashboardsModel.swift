@@ -96,9 +96,9 @@ public final class DashboardsModel {
 
     // MARK: - Editing (FR-09)
 
-    static let connectNotice = "Connect to the Mac to change dashboards."
-    static let fullPageNotice = "A page holds at most 30 widgets."
-    static let fullDashboardNotice = "A dashboard has at most 4 pages. Delete a page to make room."
+    static var connectNotice: String { String(localized: "Connect to the Mac to change dashboards.", bundle: .module) }
+    static var fullPageNotice: String { String(localized: "A page holds at most 30 widgets.", bundle: .module) }
+    static var fullDashboardNotice: String { String(localized: "A dashboard has at most 4 pages. Delete a page to make room.", bundle: .module) }
     /// Pages a dashboard may have from this device: all of them fit in the
     /// tab bar (design S23Four). The Mac accepts up to `Dashboard.maxPages`,
     /// so older dashboards with more still save.
@@ -257,7 +257,7 @@ public final class DashboardsModel {
         guard let selected else { return }
         guard let session else {
             Log.dashboards.info("Delete of dashboard \(selected.id, privacy: .public) skipped: not connected")
-            notice = "Connect to the Mac to change dashboards."
+            notice = Self.connectNotice
             return
         }
         let before = dashboards
@@ -300,7 +300,7 @@ public final class DashboardsModel {
     public func importDashboard(_ data: Data) async -> Bool {
         guard let dashboard = DashboardExport.importing(data) else {
             Log.dashboards.error("Import rejected: not a MacBridge dashboard (\(data.count, privacy: .public) bytes)")
-            notice = "That file isn't a MacBridge dashboard."
+            notice = String(localized: "That file isn’t a MacBridge dashboard.", bundle: .module)
             return false
         }
         let ok = await save(dashboard)
@@ -375,7 +375,7 @@ public final class DashboardsModel {
     private func save(_ dashboard: Dashboard) async -> Bool {
         guard let session else {
             Log.dashboards.info("Save of dashboard \(dashboard.id, privacy: .public) skipped: not connected")
-            notice = "Connect to the Mac to change dashboards."
+            notice = Self.connectNotice
             return false
         }
         do throws(CompanionSession.RequestError) {
@@ -401,9 +401,9 @@ public final class DashboardsModel {
         case let .refused(wire):
             notice = wire.message
             if wire.code == .storeConflict, let session { Task { await self.reload(session) } }
-        case .notConnected: notice = "Connect to the Mac to change dashboards."
-        case .timedOut: notice = "The Mac didn't answer."
-        case .unexpectedResponse: notice = "The Mac answered something unexpected."
+        case .notConnected: notice = Self.connectNotice
+        case .timedOut: notice = String(localized: "The Mac didn’t answer.", bundle: .module)
+        case .unexpectedResponse: notice = String(localized: "The Mac answered something unexpected.", bundle: .module)
         }
     }
 

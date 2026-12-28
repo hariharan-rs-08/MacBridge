@@ -103,7 +103,7 @@ public final class AutomationsModel {
     /// Creates an automation from an example; this device owns it. Returns a
     /// sentence for the user when it fails.
     public func create(from template: AutomationTemplate) async -> String? {
-        guard let session else { return String(localized: "Connect to the Mac to add automations.") }
+        guard let session else { return String(localized: "Connect to the Mac to add automations.", bundle: .module) }
         do throws(CompanionSession.RequestError) {
             let created = try await session.request(.automationCreateFromTemplate, CreateFromTemplate(templateID: template.id),
                                                     as: AutomationCreated.self)
@@ -112,7 +112,7 @@ public final class AutomationsModel {
         } catch {
             Log.automations.error("Create from template \(template.id, privacy: .public) failed: \(String(describing: error), privacy: .public)")
             if case let .refused(wire) = error { return wire.message }
-            return String(localized: "The Mac didn’t answer.")
+            return String(localized: "The Mac didn’t answer.", bundle: .module)
         }
     }
 

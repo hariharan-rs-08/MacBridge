@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import SwiftUI
 
@@ -42,7 +43,7 @@ struct ThresholdLabel: View {
 
 struct TightLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Theme.Spacing.tight) {
             configuration.icon
             configuration.title
         }

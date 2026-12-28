@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import CompanionRenderer
 import SwiftUI
@@ -73,7 +74,7 @@ struct NeedsAttentionCard: View {
     let remove: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.close) {
             Label {
                 Text("Needs attention").font(.headline).foregroundStyle(Theme.label)
             } icon: {

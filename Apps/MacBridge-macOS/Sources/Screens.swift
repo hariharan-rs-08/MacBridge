@@ -1,6 +1,7 @@
 import AgentHost
 import AgentRuntime
 import AgentServer
+import BridgeDesign
 import BridgeProtocol
 import ServiceManagement
 import SwiftUI
@@ -12,7 +13,7 @@ struct WelcomeView: View {
     @State private var openAtLogin = true
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.margin) {
             Label("Welcome to MacBridge", systemImage: "laptopcomputer.and.iphone")
                 .font(.title2.bold())
             Text("See and control this Mac from your iPhone or iPad, on your own network. Nothing goes through the internet or a MacBridge server.")
@@ -26,7 +27,7 @@ struct WelcomeView: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24)
+        .padding(Theme.Spacing.section)
         .frame(width: 460)
     }
 
@@ -55,7 +56,7 @@ struct PairingView: View {
     @State private var copied = false
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: Theme.Spacing.margin) {
             if let window = controller.pairing {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     HStack {
@@ -72,7 +73,7 @@ struct PairingView: View {
                         .frame(width: 220, height: 220)
                         .accessibilityLabel("Pairing code")
                 }
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.close) {
                     Text("1. Open MacBridge on your iPhone or iPad and tap Scan.")
                     Text("2. Check that both screens show the same 6-digit code.")
                 }
@@ -105,7 +106,7 @@ struct PairingView: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24)
+        .padding(Theme.Spacing.section)
         .frame(width: 380)
         .task { if controller.pairing == nil { await controller.beginPairing() } }
     }
@@ -129,13 +130,13 @@ struct ApprovalView: View {
     /// Over the USB cable there is no code to compare: the device is the one
     /// plugged in (the Mac knows from the connection, not from the device).
     private var cable: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: Theme.Spacing.margin) {
             Image(systemName: "cable.connector")
                 .font(.largeTitle)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             Text("Allow this device?").font(.title3.bold())
-            VStack(spacing: 4) {
+            VStack(spacing: Theme.Spacing.tight) {
                 Text(approval.deviceName).font(.headline)
                 Text("\(approval.model) · \(approval.platform) · Connected by cable").foregroundStyle(.secondary)
             }
@@ -157,12 +158,12 @@ struct ApprovalView: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24)
+        .padding(Theme.Spacing.section)
         .frame(width: 380)
     }
 
     private var withCode: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: Theme.Spacing.margin) {
             Text("Allow “\(approval.deviceName)” to connect?").font(.title3.bold())
             Text("\(approval.model) · \(approval.platform)").foregroundStyle(.secondary)
             Text("Check this code matches your device:")
@@ -187,7 +188,7 @@ struct ApprovalView: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24)
+        .padding(Theme.Spacing.section)
         .frame(width: 380)
     }
 
@@ -202,7 +203,7 @@ struct DevicesView: View {
     @State private var confirmRemove: AgentController.DeviceRow?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.medium) {
             if controller.identityRenewed {
                 notice("This Mac's identity was renewed because its hardware changed. Pair your devices again.") {
                     Log.ui.info("Identity renewal acknowledged")
@@ -224,7 +225,7 @@ struct DevicesView: View {
                 }
             }
         }
-        .padding(16)
+        .padding(Theme.Spacing.margin)
         .frame(width: 520, height: 420)
         .task { await controller.refreshDevices() }
         .confirmationDialog("Remove “\(confirmRemove?.record.name ?? "")”?", isPresented: .init(
@@ -242,13 +243,13 @@ struct DevicesView: View {
 
     private func notice(_ text: String, action: @escaping () -> Void) -> some View {
         HStack {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.warning)
             Text(text)
             Spacer()
             Button("OK", action: action)
         }
-        .padding(10)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+        .padding(Theme.Spacing.row)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: Theme.Radius.small))
     }
 }
 
@@ -277,7 +278,7 @@ struct GrantRequestView: View {
 
     var body: some View {
         let device = controller.devices.first { $0.id == request.deviceID }?.record.name ?? "A device"
-        VStack(spacing: 16) {
+        VStack(spacing: Theme.Spacing.margin) {
             Text("“\(device)” asks for “\(PermissionGroups.title(request.permission))”").font(.title3.bold())
                 .multilineTextAlignment(.center)
             Text("You can change this later in Devices.").foregroundStyle(.secondary)
@@ -296,7 +297,7 @@ struct GrantRequestView: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24)
+        .padding(Theme.Spacing.section)
         .frame(width: 380)
     }
 }
@@ -334,7 +335,7 @@ struct DeviceRowView: View {
     let remove: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.close) {
             HStack {
                 Text(row.record.name).font(.headline)
                 Spacer()
@@ -358,6 +359,6 @@ struct DeviceRowView: View {
                 Button("Remove…", role: .destructive, action: remove)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, Theme.Spacing.close)
     }
 }

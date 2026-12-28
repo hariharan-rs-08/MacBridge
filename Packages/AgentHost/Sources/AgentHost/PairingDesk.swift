@@ -44,7 +44,7 @@ final class PairingDesk {
         }
         guard !hosts.isEmpty else {
             Log.pairing.error("Can't open a pairing window: no usable local address")
-            problem = "This Mac isn't on a local network. Connect to Wi-Fi or Ethernet and try again."
+            problem = String(localized: "This Mac isn’t on a local network. Connect to Wi-Fi or Ethernet and try again.", bundle: .module)
             return nil
         }
         problem = nil

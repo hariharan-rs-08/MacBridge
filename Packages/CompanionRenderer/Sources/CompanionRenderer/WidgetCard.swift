@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import SwiftUI
 
@@ -47,7 +48,7 @@ public struct WidgetCard: View {
 
     public var body: some View {
         let options = widget.resolvedConfiguration(configuration)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.row) {
             titleRow
             content(options)
                 .environment(\.hasTitleRow, true)
@@ -57,7 +58,7 @@ public struct WidgetCard: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(.horizontal, Theme.Spacing.margin)
-        .padding(.vertical, 14)
+        .padding(.vertical, Theme.Spacing.block)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         .environment(\.widgetTitle, widget.title)
@@ -118,7 +119,7 @@ public struct WidgetCard: View {
                 Button {
                     sheetList = SheetList(list: offer.list)
                 } label: {
-                    Text("All \(offer.count)")
+                    Text("All \(offer.count)", bundle: .module)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(appColour.text)
                         .frame(minHeight: Theme.minimumTarget)
@@ -128,7 +129,7 @@ public struct WidgetCard: View {
                 // The button is taller than the title; keep the row's height.
                 .padding(.vertical, -12)
                 .disabled(stale)
-                .accessibilityLabel(String(localized: "All \(offer.count): \(offer.list.label ?? widget.title)"))
+                .accessibilityLabel(String(localized: "All \(offer.count): \(offer.list.label ?? widget.title)", bundle: .module))
             }
         }
     }
@@ -142,13 +143,13 @@ public struct WidgetCard: View {
                     .environment(\.promotesValues, !node.hasPrimaryElement)
             }
         case let .needsUpdate(level):
-            Label("Update the iPhone app to show “\(widget.title)” (needs renderer level \(level)).",
+            Label(String(localized: "Update the iPhone app to show “\(widget.title)” (needs renderer level \(level)).", bundle: .module),
                   systemImage: "arrow.down.app")
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryLabel)
         case let .rejected(reason):
-            VStack(alignment: .leading, spacing: 4) {
-                ThresholdLabel(level: .warning, text: String(localized: "“\(widget.title)” couldn't be shown"))
+            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                ThresholdLabel(level: .warning, text: String(localized: "“\(widget.title)” couldn’t be shown", bundle: .module))
                 Text(reason).font(.caption).foregroundStyle(Theme.secondaryLabel)
             }
         }

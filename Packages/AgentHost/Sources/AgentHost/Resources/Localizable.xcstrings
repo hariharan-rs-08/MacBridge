@@ -1,0 +1,12 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "The device list couldn’t be updated to this version." : {},
+    "The device list is damaged." : {},
+    "The device list was changed outside MacBridge, so it can’t be trusted." : {},
+    "The device list was saved by a newer version of MacBridge." : {},
+    "The key that protects the device list isn’t available." : {},
+    "This Mac isn’t on a local network. Connect to Wi-Fi or Ethernet and try again." : {}
+  },
+  "version" : "1.0"
+}

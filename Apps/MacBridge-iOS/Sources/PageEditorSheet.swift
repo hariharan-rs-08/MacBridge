@@ -1,3 +1,4 @@
+import BridgeDesign
 import CompanionHost
 import CompanionRenderer
 import SwiftUI
@@ -38,7 +39,7 @@ struct PageEditorSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.block) {
                     choice
                     if results.isEmpty {
                         noIcons
@@ -48,8 +49,8 @@ struct PageEditorSheet: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 24)
+                .padding(.horizontal, Theme.Spacing.margin)
+                .padding(.bottom, Theme.Spacing.section)
             }
             .scrollDismissesKeyboard(.interactively)
             .modifier(BottomSearch(text: $search))
@@ -91,7 +92,7 @@ struct PageEditorSheet: View {
 
     /// The chosen icon on a tile in the app colour, the name, and "Icon: Chart".
     private var choice: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Theme.Spacing.block) {
             Image(systemName: symbol)
                 .font(.system(size: 30, weight: .semibold))
                 .foregroundStyle(appColour.onFill)
@@ -99,7 +100,7 @@ struct PageEditorSheet: View {
                 .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(appColour.fill))
                 .contentTransition(.symbolEffect(.replace))
                 .accessibilityLabel(Text("Icon: \(iconName)"))
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
                 TextField("Page name", text: $name)
                     .font(.body.weight(.semibold))
                     .focused($nameFocused)
@@ -108,35 +109,35 @@ struct PageEditorSheet: View {
                     .onChange(of: name) { _, new in
                         if new.count > DashboardsModel.maxPageNameLength { name = String(new.prefix(DashboardsModel.maxPageNameLength)) }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Theme.Spacing.margin)
                     .frame(minHeight: 48)
                     .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.tertiaryFill))
                     .accessibilityLabel("Page name")
                 Text("Icon: \(iconName)")
                     .font(.footnote)
                     .foregroundStyle(Theme.secondaryLabel)
-                    .padding(.leading, 16)
+                    .padding(.leading, Theme.Spacing.margin)
                     .accessibilityHidden(true)
             }
         }
-        .padding(.top, 8)
+        .padding(.top, Theme.Spacing.related)
     }
 
     /// A group's title, then its icons in a card; the chosen one filled.
     private func iconGroup(_ group: PageSymbols.Group) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.close) {
             Text(group.title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.secondaryLabel)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, Theme.Spacing.medium)
                 .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 2)], spacing: 2) {
                 ForEach(group.icons) { icon in
                     iconCell(icon)
                 }
             }
-            .padding(6)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.sheetCard))
+            .padding(Theme.Spacing.close)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.message, style: .continuous).fill(Theme.sheetCard))
         }
     }
 
@@ -158,7 +159,7 @@ struct PageEditorSheet: View {
     }
 
     private var noIcons: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: Theme.Spacing.tight) {
             Text("No icons found")
                 .font(.headline)
             Text("Try another word, such as chart, music or home.")
@@ -168,7 +169,7 @@ struct PageEditorSheet: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 48)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Theme.Spacing.margin)
     }
 
     private func commit() {

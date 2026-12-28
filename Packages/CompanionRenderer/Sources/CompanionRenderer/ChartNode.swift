@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import Charts
 import SwiftUI
@@ -19,7 +20,7 @@ struct ChartView: View {
         let points = shown?.points ?? []
         let format = node.format ?? .number
         let style = SeriesStyle(label: node.label, colour: appColour.fill)
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
             Chart(points, id: \.at) { point in
                 switch node.kind ?? .line {
                 case .line:

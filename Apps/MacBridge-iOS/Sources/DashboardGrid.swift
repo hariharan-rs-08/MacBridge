@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import CompanionHost
 import CompanionRenderer
@@ -80,7 +81,7 @@ struct DashboardGrid: View {
     private var animation: Animation? { reduceMotion ? nil : .snappy }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.medium) {
             if page.widgets.isEmpty {
                 emptyPage
             } else {

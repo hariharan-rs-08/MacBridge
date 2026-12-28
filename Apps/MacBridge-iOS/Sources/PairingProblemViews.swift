@@ -1,3 +1,4 @@
+import BridgeDesign
 import CompanionHost
 import CompanionRenderer
 import SwiftUI

@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import CompanionHost
 import CompanionRenderer
@@ -74,7 +75,7 @@ struct WidgetOptionsSheet: View {
             .allowsHitTesting(false)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(Text("Preview"))
-            .padding(.vertical, 4)
+            .padding(.vertical, Theme.Spacing.tight)
     }
 
     @ViewBuilder
@@ -101,7 +102,7 @@ struct WidgetOptionsSheet: View {
         let step = option.step ?? 1
         let value = number(option.key)
         let shown = Self.format(value.wrappedValue, option.format)
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: Theme.Spacing.close) {
             sentence(option, shown)
             Slider(value: value, in: low...high, step: step) {
                 Text(option.title)

@@ -1,3 +1,4 @@
+import BridgeDesign
 import CompanionHost
 import CompanionRenderer
 import SwiftUI
@@ -167,7 +168,7 @@ struct AppearancePicker: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Theme.Spacing.medium) {
             ForEach(AppearanceChoice.allCases) { choice in
                 Button { appearance = choice } label: { tile(choice) }
                     .buttonStyle(.plain)
@@ -175,10 +176,10 @@ struct AppearancePicker: View {
                     .accessibilityAddTraits(appearance == choice ? .isSelected : [])
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, Theme.Spacing.close)
         .sensoryFeedback(.selection, trigger: appearance)
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.medium) {
             LabeledContent("App Colour") {
                 Text(colour.name(dark: scheme == .dark))
             }
@@ -192,14 +193,14 @@ struct AppearancePicker: View {
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, Theme.Spacing.tight)
         .sensoryFeedback(.selection, trigger: colour)
     }
 
     /// A tiny screen in that appearance, with a ring and tick when chosen.
     private func tile(_ choice: AppearanceChoice) -> some View {
         let selected = appearance == choice
-        return VStack(spacing: 8) {
+        return VStack(spacing: Theme.Spacing.related) {
             ZStack {
                 switch choice {
                 case .system:
@@ -229,11 +230,11 @@ struct AppearancePicker: View {
         let card = dark ? Color(hex: 0x1C1C1E) : Color(hex: 0xFFFFFF)
         return ZStack(alignment: .topLeading) {
             bg
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
                 RoundedRectangle(cornerRadius: 4).fill(card).frame(height: 22)
                 RoundedRectangle(cornerRadius: 4).fill(card).frame(height: 22)
             }
-            .padding(6)
+            .padding(Theme.Spacing.close)
         }
     }
 
@@ -247,7 +248,7 @@ struct AppearancePicker: View {
                     .foregroundStyle(option.onFill)
             }
         }
-        .padding(4)
+        .padding(Theme.Spacing.tight)
         .overlay { Circle().strokeBorder(selected ? option.fill : .clear, lineWidth: 2) }
         .frame(minWidth: Theme.minimumTarget, minHeight: Theme.minimumTarget)
         .contentShape(Circle())

@@ -1,0 +1,18 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Black" : {},
+    "Blue" : {},
+    "Dark" : {},
+    "Light" : {},
+    "MacBridge" : {},
+    "Off" : {},
+    "On" : {},
+    "Orange" : {},
+    "Pink" : {},
+    "Purple" : {},
+    "System Default" : {},
+    "White" : {}
+  },
+  "version" : "1.0"
+}

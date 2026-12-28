@@ -147,7 +147,7 @@ Logo scale: `min(screen width, 560) / 1024`. Top inset 150 pt on iPhone, 120 pt 
 ## 4. Colour tokens
 
 From the prototype's theme object (`TH`) and the Colour board (D1). The Swift
-column is the name in `Packages/CompanionRenderer/.../Theme.swift`.
+column is the name in `Packages/BridgeDesign/.../Theme.swift`.
 
 | Token | Swift | Use | Light | Dark |
 |---|---|---|---|---|
@@ -257,11 +257,16 @@ sizes the grid is one column.
 
 | Token | Value | Use |
 |---|---|---|
+| `Spacing.tight` / `close` | 4 / 6 | A symbol and its text / parts of one control |
 | `Spacing.related` | 8 | Between related items |
+| `Spacing.row` / `medium` / `block` | 10 / 12 / 14 | Items in a row / groups / blocks in a card |
+| `Spacing.section` | 24 | Sections, window and pairing-screen margins |
 | `Spacing.cardsCompact` / `cardsRegular` | 12 / 16 | Between cards on iPhone / iPad |
 | `Spacing.margin` | 16 | Screen margin and card padding |
 | `minimumTarget` | 44 | Smallest touch target |
+| `Radius.small` | 8 | Notes and placeholders inside a card or window |
 | `Radius.tile` | 14 | Digits, small tiles |
+| `Radius.message` | 22 | Message cards and banners |
 | `Radius.card` | 26 | Cards |
 | `Radius.sheet` | 38 | Sheets |
 

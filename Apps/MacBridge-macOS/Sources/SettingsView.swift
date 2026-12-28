@@ -1,6 +1,7 @@
 import AgentCapabilities
 import AgentHost
 import AppKit
+import BridgeDesign
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -49,7 +50,7 @@ struct SettingsView: View {
                             }
                             Spacer()
                             if controller.currentTrustedNetwork?.fingerprint == network.fingerprint {
-                                Text("Current").font(.caption).foregroundStyle(.green)
+                                Text("Current").font(.caption).foregroundStyle(Theme.normal)
                             }
                             Button("Rename") {
                                 newLabel = network.label
@@ -219,7 +220,7 @@ struct ClaudeSettingsView: View {
                     switch status {
                     case .connected: Text("Connected")
                     case .notConnected: Text("Not connected")
-                    case .unreadableSettings: Text("Settings file unreadable").foregroundStyle(.red)
+                    case .unreadableSettings: Text("Settings file unreadable").foregroundStyle(Theme.critical)
                     }
                 }
                 if status == .connected {
@@ -229,7 +230,7 @@ struct ClaudeSettingsView: View {
                         .disabled(status == .unreadableSettings)
                 }
                 if let problem {
-                    Text(problem).foregroundStyle(.red)
+                    Text(problem).foregroundStyle(Theme.critical)
                 }
             } footer: {
                 Text("""
@@ -286,7 +287,7 @@ struct AntigravitySettingsView: View {
                     if checking { ProgressView().controlSize(.small) }
                 }
                 if let summary { Text(summary) }
-                if let problem { Text(problem).foregroundStyle(.red) }
+                if let problem { Text(problem).foregroundStyle(Theme.critical) }
             } footer: {
                 Text("""
                 Shows what’s left of your Antigravity quota (Gemini; Claude and GPT) in the Antigravity widget. \

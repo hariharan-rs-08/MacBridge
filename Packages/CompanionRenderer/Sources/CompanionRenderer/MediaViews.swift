@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import SwiftUI
 #if canImport(UIKit)
@@ -7,8 +8,8 @@ import AppKit
 #endif
 
 // Level 3 pieces, first used by Now Playing (design WMedia, D9Media,
-// D11Playing): glass media buttons, a round icon toggle, scrolling text and
-// the album cover.
+// D11Playing): scrolling text and the album cover. The glass buttons are in
+// BridgeDesign.
 
 extension EnvironmentValues {
     /// Inside a row that already shares one glass layer.
@@ -42,126 +43,6 @@ extension TextStyle {
         case .title, .headline, .display, .subheadline: Theme.label
         case .body, .caption, .footnote: Theme.secondaryLabel
         }
-    }
-}
-
-/// `.glass` on iOS 26; bordered in `tint` before.
-struct GlassButtonStyle: ViewModifier {
-    let tint: Color
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.buttonStyle(.glass)
-        } else {
-            content.buttonStyle(.bordered).tint(tint)
-        }
-    }
-}
-
-/// A text button in a glass capsule (iOS 26); a bordered capsule before.
-/// Red text for something that stops (D6).
-struct GlassCapsuleButton: View {
-    let label: String
-    let destructive: Bool
-    /// In a list row: smaller, so the row stays 44 pt high.
-    let compact: Bool
-    let action: () -> Void
-    @Environment(\.appColour) private var appColour
-
-    var body: some View {
-        let colour = destructive ? Theme.critical : appColour.text
-        let text = Text(label)
-            .font(.subheadline.weight(.semibold))
-            .lineLimit(1)
-            .fixedSize()
-            .foregroundStyle(colour)
-        if #available(iOS 26.0, macOS 26.0, *) {
-            Button(role: destructive ? .destructive : nil, action: action) { text }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.capsule)
-                .controlSize(compact ? .small : .regular)
-        } else {
-            Button(role: destructive ? .destructive : nil, action: action) { text }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.capsule)
-                .controlSize(compact ? .small : .regular)
-                .tint(colour)
-        }
-    }
-}
-
-/// A 44 pt round media button (D9): clear glass, or glass tinted with the
-/// app colour for the one main button of a group. Before iOS 26, a plain
-/// circle in the same colours.
-struct GlassCircleButton: View {
-    let symbol: String
-    let label: String
-    let prominent: Bool
-    /// Shown at 38% (Previous and Next with no song).
-    let dimmed: Bool
-    /// Red: something that stops or closes (D6).
-    var destructive = false
-    /// 44 pt; smaller in a list row so the row stays 44 pt high.
-    var side: CGFloat = Self.side
-    let action: () -> Void
-    @Environment(\.appColour) private var appColour
-
-    static let side: CGFloat = 44
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: side < Self.side ? 13 : 15, weight: .semibold))
-                .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(prominent ? appColour.onFill : destructive ? Theme.critical : Theme.label)
-                .frame(width: side, height: side)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .modifier(GlassCircle(prominent: prominent, tint: appColour.fill))
-        .opacity(dimmed ? 0.38 : 1)
-        .accessibilityLabel(label)
-    }
-}
-
-private struct GlassCircle: ViewModifier {
-    let prominent: Bool
-    let tint: Color
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, macOS 26.0, *) {
-            content.glassEffect(prominent ? .regular.tint(tint).interactive() : .regular.interactive(), in: .circle)
-        } else {
-            content.background(Circle().fill(prominent ? tint : Theme.tertiaryFill))
-        }
-    }
-}
-
-/// A round 44 pt on/off button (Now Playing's Mute): the plain symbol on
-/// clear glass when off, the "on" symbol on glass tinted with the app colour when on.
-struct IconToggle: View {
-    let isOn: Bool
-    let symbol: String
-    let onSymbol: String
-    let label: String
-    let toggle: () -> Void
-    @Environment(\.appColour) private var appColour
-
-    var body: some View {
-        Button(action: toggle) {
-            Image(systemName: isOn ? onSymbol : symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(isOn ? appColour.onFill : Theme.label)
-                .frame(width: GlassCircleButton.side, height: GlassCircleButton.side)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        // Glass like the other buttons; tinted with the app colour when on.
-        .modifier(GlassCircle(prominent: isOn, tint: appColour.fill))
-        .accessibilityLabel(label)
-        .accessibilityValue(isOn ? String(localized: "On") : String(localized: "Off"))
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

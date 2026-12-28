@@ -128,7 +128,7 @@ struct DashboardFlowTests {
         #expect(await a.dashboards.importDashboard(file))
         #expect(await eventually { await MainActor.run { a.dashboards.dashboards.count == 2 } })
         #expect(await a.dashboards.importDashboard(Data("not json".utf8)) == false)
-        #expect(a.dashboards.notice == "That file isn't a MacBridge dashboard.")
+        #expect(a.dashboards.notice == "That file isn’t a MacBridge dashboard.")
         await a.forgetMac()
         await mac.shutDown()
     }

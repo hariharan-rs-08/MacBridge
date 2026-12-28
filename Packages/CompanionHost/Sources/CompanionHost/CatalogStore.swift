@@ -63,7 +63,7 @@ final class CatalogStore {
 
     func failed(_ error: any Error) {
         Log.widgets.error("Couldn't load the catalog: \(String(describing: error), privacy: .public)")
-        problem = "Couldn't load widgets from the Mac."
+        problem = String(localized: "Couldn’t load widgets from the Mac.", bundle: .module)
     }
 
     func reset() {

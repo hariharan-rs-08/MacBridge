@@ -49,15 +49,15 @@ public final class CompanionController {
         /// The first sentence, shown as the screen's title.
         public var title: String {
             switch self {
-            case .notAPairingCode: String(localized: "That isn’t a MacBridge pairing code.")
-            case .expired: String(localized: "This code has expired.")
-            case .rejected: String(localized: "The Mac didn’t allow this device.")
-            case .wrongMac: String(localized: "Couldn’t verify this Mac.")
-            case .addressNotAllowed: String(localized: "This code can’t be used.")
-            case let .unreachable(name): String(localized: "Couldn’t reach \(name).")
-            case let .cableLost(name): String(localized: "Lost the cable connection to \(name).")
-            case .rateLimited: String(localized: "Too many attempts.")
-            case .other: String(localized: "Couldn’t pair.")
+            case .notAPairingCode: String(localized: "That isn’t a MacBridge pairing code.", bundle: .module)
+            case .expired: String(localized: "This code has expired.", bundle: .module)
+            case .rejected: String(localized: "The Mac didn’t allow this device.", bundle: .module)
+            case .wrongMac: String(localized: "Couldn’t verify this Mac.", bundle: .module)
+            case .addressNotAllowed: String(localized: "This code can’t be used.", bundle: .module)
+            case let .unreachable(name): String(localized: "Couldn’t reach \(name).", bundle: .module)
+            case let .cableLost(name): String(localized: "Lost the cable connection to \(name).", bundle: .module)
+            case .rateLimited: String(localized: "Too many attempts.", bundle: .module)
+            case .other: String(localized: "Couldn’t pair.", bundle: .module)
             }
         }
 
@@ -65,12 +65,12 @@ public final class CompanionController {
         public var detail: String? {
             switch self {
             case .notAPairingCode, .rejected: nil
-            case .expired: String(localized: "Ask the Mac for a new one.")
-            case .wrongMac: String(localized: "Make sure you scanned the code on your own Mac’s screen.")
-            case .addressNotAllowed: String(localized: "It points outside your local network.")
-            case .unreachable: String(localized: "Make sure this device is on the same network as the Mac.")
-            case .cableLost: String(localized: "Check the cable, keep MacBridge open on both devices, and try again.")
-            case .rateLimited: String(localized: "Wait a minute, then scan a new code.")
+            case .expired: String(localized: "Ask the Mac for a new one.", bundle: .module)
+            case .wrongMac: String(localized: "Make sure you scanned the code on your own Mac’s screen.", bundle: .module)
+            case .addressNotAllowed: String(localized: "It points outside your local network.", bundle: .module)
+            case .unreachable: String(localized: "Make sure this device is on the same network as the Mac.", bundle: .module)
+            case .cableLost: String(localized: "Check the cable, keep MacBridge open on both devices, and try again.", bundle: .module)
+            case .rateLimited: String(localized: "Wait a minute, then scan a new code.", bundle: .module)
             case let .other(text): text
             }
         }
@@ -389,7 +389,7 @@ public final class CompanionController {
         } catch {
             guard !Task.isCancelled else { return }
             Log.pairing.error("Pairing failed before connecting: \(String(describing: error), privacy: .public)")
-            screen = .pairingProblem(.other("Pairing failed: \(error.localizedDescription)"))
+            screen = .pairingProblem(.other(String(localized: "Pairing failed: \(error.localizedDescription)", bundle: .module)))
         }
     }
 
@@ -418,9 +418,9 @@ public final class CompanionController {
             case .pairRejected: .rejected
             case .pairKeyMismatch: .wrongMac
             case .rateLimited: .rateLimited
-            default: .other(String(localized: "The Mac refused: \(code.rawValue)"))
+            default: .other(String(localized: "The Mac refused: \(code.rawValue)", bundle: .module))
             }
-        case let .protocolFailure(detail): .other(String(localized: "Something went wrong while pairing (\(detail))."))
+        case let .protocolFailure(detail): .other(String(localized: "Something went wrong while pairing (\(detail)).", bundle: .module))
         }
     }
 
@@ -460,7 +460,7 @@ public final class CompanionController {
             await session.start()
         } catch {
             Log.controller.error("Can't connect: this device's key isn't available: \(String(describing: error), privacy: .public)")
-            screen = .pairingProblem(.other("This device's key isn't available: \(error.localizedDescription)"))
+            screen = .pairingProblem(.other(String(localized: "This device’s key isn’t available: \(error.localizedDescription)", bundle: .module)))
         }
     }
 

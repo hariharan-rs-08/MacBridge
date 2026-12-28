@@ -50,3 +50,28 @@ struct CatalogBindingTests {
         for tree in [widget.root] + [widget.fallback].compactMap(\.self) + (widget.layouts ?? [:]).values { check(tree, inRow: false) }
     }
 }
+
+/// Package strings are looked up in the package, not in the app: a string
+/// without `bundle: .module`, or one missing from its catalog, would never
+/// be translated.
+@Suite("Package strings are in their catalogs")
+struct PackageStringTests {
+    @Test(arguments: ["BridgeDesign", "CompanionRenderer", "CompanionHost", "AgentHost"])
+    func everyStringIsInTheCatalog(_ package: String) throws {
+        struct Catalog: Decodable { struct Entry: Decodable {}; let strings: [String: Entry] }
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent()        // Packages/IntegrationTests/Tests/IntegrationTests
+            .appendingPathComponent("../../../\(package)/Sources/\(package)").standardizedFileURL
+        let catalog = try JSONDecoder().decode(Catalog.self, from: Data(contentsOf: folder.appendingPathComponent("Resources/Localizable.xcstrings")))
+        #expect(!catalog.strings.isEmpty)
+        for file in try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            for line in source.split(separator: "\n") where line.contains("String(localized:") {
+                #expect(line.contains("bundle: .module"), "\(file.lastPathComponent): \(line)")
+            }
+            // Strings without values; those with some are checked by their build.
+            for match in source.matches(of: #/localized: "([^"\\]+)", bundle: \.module/#) {
+                #expect(catalog.strings[String(match.1)] != nil, "\(file.lastPathComponent): \(match.1)")
+            }
+        }
+    }
+}

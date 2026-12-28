@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import CompanionHost
 import CompanionRenderer
@@ -223,7 +224,7 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
             .tabViewStyle(.sidebarAdaptable)
             .defaultAdaptableTabBarPlacement(wide ? .sidebar : .tabBar)
             .tabViewSidebarHeader {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.margin) {
                     sidebarHeader()
                     Text(dashboard.name)
                         .font(.title3.bold())
@@ -274,7 +275,7 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
                                        @ViewBuilder _ content: () -> Content) -> some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.margin) {
                     header()
                     content()
                 }

@@ -55,23 +55,42 @@ public enum Theme {
     // MARK: Metrics
 
     public enum Radius {
+        /// Notes and placeholders inside a card or window.
+        public static let small: CGFloat = 8
         /// Digits, small tiles.
         public static let tile: CGFloat = 14
+        /// Message cards and banners above the dashboard.
+        public static let message: CGFloat = 22
         /// Cards.
         public static let card: CGFloat = 26
         /// Sheets.
         public static let sheet: CGFloat = 38
     }
 
+    /// The spacing scale. Use a step by name; a size outside it needs a
+    /// reason in the design (docs/ux/design-spec.md).
     public enum Spacing {
-        /// Between related items.
+        /// 4: a symbol and its text, a title and its line below.
+        public static let tight: CGFloat = 4
+        /// 6: parts of one control.
+        public static let close: CGFloat = 6
+        /// 8: related items.
         public static let related: CGFloat = 8
-        /// Between cards on iPhone.
-        public static let cardsCompact: CGFloat = 12
-        /// Between cards on iPad.
-        public static let cardsRegular: CGFloat = 16
-        /// Screen margin and card padding.
+        /// 10: items in a row, buttons in a stack.
+        public static let row: CGFloat = 10
+        /// 12: groups of items.
+        public static let medium: CGFloat = 12
+        /// 14: blocks in a card.
+        public static let block: CGFloat = 14
+        /// 16: screen margin and card padding.
         public static let margin: CGFloat = 16
+        /// 24: sections, and the margin of windows and pairing screens.
+        public static let section: CGFloat = 24
+
+        /// Between cards on iPhone.
+        public static let cardsCompact = medium
+        /// Between cards on iPad.
+        public static let cardsRegular = margin
     }
 
     /// Smallest touch target.
@@ -107,12 +126,12 @@ public enum AppColour: String, CaseIterable, Identifiable, Sendable {
     /// The name shown in Settings for the given scheme (Black becomes White in Dark).
     public func name(dark: Bool) -> LocalizedStringResource {
         switch self {
-        case .macBridge: "MacBridge"
-        case .black: dark ? "White" : "Black"
-        case .blue: "Blue"
-        case .orange: "Orange"
-        case .purple: "Purple"
-        case .pink: "Pink"
+        case .macBridge: .design("MacBridge")
+        case .black: dark ? .design("White") : .design("Black")
+        case .blue: .design("Blue")
+        case .orange: .design("Orange")
+        case .purple: .design("Purple")
+        case .pink: .design("Pink")
         }
     }
 
@@ -167,10 +186,17 @@ public enum AppearanceChoice: String, CaseIterable, Identifiable, Sendable {
     }
     public var name: LocalizedStringResource {
         switch self {
-        case .system: "System Default"
-        case .light: "Light"
-        case .dark: "Dark"
+        case .system: .design("System Default")
+        case .light: .design("Light")
+        case .dark: .design("Dark")
         }
+    }
+}
+
+extension LocalizedStringResource {
+    /// A name from this package's string catalog.
+    static func design(_ key: String.LocalizationValue) -> LocalizedStringResource {
+        LocalizedStringResource(key, bundle: .atURL(Bundle.module.bundleURL))
     }
 }
 

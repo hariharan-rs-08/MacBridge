@@ -1,3 +1,4 @@
+import BridgeDesign
 import CompanionRenderer
 import SwiftUI
 
@@ -19,7 +20,7 @@ struct WelcomeView: View {
                 Text("Connect to your Mac")
                     .font(.title.bold())
                     .foregroundStyle(Theme.label)
-                    .padding(.top, 14)
+                    .padding(.top, Theme.Spacing.block)
                     .accessibilityAddTraits(.isHeader)
                 Text("On your Mac, open the MacBridge menu and choose Pair a Device. Then scan the code.")
                     .font(.body)
@@ -39,7 +40,7 @@ struct WelcomeView: View {
             }
         } buttons: {
             if !typeSize.isAccessibilitySize, macOnCable == nil, !nearby.isEmpty {
-                seenNearby.padding(.bottom, 10)
+                seenNearby.padding(.bottom, Theme.Spacing.row)
             }
             PrimaryButton(title: "Scan Code", action: scan)
             PasteLinkButton(onLink: paste)
@@ -68,8 +69,8 @@ struct CableCard: View {
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 44
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.block) {
+            HStack(alignment: .top, spacing: Theme.Spacing.medium) {
                 Image(systemName: "cable.connector")
                     .font(.title3)
                     .foregroundStyle(appColour.text)

@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import SwiftUI
 
@@ -36,7 +37,7 @@ struct ListView: View {
         let rows = inSheet ? all : ListRows.shown(all, limit: node.limit ?? Self.defaultLimit,
                                                   pinnedField: node.pinned?.field, pinnedValue: pinnedValue)
         let hasMore = !inSheet && node.showsAll == true && all.count > rows.count
-        let emptyText = node.emptyText ?? String(localized: "Nothing to show")
+        let emptyText = node.emptyText ?? String(localized: "Nothing to show", bundle: .module)
         if rows.isEmpty, emptyText.isEmpty, node.label == nil {
             // An agent's 0-or-1-row switch (Now Playing's volume): nothing.
             EmptyView()
@@ -69,7 +70,7 @@ struct ListView: View {
     private var header: some View {
         if !inSheet, let label = node.label, label.caseInsensitiveCompare(widgetTitle) != .orderedSame {
             Text(label).font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondaryLabel)
-                .padding(.bottom, 4)
+                .padding(.bottom, Theme.Spacing.tight)
                 .accessibilityAddTraits(.isHeader)
         }
     }
@@ -81,7 +82,7 @@ struct ListView: View {
                       selected: node.pinned != nil && ListRows.isPinned(row, field: node.pinned?.field, value: pinnedValue),
                       compact: isCompactChoice ? CompactChoice(all: all, list: node) : nil)
         } else if isCompactChoice, all.count > 1 {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.related) {
                 NodeView(node: node.row, source: source, row: row, depth: 1)
                 ChangeButton(list: node)
             }
@@ -109,7 +110,7 @@ private struct ChangeButton: View {
             showAllRows?(list)
         } label: {
             // Under the current output, as wide as the card (WOutput small).
-            Text("Change")
+            Text("Change", bundle: .module)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(appColour.text)
                 .frame(maxWidth: .infinity, minHeight: Theme.minimumTarget - 14)
@@ -156,14 +157,14 @@ private struct ChoiceRow: View {
         let state = state
         VStack(alignment: .leading, spacing: parts.spacing) {
             // Small: the current output, then Change across the card.
-            let line = compact == nil ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            let line = compact == nil ? AnyLayout(HStackLayout(spacing: Theme.Spacing.medium)) : AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.Spacing.related))
             line {
                 Button {
                     guard !selected, state != .sending else { return }
                     Log.renderer.debug("Row action dispatched \(action.op, privacy: .public)")
                     source.perform(action, controlValue: nil, row: row)
                 } label: {
-                    HStack(spacing: 12) {
+                    HStack(spacing: Theme.Spacing.medium) {
                         NodeView(node: parts.head, source: source, row: row, depth: 1)
                         if compact == nil { trailing(state) }
                     }
@@ -180,7 +181,7 @@ private struct ChoiceRow: View {
             }
             .environment(\.rowIsSelected, selected && state != .sending)
             .environment(\.rowFailureText, state == .failed
-                         ? (compact == nil ? String(localized: "Couldn’t switch. Is it on?") : String(localized: "Couldn’t switch"))
+                         ? (compact == nil ? String(localized: "Couldn’t switch. Is it on?", bundle: .module) : String(localized: "Couldn’t switch", bundle: .module))
                          : nil)
             ForEach(Array(parts.tail.enumerated()), id: \.offset) { _, line in
                 NodeView(node: line, source: source, row: row, depth: 2)
@@ -198,18 +199,18 @@ private struct ChoiceRow: View {
     }
 
     private var switching: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Theme.Spacing.close) {
             ProgressView().controlSize(.small).tint(appColour.fill)
-            Text("Switching…").font(.footnote).foregroundStyle(Theme.secondaryLabel)
+            Text("Switching…", bundle: .module).font(.footnote).foregroundStyle(Theme.secondaryLabel)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "Switching…"))
+        .accessibilityLabel(String(localized: "Switching…", bundle: .module))
     }
 
     private func spokenState(_ state: ActionState) -> String {
         switch state {
-        case .sending: String(localized: "Switching…")
-        case .failed: String(localized: "Couldn’t switch. Is it on?")
+        case .sending: String(localized: "Switching…", bundle: .module)
+        case .failed: String(localized: "Couldn’t switch. Is it on?", bundle: .module)
         case .idle, .done: ""
         }
     }
@@ -243,7 +244,7 @@ struct AllRowsSheet: View {
                 VStack(alignment: .leading, spacing: Theme.Spacing.related) {
                     ListView(node: list, source: source, inSheet: true)
                         .padding(.horizontal, Theme.Spacing.margin)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, Theme.Spacing.close)
                         .background(Theme.sheetCard, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
                     if let footer = list.emptyText, !footer.isEmpty, hasRows {
                         // How to get more in the list.
@@ -262,7 +263,7 @@ struct AllRowsSheet: View {
             .navigationBarTitleDisplayModeInline()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button(String(localized: "Done", bundle: .module)) { dismiss() }
                 }
             }
         }

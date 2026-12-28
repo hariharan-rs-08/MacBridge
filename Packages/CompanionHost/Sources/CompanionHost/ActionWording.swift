@@ -7,17 +7,17 @@ import Foundation
 enum ActionWording {
     /// The confirmation sheet's words (design S13Confirm).
     static func confirmation(_ action: ActionRef, _ row: Row?, macName: String?) -> (title: String, body: String, button: String) {
-        let mac = macName.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "the Mac")
+        let mac = macName.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "the Mac", bundle: .module)
         switch action.op {
         case "processes.quit":
             let app = rowName(row)
-            return (app.map { String(localized: "Quit “\($0)” on \(mac)?") } ?? String(localized: "Quit this app on \(mac)?"),
-                    String(localized: "This happens on \(mac). Unsaved work in the app may be lost."),
-                    app.map { String(localized: "Quit \($0)") } ?? String(localized: "Quit App"))
+            return (app.map { String(localized: "Quit “\($0)” on \(mac)?", bundle: .module) } ?? String(localized: "Quit this app on \(mac)?", bundle: .module),
+                    String(localized: "This happens on \(mac). Unsaved work in the app may be lost.", bundle: .module),
+                    app.map { String(localized: "Quit \($0)", bundle: .module) } ?? String(localized: "Quit App", bundle: .module))
         default:
-            return (String(localized: "Do this on \(mac)?"),
-                    String(localized: "This happens on \(mac)."),
-                    String(localized: "Continue"))
+            return (String(localized: "Do this on \(mac)?", bundle: .module),
+                    String(localized: "This happens on \(mac).", bundle: .module),
+                    String(localized: "Continue", bundle: .module))
         }
     }
 
@@ -27,7 +27,7 @@ enum ActionWording {
         let what = sentence(action, rowName(row))
         guard var reason = macMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty else {
             let mac = macName.flatMap { $0.isEmpty ? nil : $0 }
-            return what + " " + (mac.map { String(localized: "\($0) didn’t answer.") } ?? String(localized: "The Mac didn’t answer."))
+            return what + " " + (mac.map { String(localized: "\($0) didn’t answer.", bundle: .module) } ?? String(localized: "The Mac didn’t answer.", bundle: .module))
         }
         if let first = reason.first, first.isLowercase { reason = first.uppercased() + reason.dropFirst() }
         if let last = reason.last, !".!?…".contains(last) { reason += "." }
@@ -42,13 +42,13 @@ enum ActionWording {
             if !text.contains(ActionRef.labelPlaceholder) { return text }
         }
         return switch action.op {
-        case "processes.quit": name.map { String(localized: "Couldn’t quit \($0).") } ?? String(localized: "Couldn’t quit the app.")
-        case "apps.launch": name.map { String(localized: "Couldn’t open \($0).") } ?? String(localized: "Couldn’t open the app.")
-        case "shortcuts.run", "automations.run": name.map { String(localized: "Couldn’t run “\($0)”.") } ?? String(localized: "Couldn’t run it.")
-        case "developer.simulators.boot": name.map { String(localized: "Couldn’t boot \($0).") } ?? String(localized: "Couldn’t boot the simulator.")
-        case "developer.simulators.shutdown": name.map { String(localized: "Couldn’t shut down \($0).") } ?? String(localized: "Couldn’t shut down the simulator.")
-        case "audio.setOutput": name.map { String(localized: "Couldn’t switch to \($0).") } ?? String(localized: "Couldn’t switch the sound output.")
-        default: String(localized: "That didn’t work.")
+        case "processes.quit": name.map { String(localized: "Couldn’t quit \($0).", bundle: .module) } ?? String(localized: "Couldn’t quit the app.", bundle: .module)
+        case "apps.launch": name.map { String(localized: "Couldn’t open \($0).", bundle: .module) } ?? String(localized: "Couldn’t open the app.", bundle: .module)
+        case "shortcuts.run", "automations.run": name.map { String(localized: "Couldn’t run “\($0)”.", bundle: .module) } ?? String(localized: "Couldn’t run it.", bundle: .module)
+        case "developer.simulators.boot": name.map { String(localized: "Couldn’t boot \($0).", bundle: .module) } ?? String(localized: "Couldn’t boot the simulator.", bundle: .module)
+        case "developer.simulators.shutdown": name.map { String(localized: "Couldn’t shut down \($0).", bundle: .module) } ?? String(localized: "Couldn’t shut down the simulator.", bundle: .module)
+        case "audio.setOutput": name.map { String(localized: "Couldn’t switch to \($0).", bundle: .module) } ?? String(localized: "Couldn’t switch the sound output.", bundle: .module)
+        default: String(localized: "That didn’t work.", bundle: .module)
         }
     }
 

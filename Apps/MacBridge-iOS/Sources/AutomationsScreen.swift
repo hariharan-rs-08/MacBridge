@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import CompanionHost
 import CompanionRenderer
@@ -60,7 +61,7 @@ struct NewAutomationSheet: View {
                         ProgressView().frame(maxWidth: .infinity)
                     }
                 } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.close) {
                         if let failure {
                             Label(failure, systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(Theme.label)
@@ -83,7 +84,7 @@ struct NewAutomationSheet: View {
     }
 
     private func row(_ template: AutomationTemplate) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Theme.Spacing.medium) {
             Image(systemName: template.symbol)
                 .font(.title3)
                 .foregroundStyle(appColour.text)
@@ -197,7 +198,7 @@ struct AutomationsList: View {
     }
 
     private func row<Trailing: View>(_ automation: Automation, @ViewBuilder trailing: () -> Trailing) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Theme.Spacing.medium) {
             Image(systemName: AutomationText.symbol(automation.trigger))
                 .font(.title3)
                 .foregroundStyle(.tint)
@@ -226,7 +227,7 @@ struct LastResultLine: View {
     var body: some View {
         if let run {
             let style = AutomationText.outcome(run.outcome)
-            HStack(spacing: 4) {
+            HStack(spacing: Theme.Spacing.tight) {
                 Image(systemName: style.symbol).accessibilityHidden(true)
                 Text(AutomationText.lastRun(run))
             }
@@ -262,12 +263,12 @@ struct RunHistoryList: View {
     private func historyRow(_ run: AutomationRun) -> some View {
         let style = AutomationText.outcome(run.outcome)
         let why = AutomationText.why(run)
-        return HStack(alignment: .firstTextBaseline, spacing: 12) {
+        return HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.medium) {
             Image(systemName: style.symbol)
                 .foregroundStyle(style.colour)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.related) {
                     Text(run.name).foregroundStyle(Theme.label)
                     Spacer(minLength: 8)
                     Text(run.started, format: .dateTime.hour().minute())
@@ -529,12 +530,12 @@ struct AlertsList: View {
     private func row(_ alert: AlertRecord) -> some View {
         let unread = !state.isRead(alert)
         let time = alert.time.formatted(.dateTime.hour().minute())
-        return HStack(alignment: .firstTextBaseline, spacing: 10) {
+        return HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.row) {
             Circle()
                 .fill(unread ? colour.fill : .clear)
                 .frame(width: dot, height: dot)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.related) {
                     Text(alert.title)
                         .fontWeight(unread ? .semibold : .regular)
                         .foregroundStyle(Theme.label)

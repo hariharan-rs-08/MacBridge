@@ -1,4 +1,5 @@
 #if DEBUG
+import BridgeDesign
 import BridgeProtocol
 import Foundation
 import SwiftUI
@@ -157,7 +158,7 @@ private let outputSmallCard = card("audio.output", "Sound Output", outputList(li
 }
 
 #Preview("Sound Output, medium") {
-    VStack(spacing: 12) {
+    VStack(spacing: Theme.Spacing.medium) {
         WidgetCard(widget: outputCard, source: outputSource())
         WidgetCard(widget: outputCard, source: outputSource(switching: "pods", failed: "desk"))
         WidgetCard(widget: outputSmallCard, source: outputSource(), size: .small)

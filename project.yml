@@ -26,6 +26,7 @@ settings:
 packages:
   BridgeProtocol: { path: Packages/BridgeProtocol }
   BridgeCore: { path: Packages/BridgeCore }
+  BridgeDesign: { path: Packages/BridgeDesign }
   BridgeSecurity: { path: Packages/BridgeSecurity }
   BridgeTransport: { path: Packages/BridgeTransport }
   BridgeDiscovery: { path: Packages/BridgeDiscovery }
@@ -88,6 +89,7 @@ targets:
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
     dependencies:
+      - package: BridgeDesign
       - package: AgentServer
       - package: AgentHost
       - package: AgentMonitoring
@@ -165,6 +167,7 @@ targets:
     dependencies:
       - package: BridgeProtocol
       - package: BridgeCore
+      - package: BridgeDesign
       - package: BridgeSecurity
       - package: BridgeTransport
       - package: BridgeDiscovery

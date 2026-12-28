@@ -123,6 +123,7 @@ MacBridge/
 ├── Packages/
 │   ├── BridgeProtocol/          # shared
 │   ├── BridgeCore/              # shared
+│   ├── BridgeDesign/            # shared: design system of both apps
 │   ├── BridgeSecurity/          # shared
 │   ├── BridgeTransport/         # shared
 │   ├── BridgeDiscovery/         # shared
@@ -153,6 +154,7 @@ visible in every import.
 |---|---|:-:|:-:|---|
 | BridgeProtocol | Envelope, operation IDs, payload models, UI definition models (4.14), error codes, codec | ✓ | ✓ | Foundation |
 | BridgeCore | Domain models, provider protocols (`MetricsProviding` …), connection state machine, failover and backoff policies | ✓ | ✓ | Foundation, BridgeProtocol |
+| BridgeDesign | Design tokens (colours, spacing, corners), app colours, glass buttons. The one shared package with UI: only the apps and CompanionRenderer use it | ✓ | ✓ | SwiftUI, UIKit and AppKit (dynamic colours) |
 | BridgeSecurity | Key generation, SPKI pinning, comparison code, pairing payload, Keychain wrapper | ✓ | ✓ | Foundation, CryptoKit, Security, swift-certificates |
 | BridgeTransport | `NWProtocolFramer` framing, TLS options, Wi-Fi transport, companion USB link | ✓ | ✓ | Network, Security, CryptoKit, BridgeProtocol, BridgeSecurity |
 | BridgeDiscovery | Bonjour browser and advertiser | ✓ | ✓ | Network |
@@ -166,7 +168,7 @@ visible in every import.
 | AgentUSB | usbmuxd client and pipe management | ✓ | | Network, CryptoKit, BridgeSecurity |
 | AgentStore | Paired devices, grants, automations, dashboards, trusted networks, audit files; schema versions and migrations (4.15) | ✓ | | CryptoKit, Security |
 | AgentCatalog | Widget catalog, widget kinds and configuration schemas, dashboards, renderer-level fallbacks | ✓ | | BridgeProtocol, BridgeCore, AgentRuntime, AgentStore |
-| CompanionRenderer | Primitive views, binding resolver, layout of agent-defined dashboards | | ✓ | SwiftUI, Charts, UIKit and AppKit (dynamic colours, images), BridgeProtocol, BridgeCore |
+| CompanionRenderer | Primitive views, binding resolver, layout of agent-defined dashboards | | ✓ | SwiftUI, Charts, UIKit and AppKit (images), BridgeProtocol, BridgeCore, BridgeDesign |
 | CompanionStore | Catalog and dashboard cache per Mac, local preferences | | ✓ | BridgeProtocol, BridgeCore |
 | CompanionSession | Pairing client and the live session driver (runs `ConnectionMachine` over `BridgeTLS`) | | ✓ | BridgeProtocol, BridgeCore, BridgeSecurity, BridgeTransport, Network, Security |
 | CompanionHost | The companion app's controller: pairing from a scanned or pasted link, screens I1–I8 from the connection state, discovery, credentials | | ✓ | BridgeProtocol, BridgeCore, BridgeSecurity, BridgeDiscovery, CompanionSession, CompanionRenderer, CompanionStore, Network, OSLog, CoreGraphics (resize geometry) |
@@ -180,7 +182,7 @@ Rules, checked in CI by a script that reads each `Package.swift` **and the
 `import` lines of every source file** (framework imports such as AppKit
 never appear in `Package.swift`):
 
-- Shared packages never import SwiftUI, AppKit, UIKit or IOKit.
+- Shared packages never import SwiftUI, AppKit, UIKit or IOKit. `BridgeDesign` is the exception (kind `ui` in the rules): the design system of both apps.
 - `Agent*` packages never import `Companion*` packages, and the reverse.
 - Provider protocols live in `BridgeCore`; implementations live in `Agent*`.
 - Shared packages build and test with `swift test` on macOS, with no simulator or device.

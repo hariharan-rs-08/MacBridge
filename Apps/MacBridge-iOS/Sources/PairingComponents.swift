@@ -1,3 +1,4 @@
+import BridgeDesign
 import CompanionRenderer
 import SwiftUI
 import UIKit
@@ -18,29 +19,29 @@ struct PairingLayout<Content: View, Buttons: View>: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
                         content
-                        VStack(spacing: 10) { buttons }
+                        VStack(spacing: Theme.Spacing.row) { buttons }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
-                    .padding(.vertical, 24)
+                    .padding(.vertical, Theme.Spacing.section)
                 }
             } else {
                 ScrollView {
-                    VStack(spacing: 12) { content }
+                    VStack(spacing: Theme.Spacing.medium) { content }
                         .frame(maxWidth: 520)
                         .frame(maxWidth: .infinity)
-                        .padding(.horizontal, 24)
+                        .padding(.horizontal, Theme.Spacing.section)
                         .padding(.top, centred ? 24 : 72)
-                        .padding(.bottom, 24)
+                        .padding(.bottom, Theme.Spacing.section)
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .defaultScrollAnchor(centred ? .center : .top, for: .alignment)
                 .pairingBottomBar(background: background) {
-                    VStack(spacing: 10) { buttons }
+                    VStack(spacing: Theme.Spacing.row) { buttons }
                         .frame(maxWidth: 520)
-                        .padding(.horizontal, 24)
-                        .padding(.top, 8)
-                        .padding(.bottom, 8)
+                        .padding(.horizontal, Theme.Spacing.section)
+                        .padding(.top, Theme.Spacing.related)
+                        .padding(.bottom, Theme.Spacing.related)
                 }
             }
         }
@@ -171,7 +172,7 @@ struct PairingMessage: View {
             title
                 .font(.title2.bold())
                 .foregroundStyle(Theme.label)
-                .padding(.top, 8)
+                .padding(.top, Theme.Spacing.related)
                 .accessibilityAddTraits(.isHeader)
             if let detail {
                 detail
@@ -207,7 +208,7 @@ struct PasteLinkButton: View {
         switch kind {
         case .primary: PrimaryButton(title: "Paste Pairing Link", action: paste)
         case .secondary: SecondaryButton(title: "Paste Pairing Link", action: paste)
-        case .glass: GlassCapsuleButton(title: "Paste Pairing Link", action: paste)
+        case .glass: GlassCapsuleButton(Text("Paste Pairing Link"), placement: .overlay, action: paste)
         }
     }
 
@@ -220,33 +221,6 @@ struct PasteLinkButton: View {
         } else {
             Log.ui.error("Paste: the clipboard held no pairing link")
             onLink("")                                // shows "That isn't a MacBridge pairing code."
-        }
-    }
-}
-
-/// A capsule over the camera: Liquid Glass on iOS 26, a material before.
-struct GlassCapsuleButton: View {
-    let title: LocalizedStringKey
-    let action: () -> Void
-
-    var body: some View {
-        if #available(iOS 26.0, *) {
-            Button(action: action) {
-                Text(title).font(.body.weight(.medium)).padding(.horizontal, 4).frame(minHeight: 32)
-            }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-        } else {
-            Button(action: action) {
-                Text(title)
-                    .font(.body.weight(.medium))
-                    .padding(.horizontal, 17)
-                    .frame(minHeight: Theme.minimumTarget)
-                    .background(.regularMaterial, in: Capsule())
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
         }
     }
 }

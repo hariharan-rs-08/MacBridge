@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import SwiftUI
 
@@ -200,8 +201,8 @@ struct GridView: View {
     var body: some View {
         // At the largest text sizes the grid becomes one column (S20).
         let count = typeSize.isAccessibilitySize ? 1 : max(1, node.columns)
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: count)
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.medium, alignment: .leading), count: count)
+        LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Spacing.related) {
             ForEach(Array(node.children.enumerated()), id: \.offset) { _, child in
                 NodeView(node: child, source: source, row: row, depth: depth + 1)
             }

@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import CompanionHost
 import CompanionRenderer
@@ -70,7 +71,7 @@ struct AddWidgetSheet: View {
                 Text("Added")
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryLabel)
-                    .padding(.trailing, 4)
+                    .padding(.trailing, Theme.Spacing.tight)
             } else {
                 Button {
                     Log.ui.info("Add Widget: \(widget.id, privacy: .public)")

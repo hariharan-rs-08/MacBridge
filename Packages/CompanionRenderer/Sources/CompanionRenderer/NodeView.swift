@@ -71,7 +71,7 @@ func currentText(_ binding: DataBinding, _ source: any WidgetDataSource, row: Ro
 
 /// What VoiceOver reads for a value: "old value" is added while stale (S07).
 func spoken(_ text: String, stale: Bool) -> String {
-    stale ? text + ", " + String(localized: "old value") : text
+    stale ? text + ", " + String(localized: "old value", bundle: .module) : text
 }
 
 extension UINode {

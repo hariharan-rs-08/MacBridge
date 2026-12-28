@@ -1,4 +1,5 @@
 import BridgeCore
+import BridgeDesign
 import BridgeProtocol
 import CompanionHost
 import CompanionRenderer
@@ -32,7 +33,7 @@ enum StateUI {
                     .font(kind == .tinted ? .subheadline.weight(.semibold) : .body.weight(.semibold))
                     .foregroundStyle(foreground)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, Theme.Spacing.margin)
                     .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: minHeight)
                     .background(background, in: Capsule())
                     .contentShape(Capsule())
@@ -140,14 +141,14 @@ struct StatusChip: View {
     @ScaledMetric(relativeTo: .subheadline) private var dot: CGFloat = 10
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Theme.Spacing.close) {
             icon
             Text(text)
         }
         .font(.subheadline.weight(.medium))
         .foregroundStyle(Theme.label)
         .lineLimit(1)
-        .padding(.leading, 9).padding(.trailing, 12)
+        .padding(.leading, 9).padding(.trailing, Theme.Spacing.medium)
         .frame(minHeight: 30)
         .background(Theme.tertiaryFill, in: Capsule())
         .accessibilityElement(children: .ignore)
@@ -245,7 +246,7 @@ struct MacMessageCard: View {
             StateUI.Disc(diameter: 40) {
                 symbol.font(.body.weight(.medium)).foregroundStyle(symbolColour)
             }
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
                 Text(title)
                     .font(.headline)
                     .foregroundStyle(Theme.label)
@@ -256,7 +257,7 @@ struct MacMessageCard: View {
                 if let buttonTitle {
                     Button(buttonTitle, action: action)
                         .buttonStyle(.stateCapsule(.tinted))
-                        .padding(.top, 8)
+                        .padding(.top, Theme.Spacing.related)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -337,7 +338,7 @@ struct NoticeCard: View {
     let dismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Theme.Spacing.medium) {
             Image(systemName: symbol)
                 .foregroundStyle(Theme.secondaryLabel)
                 .accessibilityHidden(true)
@@ -348,8 +349,8 @@ struct NoticeCard: View {
             Button("OK", action: dismiss)
                 .buttonStyle(.stateCapsule(.tinted))
         }
-        .padding(.leading, 16).padding([.trailing, .vertical], 8)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.leading, Theme.Spacing.margin).padding([.trailing, .vertical], Theme.Spacing.related)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.message, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 
@@ -368,7 +369,7 @@ struct ActionFailureLine: View {
     let text: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.related) {
             Image(systemName: "exclamationmark.triangle")
                 .foregroundStyle(Theme.critical)
                 .accessibilityHidden(true)
@@ -377,7 +378,7 @@ struct ActionFailureLine: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.subheadline)
-        .padding(.horizontal, 6)
+        .padding(.horizontal, Theme.Spacing.close)
         .accessibilityElement(children: .combine)
     }
 }
@@ -391,8 +392,8 @@ struct IdentityChangedView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
-                HStack(spacing: 12) {
+            VStack(spacing: Theme.Spacing.block) {
+                HStack(spacing: Theme.Spacing.medium) {
                     StateUI.Disc(diameter: 72) {
                         Image(systemName: "display").font(.title).foregroundStyle(Theme.secondaryLabel)
                     }
@@ -413,7 +414,7 @@ struct IdentityChangedView: View {
                 Text("To keep using it, pair again from the Mac.")
                     .fontWeight(.semibold)
                     .foregroundStyle(Theme.label)
-                    .padding(.top, 6)
+                    .padding(.top, Theme.Spacing.close)
             }
             .multilineTextAlignment(.center)
             .padding(.horizontal, 28)
@@ -422,13 +423,13 @@ struct IdentityChangedView: View {
             .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 10) {
+            VStack(spacing: Theme.Spacing.row) {
                 Button("Pair Again", action: pairAgain)
                     .buttonStyle(.stateCapsule(.prominent, fullWidth: true))
                 Button("Remove This Mac", role: .destructive, action: remove)
                     .buttonStyle(.stateCapsule(.destructiveTinted, fullWidth: true))
             }
-            .padding(.horizontal, 24).padding(.bottom, 16)
+            .padding(.horizontal, Theme.Spacing.section).padding(.bottom, Theme.Spacing.margin)
             .frame(maxWidth: 520)
         }
         .background(Theme.background.ignoresSafeArea())
@@ -444,14 +445,14 @@ struct RemovedView: View {
 
     var body: some View {
         ContentUnavailableView {
-            VStack(spacing: 12) {
+            VStack(spacing: Theme.Spacing.medium) {
                 StateUI.Disc(diameter: 88) {
                     StateUI.SlashedComputer().font(.largeTitle).foregroundStyle(Theme.secondaryLabel)
                 }
                 Text("\(macName) removed this device")
                     .font(.title2.bold())
                     .foregroundStyle(Theme.label)
-                    .padding(.top, 8)
+                    .padding(.top, Theme.Spacing.related)
             }
         } description: {
             Text("To connect again, pair from the Mac.")
@@ -459,13 +460,13 @@ struct RemovedView: View {
                 .foregroundStyle(Theme.secondaryLabel)
         }
         .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 10) {
+            VStack(spacing: Theme.Spacing.row) {
                 Button("Pair Again", action: pairAgain)
                     .buttonStyle(.stateCapsule(.prominent, fullWidth: true))
                 Button("OK", action: ok)
                     .buttonStyle(.stateCapsule(.plain, fullWidth: true))
             }
-            .padding(.horizontal, 24).padding(.bottom, 16)
+            .padding(.horizontal, Theme.Spacing.section).padding(.bottom, Theme.Spacing.margin)
             .frame(maxWidth: 520)
         }
         .background(Theme.background.ignoresSafeArea())
@@ -484,15 +485,15 @@ struct ConfirmActionSheet: View {
     @State private var height: CGFloat = 360
 
     var body: some View {
-        VStack(spacing: 12) {
-            VStack(spacing: 10) {
+        VStack(spacing: Theme.Spacing.medium) {
+            VStack(spacing: Theme.Spacing.row) {
                 StateUI.Disc(diameter: 60) {
                     Image(systemName: symbol).font(.title2).foregroundStyle(Theme.secondaryLabel)
                 }
                 Text(request.title)
                     .font(.title2.bold())
                     .foregroundStyle(Theme.label)
-                    .padding(.top, 4)
+                    .padding(.top, Theme.Spacing.tight)
                     .accessibilityAddTraits(.isHeader)
                 Text(request.body.isEmpty ? String(localized: "This happens on \(macName).") : request.body)
                     .foregroundStyle(Theme.secondaryLabel)
@@ -503,8 +504,8 @@ struct ConfirmActionSheet: View {
                 }
             }
             .multilineTextAlignment(.center)
-            .padding(.top, 14)
-            VStack(spacing: 10) {
+            .padding(.top, Theme.Spacing.block)
+            VStack(spacing: Theme.Spacing.row) {
                 Button(role: .destructive) {
                     Task { await confirm() }
                 } label: {
@@ -514,9 +515,9 @@ struct ConfirmActionSheet: View {
                 Button("Cancel", role: .cancel) { widgets.cancelConfirmation() }
                     .buttonStyle(.stateCapsule(.quiet, fullWidth: true))
             }
-            .padding(.top, 12)
+            .padding(.top, Theme.Spacing.medium)
         }
-        .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 16)
+        .padding(.horizontal, Theme.Spacing.margin).padding(.top, 18).padding(.bottom, Theme.Spacing.margin)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .presentationDetents([.height(height)])
@@ -551,7 +552,7 @@ struct ConfirmActionSheet: View {
 // MARK: - Previews
 
 #Preview("Status chips") {
-    VStack(alignment: .leading, spacing: 10) {
+    VStack(alignment: .leading, spacing: Theme.Spacing.row) {
         ForEach(StatusChip.State.allCases, id: \.self) { StatusChip(state: $0) }
     }
     .padding()
@@ -560,7 +561,7 @@ struct ConfirmActionSheet: View {
 
 #Preview("Mac messages") {
     ScrollView {
-        VStack(spacing: 14) {
+        VStack(spacing: Theme.Spacing.block) {
             MacMessageCard(kind: .asleep, macName: "Studio Mac")
             MacMessageCard(kind: .otherAccount, macName: "Studio Mac")
             MacMessageCard(kind: .paused, macName: "Studio Mac")

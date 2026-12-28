@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import SwiftUI
 
@@ -62,13 +63,13 @@ struct ButtonView: View {
                 .disabled(unavailable || node.disabled == true)
         } else {
             // Text in a glass capsule (Open, Quit, Run, Start, Stop).
-            GlassCapsuleButton(label: node.label, destructive: isDestructive, compact: row != nil, action: perform)
+            GlassCapsuleButton(Text(node.label), placement: row == nil ? .card : .row, destructive: isDestructive, action: perform)
                 .disabled(unavailable || node.disabled == true)
         }
     }
 
     private var sending: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Theme.Spacing.close) {
             ProgressView().controlSize(.small).tint(appColour.fill)
             if !iconOnly {
                 Text(Self.progressText(node)).font(.subheadline).foregroundStyle(Theme.secondaryLabel)
@@ -80,19 +81,19 @@ struct ButtonView: View {
     }
 
     private var done: some View {
-        Label("Done", systemImage: "checkmark")
+        Label(String(localized: "Done", bundle: .module), systemImage: "checkmark")
             .labelStyle(iconOnly ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(TightLabelStyle()))
             .font(.footnote.weight(.semibold))
             .foregroundStyle(Theme.normal)
             .frame(minWidth: Theme.minimumTarget)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(node.label): Done")
+            .accessibilityLabel(String(localized: "\(node.label): Done", bundle: .module))
     }
 
     /// "Failed" stays until the next action; tapping it tries again.
     private var failed: some View {
         Button(action: perform) {
-            Label("Failed", systemImage: "exclamationmark.triangle")
+            Label(String(localized: "Failed", bundle: .module), systemImage: "exclamationmark.triangle")
                 .labelStyle(iconOnly ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(TightLabelStyle()))
                 .font(.footnote.weight(.semibold))
                 .frame(minWidth: Theme.minimumTarget, minHeight: Theme.minimumTarget)
@@ -101,22 +102,22 @@ struct ButtonView: View {
         .buttonStyle(.borderless)
         .foregroundStyle(Theme.critical)
         .disabled(!source.isAvailable(node.action.op))
-        .accessibilityLabel("\(node.label): Failed")
-        .accessibilityHint("Tries again.")
+        .accessibilityLabel(String(localized: "\(node.label): Failed", bundle: .module))
+        .accessibilityHint(String(localized: "Tries again.", bundle: .module))
     }
 
     /// The progress text for older Mac apps, from the English label.
     static func progressVerb(_ label: String) -> String {
         switch label.lowercased() {
-        case "quit", "force quit": String(localized: "Quitting…")
-        case "open": String(localized: "Opening…")
-        case "open music": String(localized: "Opening Music…")
-        case "run": String(localized: "Running…")
-        case "boot": String(localized: "Booting…")
-        case "shut down": String(localized: "Shutting down…")
-        case "start": String(localized: "Starting…")
-        case "stop": String(localized: "Stopping…")
-        default: String(localized: "Sending…")
+        case "quit", "force quit": String(localized: "Quitting…", bundle: .module)
+        case "open": String(localized: "Opening…", bundle: .module)
+        case "open music": String(localized: "Opening Music…", bundle: .module)
+        case "run": String(localized: "Running…", bundle: .module)
+        case "boot": String(localized: "Booting…", bundle: .module)
+        case "shut down": String(localized: "Shutting down…", bundle: .module)
+        case "start": String(localized: "Starting…", bundle: .module)
+        case "stop": String(localized: "Stopping…", bundle: .module)
+        default: String(localized: "Sending…", bundle: .module)
         }
     }
 }
@@ -184,7 +185,7 @@ struct SliderView: View {
             }
             .accessibilityHidden(true)
             }
-            HStack(spacing: 10) {
+            HStack(spacing: Theme.Spacing.row) {
             // Rounded here, not with Slider's `step:`, which draws a tick per step.
             let step = node.step ?? (upper - lower) / 100
             Slider(

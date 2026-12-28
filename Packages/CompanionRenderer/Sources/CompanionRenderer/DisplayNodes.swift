@@ -1,3 +1,4 @@
+import BridgeDesign
 import BridgeProtocol
 import SwiftUI
 
@@ -78,7 +79,7 @@ struct ValueView: View {
                     PrimaryNumber(text: text)
                 }
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.close) {
                     Text(label).font(.footnote).foregroundStyle(Theme.secondaryLabel)
                     PrimaryNumber(text: text, font: .title2.weight(.bold))
                 }
@@ -92,7 +93,7 @@ struct ValueView: View {
                     valueText(text, level: level)
                 }
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.related) {
                     Text(label).font(.footnote).foregroundStyle(Theme.secondaryLabel)
                     Spacer(minLength: 8)
                     valueText(text, level: level)
@@ -140,13 +141,13 @@ struct GaugeView: View {
         Group {
             if typeSize.isAccessibilitySize {
                 // The ring becomes a bar at the largest text sizes (S20).
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.close) {
                     PrimaryNumber(text: text)
                     Bar(fraction: fraction, colour: colour)
                     if level != .normal { ThresholdLabel(level: level) }
                 }
             } else {
-                VStack(spacing: 6) {
+                VStack(spacing: Theme.Spacing.close) {
                     ZStack {
                         Circle().stroke(Theme.tertiaryFill, lineWidth: ringSize * 0.11)
                         Circle()
@@ -187,7 +188,7 @@ struct ProgressBarView: View {
         let label: String? = node.label.caseInsensitiveCompare(widgetTitle) == .orderedSame ? nil : node.label
         // Level 4: a level from data colours the fill instead of the app colour.
         let colour = ThresholdLevel.bound(node.levelBind, source, row: row)?.fill ?? appColour.fill
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.close) {
             if node.barOnly == true {
                 EmptyView()
             } else if typeSize.isAccessibilitySize {
@@ -196,7 +197,7 @@ struct ProgressBarView: View {
                     PrimaryNumber(text: text)
                 }
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.close) {
                     PrimaryNumber(text: text)
                     if let label { Text(label).font(.footnote).foregroundStyle(Theme.secondaryLabel) }
                 }
@@ -339,12 +340,12 @@ struct PlaceholderView: View {
     let type: String
 
     var body: some View {
-        Label("“\(type)” needs a newer app", systemImage: "square.dashed")
+        Label(String(localized: "“\(type)” needs a newer app", bundle: .module), systemImage: "square.dashed")
             .font(.footnote)
             .foregroundStyle(Theme.secondaryLabel)
-            .padding(8)
+            .padding(Theme.Spacing.related)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
                 .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4]))
                 .foregroundStyle(Theme.separator))
     }

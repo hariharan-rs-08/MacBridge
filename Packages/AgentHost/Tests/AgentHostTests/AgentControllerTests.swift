@@ -93,7 +93,7 @@ struct AgentControllerTests {
         let controller = AgentController(dependencies: testDependencies(folder: folder))
         await controller.start()
         await controller.trustCurrentNetwork()
-        #expect(controller.storeProblem?.contains("can't be trusted") == true)
+        #expect(controller.storeProblem?.contains("can’t be trusted") == true)
         await controller.startFreshDeviceList()
         #expect(controller.storeProblem == nil)
         await controller.shutDown()

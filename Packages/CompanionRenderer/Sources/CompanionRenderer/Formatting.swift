@@ -1,3 +1,4 @@
+import BridgeDesign
 import Foundation
 import BridgeProtocol
 import SwiftUI
@@ -77,9 +78,9 @@ extension ThresholdLevel {
 
     var word: String {
         switch self {
-        case .normal: String(localized: "Normal")
-        case .warning: String(localized: "Warning")
-        case .critical: String(localized: "Critical")
+        case .normal: String(localized: "Normal", bundle: .module)
+        case .warning: String(localized: "Warning", bundle: .module)
+        case .critical: String(localized: "Critical", bundle: .module)
         }
     }
 
@@ -139,9 +140,9 @@ extension Formatting {
 
     /// "Last minute", "Last 5 minutes" under a chart.
     static func window(_ seconds: Int) -> String {
-        if seconds >= 120, seconds % 60 == 0 { return String(localized: "Last \(seconds / 60) minutes") }
-        if seconds == 60 { return String(localized: "Last minute") }
-        return String(localized: "Last \(seconds) seconds")
+        if seconds >= 120, seconds % 60 == 0 { return String(localized: "Last \(seconds / 60) minutes", bundle: .module) }
+        if seconds == 60 { return String(localized: "Last minute", bundle: .module) }
+        return String(localized: "Last \(seconds) seconds", bundle: .module)
     }
 }
 

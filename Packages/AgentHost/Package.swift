@@ -6,6 +6,7 @@ import PackageDescription
 
 let package = Package(
     name: "AgentHost",
+    defaultLocalization: "en",
     platforms: [.macOS(.v15)],
     products: [
         .library(name: "AgentHost", targets: ["AgentHost"]),
@@ -29,7 +30,8 @@ let package = Package(
                 .product(name: "AgentRuntime", package: "AgentRuntime"),
                 .product(name: "AgentStore", package: "AgentStore"),
                 .product(name: "AgentServer", package: "AgentServer"),
-            ]
+            ],
+            resources: [.process("Resources")]
         ),
         .testTarget(
             name: "AgentHostTests",

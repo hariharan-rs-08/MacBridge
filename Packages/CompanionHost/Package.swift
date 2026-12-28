@@ -6,6 +6,7 @@ import PackageDescription
 
 let package = Package(
     name: "CompanionHost",
+    defaultLocalization: "en",
     platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
         .library(name: "CompanionHost", targets: ["CompanionHost"]),
@@ -31,7 +32,8 @@ let package = Package(
                 .product(name: "CompanionSession", package: "CompanionSession"),
                 .product(name: "CompanionRenderer", package: "CompanionRenderer"),
                 .product(name: "CompanionStore", package: "CompanionStore"),
-            ]
+            ],
+            resources: [.process("Resources")]
         ),
         .testTarget(
             name: "CompanionHostTests",

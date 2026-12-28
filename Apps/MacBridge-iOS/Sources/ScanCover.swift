@@ -1,3 +1,4 @@
+import BridgeDesign
 import CompanionRenderer
 import SwiftUI
 import UIKit
@@ -23,7 +24,7 @@ struct ScanCover: View {
         .overlay(alignment: .topLeading) {
             CloseButton { dismiss() }
                 .padding(.leading, Theme.Spacing.margin)
-                .padding(.top, 4)
+                .padding(.top, Theme.Spacing.tight)
         }
     }
 
@@ -46,11 +47,11 @@ struct ScanCover: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, Theme.Spacing.section)
                     .padding(.top, 64)
                 Spacer()
                 PasteLinkButton(kind: .glass, onLink: found)
-                    .padding(.bottom, 16)
+                    .padding(.bottom, Theme.Spacing.margin)
             }
         }
         .environment(\.colorScheme, .dark)

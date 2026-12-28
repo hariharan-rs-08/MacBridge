@@ -1,3 +1,4 @@
+import BridgeDesign
 import CompanionHost
 import CompanionRenderer
 import SwiftUI
@@ -22,7 +23,7 @@ struct PairingProgressView: View {
                         Text("Confirm on your Mac")
                             .font(.title.bold())
                             .foregroundStyle(Theme.label)
-                            .padding(.top, 10)
+                            .padding(.top, Theme.Spacing.row)
                             .accessibilityAddTraits(.isHeader)
                         Text("Choose Allow on \(name). No code is needed over the cable.")
                             .font(.body)
@@ -57,8 +58,8 @@ private struct ConnectingContent: View {
     @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 76
 
     var body: some View {
-        PairingStack(spacing: 16) {
-            HStack(spacing: 10) {
+        PairingStack(spacing: Theme.Spacing.margin) {
+            HStack(spacing: Theme.Spacing.row) {
                 device("desktopcomputer")
                 ProgressView()
                 device(UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone")
@@ -67,7 +68,7 @@ private struct ConnectingContent: View {
             Text("Connecting to \(macName)…")
                 .font(.title2.bold())
                 .foregroundStyle(Theme.label)
-                .padding(.top, 14)
+                .padding(.top, Theme.Spacing.block)
         }
     }
 
@@ -111,11 +112,11 @@ struct CodeDigits: View {
         let first = Array(digits.prefix(digits.count == 6 ? 3 : digits.count))
         let second = Array(digits.dropFirst(first.count))
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) {
+            HStack(spacing: Theme.Spacing.margin) {
                 group(first)
                 if !second.isEmpty { group(second) }
             }
-            VStack(spacing: 8) {
+            VStack(spacing: Theme.Spacing.related) {
                 group(first)
                 if !second.isEmpty { group(second) }
             }
@@ -127,7 +128,7 @@ struct CodeDigits: View {
     }
 
     private func group(_ digits: [Character]) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Theme.Spacing.close) {
             ForEach(Array(digits.enumerated()), id: \.offset) { _, digit in
                 Text(String(digit))
                     .font(.system(size: digitSize, weight: .bold))
@@ -150,7 +151,7 @@ struct PairedView: View {
 
     var body: some View {
         PairingLayout {
-            PairingStack(spacing: 16) {
+            PairingStack(spacing: Theme.Spacing.margin) {
                 Image(systemName: "checkmark.circle.fill")
                     .resizable()
                     .scaledToFit()
@@ -161,7 +162,7 @@ struct PairedView: View {
                 Text("Paired with \(macName)")
                     .font(.title2.bold())
                     .foregroundStyle(Theme.label)
-                    .padding(.top, 8)
+                    .padding(.top, Theme.Spacing.related)
             }
         } buttons: {
             EmptyView()

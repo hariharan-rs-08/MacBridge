@@ -20,6 +20,7 @@
   "packages": {
     "BridgeProtocol": {"kind": "shared", "packages": [], "imports": []},
     "BridgeCore": {"kind": "shared", "packages": ["BridgeProtocol"], "imports": []},
+    "BridgeDesign": {"kind": "ui", "packages": [], "imports": ["SwiftUI", "UIKit", "AppKit"]},
     "BridgeSecurity": {"kind": "shared", "packages": [], "imports": ["CryptoKit", "Security"]},
     "BridgeTransport": {"kind": "shared", "packages": ["BridgeProtocol", "BridgeSecurity"], "imports": ["Network", "Security", "CryptoKit"]},
     "BridgeDiscovery": {"kind": "shared", "packages": [], "imports": ["Network"]},
@@ -33,7 +34,7 @@
     "AgentAutomation": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime"], "imports": ["Network", "CryptoKit"]},
     "AgentUSB": {"kind": "agent", "packages": ["BridgeSecurity"], "imports": ["Network", "CryptoKit"]},
     "AgentCatalog": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime", "AgentStore"], "imports": []},
-    "CompanionRenderer": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore"], "imports": ["SwiftUI", "Charts", "UIKit", "AppKit"]},
+    "CompanionRenderer": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore", "BridgeDesign"], "imports": ["SwiftUI", "Charts", "UIKit", "AppKit"]},
     "CompanionStore": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore"], "imports": []},
     "CompanionHost": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeDiscovery", "CompanionSession", "CompanionRenderer", "CompanionStore"], "imports": ["Network", "OSLog", "CoreGraphics"]},
     "CompanionSession": {"kind": "companion", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport"], "imports": ["Network", "Security", "CryptoKit"]},
@@ -45,6 +46,7 @@
       "packages": [
         "BridgeProtocol",
         "BridgeCore",
+        "BridgeDesign",
         "BridgeSecurity",
         "BridgeTransport",
         "BridgeDiscovery",
@@ -72,6 +74,7 @@
       "packages": [
         "BridgeProtocol",
         "BridgeCore",
+        "BridgeDesign",
         "BridgeSecurity",
         "BridgeTransport",
         "BridgeDiscovery",

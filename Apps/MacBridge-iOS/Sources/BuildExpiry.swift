@@ -1,3 +1,4 @@
+import BridgeDesign
 import CompanionRenderer
 import Foundation
 import SwiftUI
@@ -55,7 +56,7 @@ struct BuildExpiryBanner: View {
 
     var body: some View {
         if let days {
-            HStack(spacing: 12) {
+            HStack(spacing: Theme.Spacing.medium) {
                 Image(systemName: "calendar")
                     .font(.title3)
                     .foregroundStyle(Theme.warning)
@@ -79,8 +80,8 @@ struct BuildExpiryBanner: View {
                     .buttonStyle(.stateCapsule(.tinted))
                     .accessibilityLabel("How to renew")
             }
-            .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 10)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .padding(.leading, Theme.Spacing.margin).padding(.trailing, Theme.Spacing.related).padding(.vertical, Theme.Spacing.row)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.message, style: .continuous))
             .accessibilityElement(children: .contain)
             .sheet(isPresented: $showingHow) { RenewBuildSheet() }
         }
@@ -95,7 +96,7 @@ struct RenewBuildSheet: View {
     @State private var height: CGFloat = 330
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.margin) {
             HStack {
                 Button { dismiss() } label: {
                     Image(systemName: "xmark")
@@ -111,7 +112,7 @@ struct RenewBuildSheet: View {
                 Spacer()
                 Color.clear.frame(width: Theme.minimumTarget, height: 1)
             }
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.margin) {
                 StepRow(number: 1, text: "Connect this device to your Mac with a cable.")
                 StepRow(number: 2, text: "In the MacBridge folder on the Mac, run this script:")
                 ScriptLine(showsCopiedText: true)
@@ -119,9 +120,9 @@ struct RenewBuildSheet: View {
                     .padding(.top, -6)
                 StepRow(number: 3, text: "Open MacBridge here again.")
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, Theme.Spacing.related)
         }
-        .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 16)
+        .padding(.horizontal, Theme.Spacing.margin).padding(.top, 18).padding(.bottom, Theme.Spacing.margin)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .presentationDetents([.height(height)])
@@ -136,7 +137,7 @@ struct RenewBuildSheet: View {
         @ScaledMetric(relativeTo: .subheadline) private var badge: CGFloat = 28
 
         var body: some View {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.medium) {
                 Text(number, format: .number)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(colour.text)
@@ -160,7 +161,7 @@ struct ScriptLine: View {
     @Environment(\.appColour) private var colour
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Theme.Spacing.close) {
             Text(verbatim: BuildExpiry.script)
                 .font(.subheadline.monospaced().weight(.medium))
                 .foregroundStyle(Theme.label)
@@ -169,7 +170,7 @@ struct ScriptLine: View {
                 Label("Copied", systemImage: "checkmark")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.normal)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, Theme.Spacing.medium)
                     .frame(minHeight: Theme.minimumTarget)
             } else {
                 Button(action: copy) {
@@ -182,8 +183,8 @@ struct ScriptLine: View {
                 .accessibilityLabel(copied ? "Copied" : "Copy")
             }
         }
-        .padding(.leading, 16).padding(.trailing, 4)
-        .background(Theme.tertiaryFill, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.leading, Theme.Spacing.margin).padding(.trailing, Theme.Spacing.tight)
+        .background(Theme.tertiaryFill, in: RoundedRectangle(cornerRadius: Theme.Radius.message, style: .continuous))
     }
 
     private func copy() {
@@ -199,20 +200,20 @@ struct ScriptLine: View {
 struct BuildExpiredView: View {
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
+            VStack(spacing: Theme.Spacing.medium) {
                 StateUI.Disc(diameter: 88) {
                     Image(systemName: "calendar").font(.largeTitle).foregroundStyle(Theme.warning)
                 }
                 Text("This build has expired")
                     .font(.title2.bold())
                     .foregroundStyle(Theme.label)
-                    .padding(.top, 8)
+                    .padding(.top, Theme.Spacing.related)
                     .accessibilityAddTraits(.isHeader)
                 Text("Reinstall it from your Mac to keep using MacBridge. Your pairing and dashboards stay on this device.")
                     .foregroundStyle(Theme.secondaryLabel)
                     .frame(maxWidth: 320)
                 ScriptLine()
-                    .padding(.top, 10)
+                    .padding(.top, Theme.Spacing.row)
             }
             .multilineTextAlignment(.center)
             .padding(.horizontal, 28)

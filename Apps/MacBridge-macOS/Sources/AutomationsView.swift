@@ -1,6 +1,7 @@
 import AgentAutomation
 import AgentCapabilities
 import AppKit
+import BridgeDesign
 import BridgeProtocol
 import SwiftUI
 
@@ -79,7 +80,7 @@ struct AutomationsView: View {
                     VStack(alignment: .leading) {
                         Text(automation.name).font(.headline)
                         Text(describe(automation)).font(.caption).foregroundStyle(.secondary)
-                        if let reason = automation.disabledReason { Text(reason).font(.caption).foregroundStyle(.orange) }
+                        if let reason = automation.disabledReason { Text(reason).font(.caption).foregroundStyle(Theme.warning) }
                     }
                     Spacer()
                     Button("Run") {
@@ -110,7 +111,7 @@ struct AutomationsView: View {
                                                                                              set: { webhooks.setEnabled($0) }))
             }
             .padding(.horizontal)
-            .padding(.bottom, 8)
+            .padding(.bottom, Theme.Spacing.related)
         }
     }
 
@@ -183,7 +184,7 @@ struct AutomationEditor: View {
     @State private var quietTo = "07:00"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.medium) {
             Form {
                 TextField("Name", text: $automation.name)
                 Picker("When", selection: $triggerKind) {
@@ -325,7 +326,7 @@ struct WebhookSecretView: View {
         SIG=$(printf '%s' "$TS.$BODY" | openssl dgst -sha256 -hmac "$(echo \(hex) | xxd -r -p)" | sed 's/.* //')
         curl -X POST -H "X-MacBridge-Timestamp: $TS" -H "X-MacBridge-Signature: $SIG" -d "$BODY" http://127.0.0.1:\(port)/hooks/\(hookID.uuidString)
         """
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.medium) {
             Text("Webhook created").font(.title3.bold())
             Text("Copy the secret now: it isn't shown again.")
             Text(hex).font(.system(.body, design: .monospaced)).textSelection(.enabled)
