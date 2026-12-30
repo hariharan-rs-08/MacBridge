@@ -72,6 +72,28 @@ public struct BluetoothDeviceInfo: Sendable, Equatable {
         self.battery = battery
     }
 
+    /// The design's symbol (X12): AirPods by model, earbuds, Magic Mouse,
+    /// a trackpad, a printer; else the kind's.
+    public var symbol: String {
+        let name = name.lowercased()
+        switch kind {
+        case .headphones:
+            if name.contains("airpods max") { return "airpods.max" }
+            if name.contains("airpods pro") { return "airpods.pro" }
+            if name.contains("airpods") { return "airpods" }
+            if name.contains("buds") { return "earbuds" }
+            return "headphones"
+        case .pointer:
+            if name.contains("trackpad") { return "rectangle.and.hand.point.up.left" }
+            if name.contains("magic mouse") { return "magicmouse" }
+            return "computermouse"
+        case .other:
+            return name.contains("printer") ? "printer" : "wave.3.right"
+        default:
+            return kind.symbol
+        }
+    }
+
     /// "Connected · 80%", "Connected · L 80% · R 75% · Case 40%", "Not connected".
     public var status: String {
         guard connected else { return String(localized: "Not connected") }
@@ -95,6 +117,36 @@ public struct BluetoothBattery: Sendable, Equatable {
     }
 
     public var isEmpty: Bool { main == nil && left == nil && right == nil && box == nil }
+
+    /// At or under this, the row says "Low" in red (X12).
+    public static let lowLevel = 20
+
+    /// One level (not earbuds): its symbol and "Low" apply.
+    public var single: Int? { left == nil && right == nil ? main : nil }
+
+    /// The lowest level shown, for ordering the small card.
+    public var lowest: Int? { [main, left, right].compactMap(\.self).min() }
+
+    public var isLow: Bool { single.map { $0 <= Self.lowLevel } ?? false }
+
+    /// `battery.0percent` … `battery.100percent`, the nearest step; when
+    /// low, 25 or 0.
+    public var symbol: String {
+        guard let level = single else { return "" }
+        if isLow { return level > 10 ? "battery.25percent" : "battery.0percent" }
+        let step = Int((Double(level) / 25).rounded()) * 25
+        return "battery.\(step)percent"
+    }
+
+    /// "battery 15 percent, low", "left 80 percent, right 75 percent, case 40 percent".
+    public var spoken: String {
+        if left != nil || right != nil {
+            return [left.map { String(localized: "left \($0) percent") }, right.map { String(localized: "right \($0) percent") },
+                    box.map { String(localized: "case \($0) percent") }].compactMap(\.self).joined(separator: ", ")
+        }
+        guard let level = main else { return box.map { String(localized: "case \($0) percent") } ?? "" }
+        return isLow ? String(localized: "battery \(level) percent, low") : String(localized: "battery \(level) percent")
+    }
 
     public var text: String {
         if left != nil || right != nil {

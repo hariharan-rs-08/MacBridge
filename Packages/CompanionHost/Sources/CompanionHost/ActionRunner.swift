@@ -16,6 +16,8 @@ public struct ActionConfirmation: Identifiable, Sendable {
     public let body: String
     /// The red button, saying what it does ("Quit Xcode").
     public let buttonTitle: String
+    /// False when nothing stops or is removed (Restart): the button is the app colour.
+    public var isDestructive: Bool { ActionWording.isDestructive(action.op) }
 }
 
 /// Runs the widgets' actions on the Mac: which are offered, the native

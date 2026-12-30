@@ -29,12 +29,16 @@ struct AntigravityTests {
         let usage = try #require(AntigravityUsage.parse(Self.output))
         let now = ISO8601DateFormatter().date(from: "2026-12-01T09:00:00Z")!
         let items = AntigravityUsageState.items(last: (.success(usage), now), lastSuccess: (usage, now), reading: false, now: now)
-        #expect(items["antigravity.group"] == .text("Gemini"))
+        #expect(items["antigravity.group"] == .text("Gemini models"))
         #expect(items["antigravity.fiveHour"] == .number(92))
-        #expect(items["antigravity.fiveHourBand"] == .text("critical"))
+        #expect(items["antigravity.fiveHourBand"] == .text("warning"))
         #expect(items["antigravity.weekly"] == .number(15))
-        #expect(items["antigravity.weeklyBand"] == .text("normal"))
+        #expect(items["antigravity.weeklyBand"] == .text("calm"))
         #expect(items["antigravity.hasFiveHour"] == .bool(true))
+        // The large card's groups, in agy's order.
+        #expect(items["antigravity.g1.name"] == .text("Gemini models"))
+        #expect(items["antigravity.g2.name"] == .text("Claude and GPT models"))
+        #expect(items["antigravity.g2.fiveHourReset"] == .text("Starts when you use it"))
     }
 
     @Test func aBucketPastItsResetIsUnused() throws {
@@ -42,7 +46,7 @@ struct AntigravityTests {
         let later = ISO8601DateFormatter().date(from: "2026-12-01T12:00:00Z")!
         let items = AntigravityUsageState.items(last: (.success(usage), later), lastSuccess: (usage, later), reading: false, now: later)
         #expect(items["antigravity.fiveHour"] == .number(0))
-        #expect(items["antigravity.group"] == .text("Gemini"), "weekly 15% used is still the most")
+        #expect(items["antigravity.group"] == .text("Gemini models"), "weekly 15% used is still the most")
     }
 
     @Test func statesBeforeAndAfterProblems() throws {
@@ -56,15 +60,15 @@ struct AntigravityTests {
         #expect(items["antigravity.status"] == .text("ready"))
     }
 
-    @Test func widgetValidatesAndFallsBackBeforeLevel6() throws {
+    @Test func widgetValidatesAndFallsBackBeforeLevel9() throws {
         let data = try JSONEncoder().encode(WidgetCatalog(catalogVersion: 1, widgets: AntigravityWidgets.all))
-        for level in [3, 5, 6] {
+        for level in [3, 6, 8, 9] {
             let report = CatalogLoader.load(data, rendererLevel: level)
             #expect(report.catalogError == nil)
             for widget in report.widgets {
                 switch widget.status {
-                case .ready: #expect(level >= 6, "level \(level) \(widget.id)")
-                case .fallback: #expect(level < 6, "level \(level) \(widget.id)")
+                case .ready: #expect(level >= 9, "level \(level) \(widget.id)")
+                case .fallback: #expect(level < 9, "level \(level) \(widget.id)")
                 default: Issue.record("level \(level) \(widget.id): \(widget.status)")
                 }
             }

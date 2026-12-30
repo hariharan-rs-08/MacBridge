@@ -54,16 +54,29 @@ public final class BluetoothDevices: NSObject {
         disconnectNotifications = [:]
     }
 
-    @objc private func deviceConnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        watchDisconnect(device)
-        Log.bluetooth.info("Connected: \(device.name ?? "?", privacy: .public)")
+    // IOBluetooth may call these on its own thread (connections in
+    // particular): they copy what they need and continue on the main thread.
+    // Running main-actor code there directly stops the app (Swift 6 check).
+
+    @objc nonisolated private func deviceConnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        let address = BluetoothAddress.normalised(device.addressString ?? ""), name = device.name ?? "?"
+        Task { @MainActor in self.connected(address: address, name: name) }
+    }
+
+    @objc nonisolated private func deviceDisconnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
+        let address = BluetoothAddress.normalised(device.addressString ?? ""), name = device.name ?? "?"
+        Task { @MainActor in self.disconnected(address: address, name: name) }
+    }
+
+    private func connected(address: String, name: String) {
+        if connectNotification != nil, let device = paired(address) { watchDisconnect(device) }
+        Log.bluetooth.info("Connected: \(name, privacy: .public)")
         onChange?()
     }
 
-    @objc private func deviceDisconnected(_ notification: IOBluetoothUserNotification, device: IOBluetoothDevice) {
-        let address = BluetoothAddress.normalised(device.addressString ?? "")
+    private func disconnected(address: String, name: String) {
         disconnectNotifications.removeValue(forKey: address)?.unregister()
-        Log.bluetooth.info("Disconnected: \(device.name ?? "?", privacy: .public)")
+        Log.bluetooth.info("Disconnected: \(name, privacy: .public)")
         onChange?()
     }
 
@@ -194,15 +207,17 @@ public final class BluetoothDevices: NSObject {
     }
 }
 
-/// `openConnection(_:)` reports back through `connectionComplete(_:status:)`;
-/// nil after 10 s.
-@MainActor
-private final class ConnectionOpener: NSObject {
+/// `openConnection(_:)` reports back through `connectionComplete(_:status:)`,
+/// on whichever thread IOBluetooth chooses; nil after 10 s. The answer is
+/// taken once, under a lock.
+private final class ConnectionOpener: NSObject, @unchecked Sendable {
+    private let lock = NSLock()
     private var continuation: CheckedContinuation<IOReturn?, Never>?
 
+    @MainActor
     func open(_ device: IOBluetoothDevice) async -> IOReturn? {
         await withCheckedContinuation { continuation in
-            self.continuation = continuation
+            lock.withLock { self.continuation = continuation }
             let started = device.openConnection(self)
             if started != kIOReturnSuccess {
                 finish(started)
@@ -220,7 +235,10 @@ private final class ConnectionOpener: NSObject {
     }
 
     private func finish(_ status: IOReturn?) {
-        continuation?.resume(returning: status)
-        continuation = nil
+        let waiting = lock.withLock {
+            defer { continuation = nil }
+            return continuation
+        }
+        waiting?.resume(returning: status)
     }
 }

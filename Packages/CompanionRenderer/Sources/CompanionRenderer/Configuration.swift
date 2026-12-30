@@ -104,6 +104,10 @@ private struct ConfigApplier {
             list.bind = binding(list.bind)
             list.row = apply(list.row) ?? .stack(StackNode(axis: .vertical, children: []))
             list.rowAction = list.rowAction.map(action)
+            if var details = list.details {
+                details.actions = details.actions.flatMap { apply($0) }
+                list.details = details
+            }
             if var pinned = list.pinned {
                 pinned.equalsState = string(pinned.equalsState)
                 list.pinned = pinned

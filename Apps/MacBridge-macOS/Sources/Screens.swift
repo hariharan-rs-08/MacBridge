@@ -263,6 +263,7 @@ enum PermissionGroups {
         (.processesSignal, "Quit apps and stop servers (asks on the device)"),
         (.developerStatusRead, "See developer status and servers"),
         (.developerControl, "Control simulators"),
+        (.systemPower, "Lock and wake the Mac"),
     ]
 
     static func title(_ permission: PermissionID) -> String {

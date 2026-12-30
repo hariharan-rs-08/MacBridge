@@ -5,11 +5,14 @@ import Foundation
 
 /// Running Servers (2026-12-29): the `servers` topic and Stop / Restart.
 ///
-/// - `servers.list`: dev servers (`ServerScanner.isDevServer`); `servers.all`:
-///   every listening process of this user. Rows: `id` ("pid:start"),
-///   `label` (folder name, or the program's), `detail` ("node · :5173 ·
-///   2 h"), `scope` ("Network" / "This Mac"), `canRestart`.
-/// - `servers.count`: how many dev servers.
+/// - `servers.list`: dev servers (`ServerScanner.isDevServer`), by port;
+///   `servers.all`: every listening process of this user, servers first.
+///   Rows (`ServerRow`): `id` (stable across a restart), `ref` ("pid:start",
+///   what Stop and Restart name), `label`, `detail` (":5173 +1 · node ·
+///   12 min"), the kind and scope symbols, the details sheet's values (CPU,
+///   memory, …) and `restarting` for up to 15 s after Restart (V15).
+/// - `servers.count`, `servers.any`, `servers.countText` ("7 running"),
+///   `servers.newest` ("Newest :8000"), for the small card.
 ///
 /// Scans every 5 s while a device has asked in the last 25 s, and sends the
 /// state only when a row changed.
@@ -21,6 +24,19 @@ public actor ServersHandler: OperationHandler, StateProvider {
     private var last: (at: Date, servers: [ListeningServer])?
     private var watchedAt = Date.distantPast
     private var poller: Task<Void, Never>?
+    /// CPU time by "pid:start" at the last scan, for CPU %.
+    private var cpuSamples: [String: (at: Date, nanos: UInt64)] = [:]
+    private var cpuPercent: [String: Double] = [:]
+    /// Restarts in progress: the row stays, marked, until the server is back
+    /// or 15 s pass (V15).
+    private var restarts: [String: PendingRestart] = [:]
+
+    struct PendingRestart {
+        var server: ListeningServer
+        var since: Date
+    }
+
+    static let restartHold: TimeInterval = 15
 
     static let interval: Duration = .seconds(5)
     static let watchWindow: TimeInterval = 25
@@ -62,13 +78,28 @@ public actor ServersHandler: OperationHandler, StateProvider {
         watchedAt = Date()
         startPolling()
         let servers = current()
-        let dev = servers.filter { ServerScanner.isDevServer(path: $0.path, name: $0.name) }
         let now = Date()
+        let rows = ServerRow.rows(servers, restarts: pendingRestarts(servers, now: now), cpu: cpuPercent, now: now)
+        let dev = rows.filter(\.isServer)
+        let newest = dev.filter { !$0.restarting }.max { $0.started < $1.started }
         return [
-            "servers.list": .rows(dev.map { Self.row($0, now: now) }),
-            "servers.all": .rows(servers.map { Self.row($0, now: now) }),
+            "servers.list": .rows(dev.map(\.fields)),
+            "servers.all": .rows(rows.map(\.fields)),
             "servers.count": .number(Double(dev.count)),
+            "servers.any": .bool(!dev.isEmpty),
+            "servers.none": .bool(dev.isEmpty),
+            "servers.countText": .text(String(localized: "\(dev.count) running")),
+            "servers.newest": .text(newest.flatMap(\.firstPort).map { String(localized: "Newest :\($0)") } ?? ""),
         ]
+    }
+
+    /// Restarts still waiting for their server; drops those that are back or too old.
+    private func pendingRestarts(_ servers: [ListeningServer], now: Date) -> [ListeningServer] {
+        let keys = Set(servers.compactMap(ServerRow.restartKey))
+        restarts = restarts.filter { key, pending in
+            !keys.contains(key) && now.timeIntervalSince(pending.since) < Self.restartHold
+        }
+        return restarts.values.map(\.server)
     }
 
     /// The last scan if it's under 2 s old, else a new one.
@@ -98,27 +129,35 @@ public actor ServersHandler: OperationHandler, StateProvider {
             return false
         }
         let before = last?.servers.map(Self.signature)
+        let restarting = restarts.count
         let servers = scan()
         last = (Date(), servers)
-        if servers.map(Self.signature) != before { changed.yield() }
+        sampleCPU(servers)
+        _ = pendingRestarts(servers, now: Date())
+        if servers.map(Self.signature) != before || restarts.count != restarting { changed.yield() }
         return true
+    }
+
+    /// CPU % since the last scan, for the details sheet.
+    private func sampleCPU(_ servers: [ListeningServer]) {
+        let now = Date()
+        var samples: [String: (at: Date, nanos: UInt64)] = [:]
+        var percent: [String: Double] = [:]
+        for server in servers {
+            guard let usage = ServerRow.usage(server.pid) else { continue }
+            samples[server.id] = (now, usage.cpuNanos)
+            if let previous = cpuSamples[server.id], usage.cpuNanos >= previous.nanos {
+                let wall = now.timeIntervalSince(previous.at)
+                if wall > 0.5 { percent[server.id] = Double(usage.cpuNanos - previous.nanos) / 1e9 / wall * 100 }
+            }
+        }
+        cpuSamples = samples
+        cpuPercent = percent
     }
 
     /// What a row shows, apart from its age (which changes every minute).
     static func signature(_ server: ListeningServer) -> String {
         "\(server.id)|\(server.ports)|\(server.network)|\(server.restart != nil)|\(server.folder ?? "")"
-    }
-
-    static func row(_ server: ListeningServer, now: Date) -> [String: ParamValue] {
-        let ports = server.ports.map { ":\($0)" }.joined(separator: ", ")
-        let age = ageText(Date(timeIntervalSince1970: TimeInterval(server.started)), now: now)
-        return [
-            "id": .string(server.id),
-            "label": .string(label(server)),
-            "detail": .string([server.name, ports, age].filter { !$0.isEmpty }.joined(separator: " · ")),
-            "scope": .string(server.network ? String(localized: "Network") : String(localized: "This Mac")),
-            "canRestart": .bool(server.restart != nil),
-        ]
     }
 
     /// The folder's name ("my-app"), or the program's when it runs in the
@@ -150,9 +189,17 @@ public actor ServersHandler: OperationHandler, StateProvider {
             Log.servers.info("\(op?.rawValue ?? "", privacy: .public) of \(body.id, privacy: .public): no longer running")
             throw WireError(code: .invalidInput, message: "That server is no longer running.")
         }
+        // "Show all listening ports" lists apps and macOS too: only servers stop here.
+        guard ServerScanner.isDevServer(path: server.path, name: server.name) else {
+            Log.servers.notice("Refused to stop \(server.name, privacy: .public): not a dev server")
+            throw WireError(code: .unsupported, message: "Only servers can be stopped here.")
+        }
         let restarting = op == .serversRestart
         if restarting, server.restart == nil {
             throw WireError(code: .unsupported, message: "This server wasn’t started from a terminal, so MacBridge can only stop it.")
+        }
+        if restarting, let key = ServerRow.restartKey(server) {
+            restarts[key] = PendingRestart(server: server, since: Date())
         }
         let stopped = Self.stop(server)
         Log.servers.info("Stopping \(server.name, privacy: .public) (pid \(server.pid, privacy: .public), \(stopped.count, privacy: .public) processes signalled)")
@@ -164,6 +211,7 @@ public actor ServersHandler: OperationHandler, StateProvider {
                 await MainActor.run { TerminalScript.open(script) }
                 Log.servers.info("Restarted \(server.name, privacy: .public) in Terminal")
             } catch {
+                if let key = ServerRow.restartKey(server) { restarts[key] = nil }
                 Log.servers.error("Couldn't write the restart script: \(error.localizedDescription, privacy: .public)")
                 throw WireError(code: .failed, message: "The server stopped, but MacBridge couldn’t start it again.")
             }

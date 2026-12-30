@@ -35,12 +35,11 @@ struct ClaudeSession: Sendable {
 /// The `claude` state topic (Claude widget): the plan's usage limits and
 /// today's Claude Code work, from the sessions `ClaudeCodeLink` keeps.
 ///
-/// - `claude.status`: `off` (not connected), `waiting` (connected, no
-///   usage limits yet: they come with the first reply on a Pro, Max or
-///   Ultra plan) or `ready`.
-/// - `claude.fiveHour`, `claude.weekly`: percent used; `…Band` the level
-///   (`normal` under 75%, `warning` under 90%, else `critical`); `…Reset`
-///   when the window starts again.
+/// - `claude.status`: `notInstalled` (no Claude Code on this Mac), `off`
+///   (not connected), `waiting` (connected, no usage limits yet: they come
+///   with the first reply on a Pro, Max or Ultra plan) or `ready`.
+/// - `claude.fiveHour`, `claude.weekly`: percent used, with `…Band`,
+///   `…Spoken` and `…Reset` (`UsageLimit`; the 5-hour reset counts down).
 /// - `claude.updated`: when Claude Code last reported (the limits also
 ///   count use of Claude on the web and in the apps, which shows only at
 ///   Claude Code's next reply).
@@ -88,7 +87,8 @@ public final class ClaudeUsageState: StateProvider, @unchecked Sendable {
         let status = link.status
         let sessions = status == .connected ? loadSessions() : []
         if status == .connected { watchSessions() }
-        return Self.items(connected: status == .connected, sessions: sessions, now: now())
+        return Self.items(connected: status == .connected, installed: status == .connected || link.isInstalled,
+                          sessions: sessions, now: now())
     }
 
     // MARK: Reading
@@ -133,9 +133,9 @@ public final class ClaudeUsageState: StateProvider, @unchecked Sendable {
 
     // MARK: Values
 
-    static func items(connected: Bool, sessions: [ClaudeSession], now: Date) -> [String: StateItem] {
+    static func items(connected: Bool, installed: Bool = true, sessions: [ClaudeSession], now: Date) -> [String: StateItem] {
         guard connected else {
-            return ["claude.status": .text("off"), "claude.sessions": .rows([])]
+            return ["claude.status": .text(installed ? "off" : "notInstalled"), "claude.sessions": .rows([])]
         }
         let newest = sessions.sorted { $0.updated > $1.updated }
         var items: [String: StateItem] = [:]
@@ -145,10 +145,8 @@ public final class ClaudeUsageState: StateProvider, @unchecked Sendable {
             items["claude.updated"] = .text(String(localized: "Updated \(updatedText(limited.updated, now: now))"))
             for (key, window, isWeekly) in [("fiveHour", limited.input.rateLimits?.fiveHour, false),
                                              ("weekly", limited.input.rateLimits?.sevenDay, true)] {
-                let (percent, reset) = windowState(window, now: now, weekly: isWeekly)
-                items["claude.\(key)"] = .number(percent)
-                items["claude.\(key)Band"] = .text(band(percent))
-                items["claude.\(key)Reset"] = .text(reset)
+                let (percent, reset) = windowState(window, now: now)
+                items.merge(UsageLimit.items("claude.\(key)", percent: percent, reset: reset, weekly: isWeekly, now: now)) { $1 }
             }
         } else {
             items["claude.status"] = .text("waiting")
@@ -169,19 +167,11 @@ public final class ClaudeUsageState: StateProvider, @unchecked Sendable {
 
     /// Percent used and when the window starts again. A window whose reset
     /// time has passed is empty until the next reply reports it.
-    static func windowState(_ window: ClaudeSessionInput.Window?, now: Date, weekly: Bool) -> (Double, String) {
+    static func windowState(_ window: ClaudeSessionInput.Window?, now: Date) -> (Double, Date?) {
         guard let window, let resets = window.resetsAt.map(Date.init(timeIntervalSince1970:)), resets > now else {
-            return (0, String(localized: "Not used since it reset"))
+            return (0, nil)
         }
-        let percent = min(100, max(0, window.usedPercentage ?? 0))
-        let style: Date.FormatStyle = weekly || !Calendar.current.isDate(resets, inSameDayAs: now)
-            ? .dateTime.weekday(.abbreviated).hour().minute()
-            : .dateTime.hour().minute()
-        return (percent, String(localized: "Resets \(resets.formatted(style))"))
-    }
-
-    static func band(_ percent: Double) -> String {
-        percent >= 90 ? "critical" : percent >= 75 ? "warning" : "normal"
+        return (min(100, max(0, window.usedPercentage ?? 0)), resets)
     }
 
     static func updatedText(_ date: Date, now: Date) -> String {

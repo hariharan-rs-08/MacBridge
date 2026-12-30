@@ -30,7 +30,7 @@
     "AgentServer": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "BridgeTransport", "BridgeDiscovery", "AgentRuntime", "AgentStore"], "imports": ["Network", "Security", "CryptoKit", "AppKit", "CoreGraphics", "IOKit"]},
     "AgentHost": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "BridgeSecurity", "AgentRuntime", "AgentStore", "AgentServer"], "imports": ["CoreImage", "CoreGraphics", "IOKit", "AppKit", "Network", "CryptoKit", "OSLog"]},
     "AgentMonitoring": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime"], "imports": ["IOKit", "AppKit", "CoreFoundation"]},
-    "AgentCapabilities": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime"], "imports": ["AppKit", "CoreAudio", "CoreGraphics", "ApplicationServices"]},
+    "AgentCapabilities": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime"], "imports": ["AppKit", "CoreAudio", "CoreGraphics", "ApplicationServices", "IOKit", "IOBluetooth", "CoreBluetooth"]},
     "AgentAutomation": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime"], "imports": ["Network", "CryptoKit"]},
     "AgentUSB": {"kind": "agent", "packages": ["BridgeSecurity"], "imports": ["Network", "CryptoKit"]},
     "AgentCatalog": {"kind": "agent", "packages": ["BridgeProtocol", "BridgeCore", "AgentRuntime", "AgentStore"], "imports": []},

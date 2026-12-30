@@ -8,6 +8,9 @@ public extension EnvironmentValues {
     /// `Theme.staleOpacity`, keep titles at full strength, disable controls,
     /// and VoiceOver adds "old value" (design S07). The app sets it.
     @Entry var widgetsAreStale: Bool = false
+    /// Cards are as tall as their content here (the iPhone's 2 columns), so
+    /// a list shows up to its `growLimit` rows (level 8). The app sets it.
+    @Entry var cardsGrow: Bool = false
 }
 
 extension EnvironmentValues {
@@ -45,4 +48,19 @@ extension EnvironmentValues {
 struct ShowAllRowsAction: Sendable {
     let perform: @MainActor @Sendable (ListNode) -> Void
     @MainActor func callAsFunction(_ list: ListNode) { perform(list) }
+}
+
+extension EnvironmentValues {
+    /// Level 8: inside a row-details sheet, buttons are full width and 52 pt high.
+    @Entry var detailButtons: Bool = false
+    /// Level 8: the row field VoiceOver reads for a row's text (`ListNode.spokenField`).
+    @Entry var rowSpokenField: String? = nil
+    /// Level 8: opens the current row's details (`ListNode.details`).
+    @Entry var openRowDetails: OpenRowDetailsAction? = nil
+}
+
+/// Opens one row's details sheet.
+struct OpenRowDetailsAction: Sendable {
+    let perform: @MainActor @Sendable (Row) -> Void
+    @MainActor func callAsFunction(_ row: Row) { perform(row) }
 }

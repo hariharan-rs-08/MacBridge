@@ -114,20 +114,29 @@ extension StateUI {
 
 // MARK: - Status chip (StatusChip, D5Status)
 
-/// The connection state next to the "Updated" line, at the top of every page.
+/// The connection state, in the middle of the navigation bar at rest
+/// (S06Activity, NavBar), or at the top of the page at the largest text
+/// sizes. An icon and text, no capsule (StatusChip, D5Status).
 struct StatusChip: View {
     enum State: CaseIterable {
-        case wifi, usb, connecting, reconnecting, asleep, otherAccount, paused, notConnected, updateNeeded
+        case wifi, usb, connecting, waiting, reconnecting, asleep, otherAccount, paused, notConnected, updateNeeded
     }
 
     let state: State
 
     init(state: State) { self.state = state }
 
-    init(screen: CompanionController.MacScreen) {
-        state = switch screen {
+    /// - Parameter localNetworkDenied: iOS hasn't allowed the local network,
+    ///   so the app waits to connect (not "Connecting…").
+    init(screen: CompanionController.MacScreen, localNetworkDenied: Bool = false) {
+        state = Self.state(screen, localNetworkDenied: localNetworkDenied)
+    }
+
+    static func state(_ screen: CompanionController.MacScreen, localNetworkDenied: Bool = false) -> State {
+        switch screen {
         case .connected(.usb): .usb
         case .connected: .wifi
+        case _ where localNetworkDenied: .waiting
         case .connecting: .connecting
         case .reconnecting, .backgrounded: .reconnecting
         case .unavailable(.sleeping): .asleep
@@ -139,34 +148,35 @@ struct StatusChip: View {
     }
 
     @ScaledMetric(relativeTo: .subheadline) private var dot: CGFloat = 10
+    @Environment(\.appColour) private var appColour
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.close) {
+        HStack(spacing: 6) {
             icon
             Text(text)
         }
         .font(.subheadline.weight(.medium))
         .foregroundStyle(Theme.label)
         .lineLimit(1)
-        .padding(.leading, 9).padding(.trailing, Theme.Spacing.medium)
         .frame(minHeight: 30)
-        .background(Theme.tertiaryFill, in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)
+        .accessibilityAddTraits(.updatesFrequently)
     }
 
     private var text: String { Self.text(state) }
 
     /// The chip's words; also the navigation subtitle once the chip has
-    /// scrolled away.
+    /// scrolled away (largest text sizes).
     static func text(_ state: State) -> String {
         switch state {
         case .wifi: String(localized: "Connected · Wi-Fi")
         case .usb: String(localized: "Connected · USB")
         case .connecting: String(localized: "Connecting…")
+        case .waiting: String(localized: "Waiting to connect…")
         case .reconnecting: String(localized: "Reconnecting…")
         case .asleep: String(localized: "Asleep")
-        case .otherAccount: String(localized: "In use by another account")
+        case .otherAccount: String(localized: "Another account")
         case .paused: String(localized: "Sharing paused")
         case .notConnected: String(localized: "Not connected")
         case .updateNeeded: String(localized: "Update needed")
@@ -179,7 +189,9 @@ struct StatusChip: View {
         case .wifi, .usb:
             Circle().fill(Theme.normal).frame(width: dot, height: dot)
         case .connecting, .reconnecting:
-            Image(systemName: "circle.dotted").foregroundStyle(Theme.secondaryLabel)
+            ProgressView().controlSize(.small).tint(appColour.fill)
+        case .waiting:
+            ProgressView().controlSize(.small).tint(Theme.secondaryLabel)
         case .asleep:
             Image(systemName: "moon").foregroundStyle(Theme.secondaryLabel)
         case .otherAccount:
@@ -506,12 +518,12 @@ struct ConfirmActionSheet: View {
             .multilineTextAlignment(.center)
             .padding(.top, Theme.Spacing.block)
             VStack(spacing: Theme.Spacing.row) {
-                Button(role: .destructive) {
+                Button(role: request.isDestructive ? .destructive : nil) {
                     Task { await confirm() }
                 } label: {
                     Label(request.buttonTitle, systemImage: "faceid")
                 }
-                .buttonStyle(.stateCapsule(.destructive, fullWidth: true))
+                .buttonStyle(.stateCapsule(request.isDestructive ? .destructive : .prominent, fullWidth: true))
                 Button("Cancel", role: .cancel) { widgets.cancelConfirmation() }
                     .buttonStyle(.stateCapsule(.quiet, fullWidth: true))
             }
@@ -528,6 +540,8 @@ struct ConfirmActionSheet: View {
     private var symbol: String {
         switch request.action.op {
         case "processes.quit": "xmark.app"
+        case let op where op.hasPrefix("servers."): "server.rack"
+        case let op where op.hasPrefix("bluetooth."): "dot.radiowaves.left.and.right"
         case let op where op.hasPrefix("power.") || op.hasPrefix("system."): "power"
         default: "exclamationmark.triangle"
         }

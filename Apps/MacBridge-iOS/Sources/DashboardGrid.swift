@@ -86,6 +86,8 @@ struct DashboardGrid: View {
                 emptyPage
             } else {
                 grid.environment(\.widgetsAreStale, !connected || widgets.valuesAreStale)
+                    // iPhone's 2 columns: list cards take their rows' height (level 8, V12).
+                    .environment(\.cardsGrow, columns == 2)
             }
             if let error = widgets.lastActionError {
                 ActionFailureLine(text: error)

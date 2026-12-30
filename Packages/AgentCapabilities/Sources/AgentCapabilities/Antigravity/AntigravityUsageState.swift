@@ -12,11 +12,13 @@ import Foundation
 ///   installed), `signedOut`, `error`.
 /// - `antigravity.message`: what to do, for `off`, `signedOut` and `error`.
 /// - The most-used model group (the one closest to a limit; 2026-12-26):
-///   `antigravity.group` ("Gemini"); `antigravity.fiveHour`,
+///   `antigravity.group` ("Gemini models"); `antigravity.fiveHour`,
 ///   `antigravity.weekly` (percent used, like Claude's card, though agy
-///   reports what's left); `…Band` (`normal` under 75%, `warning` under
-///   90%, else `critical`); `…Reset`; `antigravity.hasFiveHour` (Free and
-///   AI Plus plans have only a weekly limit).
+///   reports what's left) with `…Band`, `…Spoken`, `…Reset`
+///   (`UsageLimit`); `antigravity.hasFiveHour` (Free and AI Plus plans
+///   have only a weekly limit).
+/// - The large card's groups, in agy's order (2026-12-30): `antigravity.g1.…`
+///   and `antigravity.g2.…`, each with `shown`, `name` and the same limit keys.
 /// - `antigravity.updated`: when the quota was read.
 public final class AntigravityUsageState: StateProvider, @unchecked Sendable {
     public let changes: AsyncStream<Void>
@@ -128,20 +130,41 @@ public final class AntigravityUsageState: StateProvider, @unchecked Sendable {
                 "antigravity.status": .text("ready"),
                 "antigravity.message": .text(""),
                 "antigravity.updated": .text(String(localized: "Updated \(ClaudeUsageState.updatedText(lastSuccess.at, now: now))")),
-                "antigravity.group": .text(shortName(group.name)),
-                "antigravity.hasFiveHour": .bool(false),
             ]
-            for (key, window) in [("fiveHour", AntigravityUsage.Bucket.Window.fiveHour), ("weekly", .weekly)] {
-                guard let bucket = group.buckets.first(where: { $0.window == window }) else { continue }
-                if key == "fiveHour" { items["antigravity.hasFiveHour"] = .bool(true) }
-                let percent = used(bucket, now: now)
-                items["antigravity.\(key)"] = .number(percent.rounded())
-                items["antigravity.\(key)Band"] = .text(percent >= 90 ? "critical" : percent >= 75 ? "warning" : "normal")
-                items["antigravity.\(key)Reset"] = .text(resetText(bucket.resets.flatMap { $0 > now ? $0 : nil }, used: percent,
-                                                                    weekly: window == .weekly, now: now))
+            items.merge(groupItems("antigravity", group, now: now)) { $1 }
+            let shown = lastSuccess.usage.groups.filter { group in group.buckets.contains { $0.window == .fiveHour || $0.window == .weekly } }
+            for slot in 1...2 {
+                let prefix = "antigravity.g\(slot)"
+                if shown.indices.contains(slot - 1) {
+                    items.merge(groupItems(prefix, shown[slot - 1], now: now)) { $1 }
+                    items["\(prefix).shown"] = .bool(true)
+                } else {
+                    items["\(prefix).shown"] = .bool(false)
+                }
             }
             return items
         }
+    }
+
+    /// One group's name and limits under `prefix`.
+    static func groupItems(_ prefix: String, _ group: AntigravityUsage.Group, now: Date) -> [String: StateItem] {
+        var items: [String: StateItem] = [
+            prefix == "antigravity" ? "antigravity.group" : "\(prefix).name": .text(displayName(group.name)),
+            "\(prefix).hasFiveHour": .bool(false),
+        ]
+        for (key, window) in [("fiveHour", AntigravityUsage.Bucket.Window.fiveHour), ("weekly", .weekly)] {
+            guard let bucket = group.buckets.first(where: { $0.window == window }) else { continue }
+            if key == "fiveHour" { items["\(prefix).hasFiveHour"] = .bool(true) }
+            let percent = used(bucket, now: now)
+            items.merge(UsageLimit.items("\(prefix).\(key)", percent: percent, reset: bucket.resets.flatMap { $0 > now ? $0 : nil },
+                                         weekly: window == .weekly, now: now)) { $1 }
+        }
+        return items
+    }
+
+    /// "Gemini Models" → "Gemini models".
+    static func displayName(_ name: String) -> String {
+        String(localized: "\(shortName(name)) models")
     }
 
     /// Percent used. A bucket past its reset time is unused again until agy
@@ -164,13 +187,5 @@ public final class AntigravityUsageState: StateProvider, @unchecked Sendable {
     static func shortName(_ name: String) -> String {
         for suffix in [" models", " Models"] where name.hasSuffix(suffix) { return String(name.dropLast(suffix.count)) }
         return name
-    }
-
-    static func resetText(_ reset: Date?, used: Double, weekly: Bool, now: Date) -> String {
-        guard let reset else { return used <= 0 ? String(localized: "Not used yet") : "" }
-        let style: Date.FormatStyle = weekly || !Calendar.current.isDate(reset, inSameDayAs: now)
-            ? .dateTime.weekday(.abbreviated).hour().minute()
-            : .dateTime.hour().minute()
-        return String(localized: "Resets \(reset.formatted(style))")
     }
 }

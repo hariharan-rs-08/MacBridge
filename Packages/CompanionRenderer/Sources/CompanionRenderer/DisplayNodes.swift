@@ -36,7 +36,13 @@ struct ValueView: View {
         content(text: text, level: level)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(node.label ?? "")
-            .accessibilityValue(spoken(text + level.spoken, stale: stale))
+            .accessibilityValue(spoken(text + level.spoken + inlineSpoken, stale: stale))
+    }
+
+    /// Level 8: ", reachable on the network" for the symbol beside the text.
+    private var inlineSpoken: String {
+        guard let text = node.inline?.spokenText(source, row: row), !text.isEmpty else { return "" }
+        return ", " + text
     }
 
     @ViewBuilder
@@ -68,9 +74,10 @@ struct ValueView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         } else if rowRole == .title {
-            Text(text)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.label)
+            // Level 8: a tone and a symbol with the name (V15).
+            InlineSymbolText(text: text, font: .subheadline.weight(.semibold),
+                             colour: Tone.colour(node.tone, source, row: row) ?? Theme.label,
+                             inline: node.inline, source: source, row: row)
         } else if let label = node.label, promotesValues, depth == 1, row == nil {
             // A primary value: Network's Down and Up.
             if typeSize.isAccessibilitySize {
@@ -185,7 +192,9 @@ struct ProgressBarView: View {
         let fraction = range[1] > range[0] ? (clamped - range[0]) / (range[1] - range[0]) : 0
         let text = value.map { Formatting.string($0, node.format ?? .number) } ?? "–"
         // "Battery 82%" under the title "Battery" repeats it: drop the label.
-        let label: String? = node.label.caseInsensitiveCompare(widgetTitle) == .orderedSame ? nil : node.label
+        // Level 9: a caption ("used") takes the label's place; the label is spoken.
+        let label: String? = node.caption
+            ?? (node.label.caseInsensitiveCompare(widgetTitle) == .orderedSame ? nil : node.label)
         // Level 4: a level from data colours the fill instead of the app colour.
         let colour = ThresholdLevel.bound(node.levelBind, source, row: row)?.fill ?? appColour.fill
         VStack(alignment: .leading, spacing: Theme.Spacing.close) {
@@ -207,7 +216,13 @@ struct ProgressBarView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(node.label)
-        .accessibilityValue(spoken(text, stale: stale))
+        .accessibilityValue(spoken(text + extraSpoken, stale: stale))
+    }
+
+    /// Level 9: ", Almost out".
+    private var extraSpoken: String {
+        guard let binding = node.spoken, let words = currentText(binding, source, row: row), !words.isEmpty else { return "" }
+        return ", " + words
     }
 }
 
@@ -250,7 +265,14 @@ struct BadgeView: View {
 
     private func inPlace(_ shown: String, level: ThresholdLevel?) -> some View {
         Group {
-            if let level {
+            if node.tone != nil || node.inline != nil || node.busy == true {
+                // Level 8: its own colour, a symbol, a spinner (V15).
+                let font: Font = rowRole == .caption ? .caption : .footnote
+                let toned = Tone.colour(node.tone, source, row: row)
+                InlineSymbolText(text: shown, font: toned.map { _ in font.weight(.semibold) } ?? font,
+                                 colour: toned ?? Theme.secondaryLabel, inline: node.inline, source: source, row: row,
+                                 busy: node.busy == true)
+            } else if let level {
                 ThresholdLabel(level: level, text: shown,
                                font: rowRole == .caption ? .caption.weight(.semibold) : .footnote.weight(.semibold))
             } else {
@@ -262,7 +284,12 @@ struct BadgeView: View {
         }
         .lineLimit(1)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken(shown + (level?.spoken ?? ""), stale: stale))
+        .accessibilityLabel(spoken(shown + (node.tone == nil ? (level?.spoken ?? "") : "") + inlineSpoken, stale: stale))
+    }
+
+    private var inlineSpoken: String {
+        guard let text = node.inline?.spokenText(source, row: row), !text.isEmpty else { return "" }
+        return ", " + text
     }
 
     /// Level words macOS reports (memory pressure, thermal state).
@@ -287,9 +314,11 @@ struct SymbolView: View {
     @ScaledMetric(relativeTo: .subheadline) private var tileSize: CGFloat = 30
     /// A built-in icon matches an SF Symbol at body size.
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 20
+    @ScaledMetric(relativeTo: .footnote) private var smallIconSize: CGFloat = 15
 
     private func colour(_ bound: ThresholdLevel?) -> Color {
-        bound?.fill ?? node.level?.color ?? (node.labelColour == true ? Theme.label : appColour.text)
+        bound?.fill ?? node.level?.color
+            ?? (node.labelColour == true ? Theme.label : node.small == true ? Theme.secondaryLabel : appColour.text)
     }
 
     /// The bound name when it is a plausible SF Symbol name, else `name`.
@@ -325,7 +354,13 @@ struct SymbolView: View {
             icon.image
                 .resizable()
                 .scaledToFit()
-                .frame(width: iconSize, height: iconSize)
+                .frame(width: node.small == true ? smallIconSize : iconSize, height: node.small == true ? smallIconSize : iconSize)
+                .foregroundStyle(colour(bound))
+                .accessibilityLabel(node.label)
+        } else if node.small == true {
+            // Level 9: beside footnote text.
+            Image(systemName: name)
+                .font(.footnote)
                 .foregroundStyle(colour(bound))
                 .accessibilityLabel(node.label)
         } else {

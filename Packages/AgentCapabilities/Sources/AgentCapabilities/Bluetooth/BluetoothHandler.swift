@@ -93,12 +93,30 @@ public actor BluetoothHandler: OperationHandler, StateProvider {
         let availability = await sources.availability()
         let devices = availability == .ready ? await sources.devices() : []
         let rows = devices.map(Self.row)
+        // The small card: connected devices, lowest battery first (X12).
+        let connected = devices.filter(\.connected)
+            .sorted { ($0.battery?.lowest ?? 101, $0.name) < ($1.battery?.lowest ?? 101, $1.name) }
+        let single = connected.count == 1 ? connected.first : nil
+        let level = single?.battery?.lowest
         return [
             "bluetooth.on": .bool(availability == .ready),
             "bluetooth.status": .text(Self.status(availability)),
             "bluetooth.message": .text(Self.message(availability, deviceCount: devices.count)),
             "bluetooth.devices": .rows(rows),
-            "bluetooth.connected": .rows(devices.filter(\.connected).map(Self.row)),
+            "bluetooth.connected": .rows(connected.map(Self.row)),
+            "bluetooth.none": .bool(devices.isEmpty),
+            "bluetooth.any": .bool(!devices.isEmpty),
+            "bluetooth.nothingConnected": .bool(!devices.isEmpty && connected.isEmpty),
+            "bluetooth.many": .bool(connected.count >= 2),
+            "bluetooth.single": .bool(single != nil),
+            "bluetooth.singleHasBattery": .bool(level != nil),
+            "bluetooth.singleNoBattery": .bool(single != nil && level == nil),
+            "bluetooth.singleName": .text(single?.name ?? ""),
+            "bluetooth.singleSymbol": .text(single?.symbol ?? ""),
+            "bluetooth.singleBattery": .number(Double(level ?? 0)),
+            "bluetooth.singleLevel": .text((level ?? 100) <= BluetoothBattery.lowLevel ? "critical" : "normal"),
+            "bluetooth.moreText": .text(connected.count > 2 ? String(localized: "\(connected.count - 2) more connected") : ""),
+            "bluetooth.pairedText": .text(String(localized: "\(devices.count) paired devices")),
         ]
     }
 
@@ -120,15 +138,28 @@ public actor BluetoothHandler: OperationHandler, StateProvider {
     }
 
     static func row(_ device: BluetoothDeviceInfo) -> [String: ParamValue] {
-        [
+        let battery = device.connected ? device.battery : nil
+        let low = battery?.isLow ?? false
+        let state = device.connected ? String(localized: "connected") : String(localized: "not connected")
+        let spoken = [device.name, state, battery?.spoken ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
+        return [
             "id": .string(device.address),
             "label": .string(device.name),
-            "symbol": .string(device.kind.symbol),
+            "symbol": .string(device.symbol),
             "status": .string(device.status),
             "connected": .bool(device.connected),
             "notConnected": .bool(!device.connected),
             "input": .bool(device.connected && device.kind.isInput),
             "output": .bool(device.connected && !device.kind.isInput),
+            // Level 8 (X12): the name's colour, the battery with its symbol
+            // and a red "Low", the full list's groups, VoiceOver's sentence.
+            "nameTone": .string(device.connected ? "label" : "secondary"),
+            "battery": .string(battery?.text ?? ""),
+            "batterySymbol": .string(battery?.symbol ?? ""),
+            "batteryLow": .string(low ? String(localized: "Low") : ""),
+            "batteryTone": .string(low ? "critical" : ""),
+            "group": .string(device.connected ? String(localized: "Connected") : String(localized: "Not connected")),
+            "spoken": .string(spoken),
         ]
     }
 

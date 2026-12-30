@@ -60,5 +60,6 @@ Every adapter declares one tier, reported in its `CapabilityDescriptor.apiTier`.
 | `libproc` (`proc_listallpids`, `proc_pidinfo`) | 1 | Running builds | Empty list |
 | Apple Events to Music and Spotify (fixed scripts) | 1 | Per-app media | `osPermissionRequired` (Automation) or `unsupported` |
 | `com.apple.screenIsLocked` / `screenIsUnlocked`, `CGSSessionScreenIsLocked` | 3 | Locked-screen policy | Unknown state counts as locked (4.17) |
+| `SACLockScreenImmediate` (login.framework) | 3 | Mac Lock: locking the screen | Falls back to `pmset displaysleepnow`, which locks when the Mac asks for its password immediately |
 | `NET_RT_FLAGS` / `RTF_LLINFO` routing table | 1 (BSD) | Trusted-network fingerprint | "Less certain" fingerprint (ADR-019) |
 

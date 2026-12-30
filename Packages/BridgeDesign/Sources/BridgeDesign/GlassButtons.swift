@@ -27,6 +27,16 @@ public struct GlassCapsuleButton: View {
         case row
         /// Over the camera: larger, in the system's own colour.
         case overlay
+        /// Under a sheet's details: as wide as its share of the row, 52 pt high (V16Details).
+        case sheet
+    }
+
+    private var size: ControlSize {
+        switch placement {
+        case .row: .small
+        case .sheet: .large
+        case .card, .overlay: .regular
+        }
     }
 
     private let label: Text
@@ -51,20 +61,23 @@ public struct GlassCapsuleButton: View {
     private var tinted: some View {
         let colour = destructive ? Theme.critical : appColour.text
         let button = Button(role: destructive ? .destructive : nil, action: action) {
-            label
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(colour)
+            Group {
+                if placement == .sheet {
+                    label.font(.body.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity, minHeight: 30)
+                } else {
+                    label.font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
+                }
+            }
+            .foregroundStyle(colour)
         }
         if #available(iOS 26.0, macOS 26.0, *) {
             button.buttonStyle(.glass)
                 .buttonBorderShape(.capsule)
-                .controlSize(placement == .row ? .small : .regular)
+                .controlSize(size)
         } else {
             button.buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
-                .controlSize(placement == .row ? .small : .regular)
+                .controlSize(size)
                 .tint(colour)
         }
     }

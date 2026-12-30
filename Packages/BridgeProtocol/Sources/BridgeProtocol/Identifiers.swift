@@ -49,5 +49,5 @@ public struct WidgetKind: StringIdentifier {
 public enum ProtocolVersion {
     public static let current = 1
     public static let supported: ClosedRange<Int> = 1...1
-    public static let rendererLevel = 7
+    public static let rendererLevel = 9
 }

@@ -209,6 +209,15 @@ struct FixtureWriter {
         try write(.automationTemplates, Empty(), AutomationTemplateList(templates: [
             AutomationTemplate(id: "quietEvening", name: "Quiet evening", summary: "Every day at 21:00", symbol: "moon", isAutomatic: true),
         ]))
+        let server = ServerRef(id: "4242:1800000000", confirmed: true)
+        try write(.serversStop, server, Empty())
+        try write(.serversRestart, server, Empty())
+        try write(.bluetoothConnect, BluetoothDeviceRef(address: "aa-bb-cc-dd-ee-ff"), Empty())
+        try write(.bluetoothDisconnect, BluetoothDeviceRef(address: "aa-bb-cc-dd-ee-ff"), Empty())
+        try write(.bluetoothDisconnectInput, BluetoothDeviceRef(address: "aa-bb-cc-dd-ee-ff", confirmed: true), Empty())
+        try write(.systemLock, Empty(), Empty())
+        try write(.systemWake, Empty(), Empty())
+        try write(.systemKeepAwake, KeepAwakeRequest(on: true, duration: "60"), Empty())
         try write(.automationCreateFromTemplate, CreateFromTemplate(templateID: "quietEvening"), AutomationCreated(id: automationID, revision: 1))
     }
 }

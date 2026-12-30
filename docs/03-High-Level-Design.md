@@ -163,7 +163,7 @@ visible in every import.
 | AgentServer | Sessions, router with audit layer, device registry, authorization, trusted networks, session environment | ✓ | | Shared packages, AgentRuntime, AgentStore, Network, Security, CryptoKit, AppKit, CoreGraphics, IOKit (session environment, hardware UUID) |
 | AgentHost | The Mac app's controller: identity and hardware binding, stores, server life cycle, pairing window, approvals, device list, QR code | ✓ | | BridgeProtocol, BridgeCore, BridgeSecurity, AgentRuntime, AgentStore, AgentServer, CoreImage, IOKit |
 | AgentMonitoring | macOS metric adapters, sampler, coalescing | ✓ | | BridgeProtocol, BridgeCore, AgentRuntime, IOKit, AppKit (volume mount notifications), CoreFoundation (power source run loop) |
-| AgentCapabilities | Launch, audio, media keys, Shortcuts, developer tools | ✓ | | BridgeProtocol, BridgeCore, AgentRuntime, AppKit, CoreAudio, CoreGraphics, ApplicationServices |
+| AgentCapabilities | Launch, audio, media keys, Shortcuts, developer tools | ✓ | | BridgeProtocol, BridgeCore, AgentRuntime, AppKit, CoreAudio, CoreGraphics, ApplicationServices, IOKit (sleep assertions), IOBluetooth and CoreBluetooth (Bluetooth widget) |
 | AgentAutomation | Triggers, conditions, runner, manual macros, webhook listener | ✓ | | BridgeProtocol, BridgeCore, AgentRuntime, Network, CryptoKit |
 | AgentUSB | usbmuxd client and pipe management | ✓ | | Network, CryptoKit, BridgeSecurity |
 | AgentStore | Paired devices, grants, automations, dashboards, trusted networks, audit files; schema versions and migrations (4.15) | ✓ | | CryptoKit, Security |

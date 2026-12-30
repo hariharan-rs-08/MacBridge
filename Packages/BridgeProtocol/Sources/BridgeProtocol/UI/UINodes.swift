@@ -49,7 +49,7 @@ public indirect enum UINode: Sendable, Equatable {
         switch self {
         case let .stack(node): node.children
         case let .grid(node): node.children
-        case let .list(node): [node.row]
+        case let .list(node): [node.row] + (node.details?.actions.map { [$0] } ?? [])
         default: []
         }
     }
@@ -61,15 +61,15 @@ public indirect enum UINode: Sendable, Equatable {
         switch self {
         case let .stack(node): node.whenState.map { [.state($0.key)] } ?? []
         case .grid, .text, .button, .unknown: []
-        case let .value(node): [node.bind]
+        case let .value(node): [node.bind] + node.levelEightBindings
         case let .gauge(node): [node.bind]
         case let .chart(node): [node.bind]
         case let .slider(node): [node.bind]
         case let .toggle(node): [node.bind]
         case let .list(node): [node.bind] + (node.pinned.map { [.state($0.equalsState)] } ?? [])
         case let .picker(node): [node.bind, node.options]
-        case let .progress(node): [node.bind, node.levelBind].compactMap(\.self)
-        case let .badge(node): [node.bind].compactMap(\.self)
+        case let .progress(node): [node.bind, node.levelBind, node.spoken].compactMap(\.self)
+        case let .badge(node): [node.bind].compactMap(\.self) + node.levelEightBindings
         case let .symbol(node): [node.bind, node.levelBind].compactMap(\.self)
         case let .artwork(node): [node.bind, node.labelBind].compactMap(\.self)
         }
@@ -178,10 +178,15 @@ public struct StackNode: Codable, Sendable, Equatable {
 public struct GridNode: Codable, Sendable, Equatable {
     public var columns: Int
     public var children: [UINode]
+    /// Level 9: the narrowest a column may be, in points; a narrower card
+    /// gets fewer columns (Antigravity's model groups side by side on iPad,
+    /// stacked on iPhone). Older companions always draw `columns`.
+    public var minColumnWidth: Double?
 
-    public init(columns: Int, children: [UINode]) {
+    public init(columns: Int, children: [UINode], minColumnWidth: Double? = nil) {
         self.columns = columns
         self.children = children
+        self.minColumnWidth = minColumnWidth
     }
 }
 
@@ -208,9 +213,16 @@ public struct ValueNode: Codable, Sendable, Equatable {
     /// Text values only: one line that scrolls when it doesn't fit (still,
     /// truncated, with Reduce Motion). Level 3.
     public var marquee: Bool?
+    /// Level 8: a tone word that colours the text (`Tone`): a Bluetooth
+    /// device's name in the secondary colour while it isn't connected.
+    public var tone: DataBinding?
+    /// Level 8: a symbol drawn with the text (the globe after a server's name).
+    public var inline: InlineSymbol?
 
     public init(label: String? = nil, bind: DataBinding, format: ValueFormat, thresholds: [Threshold]? = nil,
-                style: TextStyle? = nil, marquee: Bool? = nil) {
+                style: TextStyle? = nil, marquee: Bool? = nil, tone: DataBinding? = nil, inline: InlineSymbol? = nil) {
+        self.tone = tone
+        self.inline = inline
         self.label = label
         self.bind = bind
         self.format = format
@@ -405,9 +417,33 @@ public struct ListNode: Codable, Sendable, Equatable {
     /// does nothing, and the tapped row shows "Switching…" and, if it fails,
     /// "Couldn’t switch. Is it on?" (design WOutput). Level 2.
     public var rowAction: ActionRef?
+    /// Level 8: where cards grow with their rows (iPhone), up to this many
+    /// rows instead of `limit`; the card is as tall as they need.
+    public var growLimit: Int?
+    /// Level 8: on a wide card (iPad large) the rows flow into this many columns.
+    public var columns: Int?
+    /// Level 8: tapping a row opens a sheet with these details and the row's buttons.
+    public var details: RowDetails?
+    /// Level 8: the row field VoiceOver reads for the row's text ("my-app,
+    /// port 5173, reachable on the network, running for 12 minutes").
+    public var spokenField: String?
+    /// Level 8: a line under the rows in the "All N" sheet ("Only servers
+    /// started in Terminal can be restarted here."). Older companions show `emptyText` there.
+    public var footer: String?
+    /// Level 8: in the "All N" sheet, rows are grouped under the text of
+    /// this field ("Connected", "Not connected"), in the order they come.
+    public var groupField: String?
 
     public init(label: String? = nil, bind: DataBinding, row: UINode, limit: Int? = nil, emptyText: String? = nil,
-                showsAll: Bool? = nil, pinned: RowMatch? = nil, rowAction: ActionRef? = nil) {
+                showsAll: Bool? = nil, pinned: RowMatch? = nil, rowAction: ActionRef? = nil,
+                growLimit: Int? = nil, columns: Int? = nil, details: RowDetails? = nil, spokenField: String? = nil,
+                footer: String? = nil, groupField: String? = nil) {
+        self.growLimit = growLimit
+        self.columns = columns
+        self.details = details
+        self.spokenField = spokenField
+        self.footer = footer
+        self.groupField = groupField
         self.label = label
         self.bind = bind
         self.row = row
@@ -446,9 +482,16 @@ public struct ProgressNode: Codable, Sendable, Equatable {
     public var levelBind: DataBinding?
     /// Only the bar: no number or label above it. Level 4.
     public var barOnly: Bool?
+    /// Level 9: the word drawn after the number ("34% used"); `label` is
+    /// then only spoken. Older companions draw `label` there.
+    public var caption: String?
+    /// Level 9: words VoiceOver reads after the value ("Almost out").
+    public var spoken: DataBinding?
 
     public init(label: String, bind: DataBinding, range: [Double]? = nil, format: ValueFormat? = nil,
-                levelBind: DataBinding? = nil, barOnly: Bool? = nil) {
+                levelBind: DataBinding? = nil, barOnly: Bool? = nil, caption: String? = nil, spoken: DataBinding? = nil) {
+        self.caption = caption
+        self.spoken = spoken
         self.label = label
         self.bind = bind
         self.range = range
@@ -488,10 +531,20 @@ public struct BadgeNode: Codable, Sendable, Equatable {
     /// Level 4: an SF Symbol per text value ("Plugged in": "bolt.fill"),
     /// compared without case, drawn before the text.
     public var symbols: [String: String]?
+    /// Level 8: a tone word that colours the text (`Tone`): a low battery's
+    /// "15% Low" in red.
+    public var tone: DataBinding?
+    /// Level 8: a symbol drawn with the text (a battery before "64%").
+    public var inline: InlineSymbol?
+    /// Level 8: a small spinner before the text ("Restarting…").
+    public var busy: Bool?
 
     public init(text: String? = nil, bind: DataBinding? = nil, level: ThresholdLevel? = nil, thresholds: [Threshold]? = nil,
                 inTitleRow: Bool? = nil, levels: [String: ThresholdLevel]? = nil, style: BadgeStyle? = nil,
-                symbols: [String: String]? = nil) {
+                symbols: [String: String]? = nil, tone: DataBinding? = nil, inline: InlineSymbol? = nil, busy: Bool? = nil) {
+        self.tone = tone
+        self.inline = inline
+        self.busy = busy
         self.style = style
         self.symbols = symbols
         self.text = text
@@ -536,9 +589,15 @@ public struct SymbolNode: Codable, Sendable, Equatable {
     public var image: String?
     /// Level 6: drawn in the label colour instead of the app colour.
     public var labelColour: Bool?
+    /// Level 9: footnote size, in the secondary colour unless `labelColour`,
+    /// beside a short name (the AI cards' limits). Older companions draw it
+    /// at body size.
+    public var small: Bool?
 
     public init(name: String, label: String, level: ThresholdLevel? = nil, bind: DataBinding? = nil, tile: Bool? = nil,
-                inTitleRow: Bool? = nil, levelBind: DataBinding? = nil, image: String? = nil, labelColour: Bool? = nil) {
+                inTitleRow: Bool? = nil, levelBind: DataBinding? = nil, image: String? = nil, labelColour: Bool? = nil,
+                small: Bool? = nil) {
+        self.small = small
         self.image = image
         self.labelColour = labelColour
         self.inTitleRow = inTitleRow
@@ -549,6 +608,89 @@ public struct SymbolNode: Codable, Sendable, Equatable {
         self.bind = bind
         self.tile = tile
     }
+}
+
+// MARK: - Level 8 row parts
+
+/// How text is coloured from data (level 8). Unknown words draw the default colour.
+public enum Tone: String, Sendable, CaseIterable {
+    /// The label colour (a connected device's name).
+    case label
+    /// The secondary colour (a device that isn't connected, "This Mac only").
+    case secondary
+    case normal, warning, critical
+}
+
+/// A symbol drawn with a row's title or caption (level 8): the globe after
+/// a server's name, a battery before "64%". `bind` holds the SF Symbol's
+/// name; an empty or invalid name draws nothing. `text` is a second piece of
+/// text after the main one, in the same colour as the symbol ("15%" "Low").
+public struct InlineSymbol: Codable, Sendable, Equatable {
+    public var bind: DataBinding
+    public var text: DataBinding?
+    /// A tone word for the symbol's colour (`Tone`); else the text's colour.
+    public var tone: DataBinding?
+    /// After the text instead of before it.
+    public var trailing: Bool?
+    /// What VoiceOver reads for it, from data ("reachable on the network");
+    /// nil: it is decoration.
+    public var spoken: DataBinding?
+
+    public init(bind: DataBinding, text: DataBinding? = nil, tone: DataBinding? = nil, trailing: Bool? = nil, spoken: DataBinding? = nil) {
+        self.bind = bind
+        self.text = text
+        self.tone = tone
+        self.trailing = trailing
+        self.spoken = spoken
+    }
+
+    var bindings: [DataBinding] { [bind, text, tone, spoken].compactMap(\.self) }
+}
+
+/// A sheet describing one list row (level 8, V16Details): groups of label
+/// and value lines read from the row's fields, then `actions` (the row's
+/// buttons, drawn full width) and a note under them.
+public struct RowDetails: Codable, Sendable, Equatable {
+    public var groups: [DetailGroup]
+    public var actions: UINode?
+    /// A row field shown under the buttons ("Background services can’t be
+    /// restarted from here."); empty: nothing.
+    public var noteField: String?
+
+    public init(groups: [DetailGroup], actions: UINode? = nil, noteField: String? = nil) {
+        self.groups = groups
+        self.actions = actions
+        self.noteField = noteField
+    }
+}
+
+/// One rounded group of detail lines.
+public struct DetailGroup: Codable, Sendable, Equatable {
+    public var lines: [DetailLine]
+    public init(lines: [DetailLine]) { self.lines = lines }
+}
+
+/// "Ports  :5173, :24678": a label and a row field. A line whose field is
+/// missing or empty isn't drawn. `noteField` adds a smaller line under it
+/// ("Other devices on your Wi-Fi can open it.").
+public struct DetailLine: Codable, Sendable, Equatable {
+    public var label: String
+    public var field: String
+    public var noteField: String?
+
+    public init(label: String, field: String, noteField: String? = nil) {
+        self.label = label
+        self.field = field
+        self.noteField = noteField
+    }
+}
+
+extension ValueNode {
+    var levelEightBindings: [DataBinding] { [tone].compactMap(\.self) + (inline?.bindings ?? []) }
+}
+
+extension BadgeNode {
+    var levelEightBindings: [DataBinding] { [tone].compactMap(\.self) + (inline?.bindings ?? []) }
 }
 
 // MARK: - Values

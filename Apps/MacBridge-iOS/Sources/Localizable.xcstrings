@@ -4,9 +4,6 @@
     "" : {
 
     },
-    "%@ Options" : {
-
-    },
     "%@ at %@" : {
       "localizations" : {
         "en" : {
@@ -35,6 +32,9 @@
           }
         }
       }
+    },
+    "%@ Options" : {
+
     },
     "%@ removed this device" : {
 
@@ -73,6 +73,9 @@
     "Allow camera access in Settings, or copy the pairing link on your Mac and paste it here." : {
 
     },
+    "Another account" : {
+
+    },
     "App Colour" : {
 
     },
@@ -100,10 +103,10 @@
     "Camera isn’t available" : {
 
     },
-    "Cancel" : {
+    "Can’t reach %@" : {
 
     },
-    "Can’t reach %@" : {
+    "Cancel" : {
 
     },
     "Changes buttons, charts and controls. Warnings and delete buttons keep their own colours." : {
@@ -166,13 +169,13 @@
     "Delete" : {
 
     },
+    "Delete “%@”?" : {
+
+    },
     "Delete Dashboard" : {
 
     },
     "Delete Page" : {
-
-    },
-    "Delete “%@”?" : {
 
     },
     "Does your Mac show the same code?" : {
@@ -250,9 +253,6 @@
     "In the MacBridge folder on the Mac, run this script:" : {
 
     },
-    "In use by another account" : {
-
-    },
     "Is it on and on the same network? If it moved to a new network, choose Share on This Network in its menu bar." : {
 
     },
@@ -293,6 +293,9 @@
 
     },
     "MacBridge on this device and on %@ can’t talk to each other. Update the older one." : {
+
+    },
+    "macOS" : {
 
     },
     "Mark as Read" : {
@@ -361,13 +364,13 @@
     "Not connected" : {
 
     },
-    "OK" : {
-
-    },
     "Off" : {
 
     },
     "Off. Change it on the Mac." : {
+
+    },
+    "OK" : {
 
     },
     "On" : {
@@ -482,10 +485,10 @@
     "Run %@" : {
 
     },
-    "Run History" : {
+    "Run by hand" : {
 
     },
-    "Run by hand" : {
+    "Run History" : {
 
     },
     "Runs when you tap Run" : {
@@ -572,6 +575,9 @@
     "This is your only dashboard. MacBridge starts a new, empty one." : {
 
     },
+    "this Mac" : {
+
+    },
     "This removes its dashboards from this device. To connect again, pair from the Mac." : {
 
     },
@@ -582,6 +588,9 @@
 
     },
     "Today" : {
+
+    },
+    "today at %@" : {
 
     },
     "Try Again" : {
@@ -616,10 +625,10 @@
         }
       }
     },
-    "Update This App" : {
+    "Update needed" : {
 
     },
-    "Update needed" : {
+    "Update This App" : {
 
     },
     "Update this app. This device has version %@ and %@ has %@." : {
@@ -660,6 +669,9 @@
     "Waiting for the Mac" : {
 
     },
+    "Waiting to connect…" : {
+
+    },
     "Waiting… (%@)" : {
 
     },
@@ -694,6 +706,9 @@
     "Yesterday" : {
 
     },
+    "yesterday at %@" : {
+
+    },
     "You can read the file before you share it." : {
 
     },
@@ -701,18 +716,6 @@
 
     },
     "Your pairing key never leaves this device." : {
-
-    },
-    "macOS" : {
-
-    },
-    "this Mac" : {
-
-    },
-    "today at %@" : {
-
-    },
-    "yesterday at %@" : {
 
     }
   },

@@ -239,3 +239,37 @@ public struct BluetoothDeviceRef: ConfirmableBody {
         self.confirmed = confirmed
     }
 }
+
+// MARK: - Mac Lock (2026-12-29)
+
+extension PermissionID {
+    /// Lock the Mac, wake its screen and keep it awake (Low: nothing is lost,
+    /// unlocking stays with Touch ID, Apple Watch or the password).
+    public static let systemPower: PermissionID = "system.power"
+}
+
+extension OperationID {
+    /// Locks the screen now (no confirmation; it's what the person wants).
+    public static let systemLock: OperationID = "system.lock"
+    /// Turns the screen on, so the person can unlock with Touch ID or Apple Watch.
+    public static let systemWake: OperationID = "system.wake"
+    /// Keeps the Mac from sleeping, or stops doing so.
+    public static let systemKeepAwake: OperationID = "system.keepAwake"
+}
+
+/// `system.keepAwake`: `on`, and for how long in minutes as text ("60",
+/// "180"; "0" or missing: until turned off), a picker option's value.
+public struct KeepAwakeRequest: BridgeBody {
+    public var on: Bool
+    public var duration: String?
+    public init(on: Bool, duration: String? = nil) {
+        self.on = on
+        self.duration = duration
+    }
+
+    /// Nil: until turned off.
+    public var minutes: Int? {
+        guard let duration, let minutes = Int(duration.trimmingCharacters(in: .whitespaces)), minutes > 0 else { return nil }
+        return min(minutes, 24 * 60)
+    }
+}

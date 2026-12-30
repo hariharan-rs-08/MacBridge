@@ -4,10 +4,25 @@
     "%@ didn’t answer." : {
 
     },
+    "%@ didn’t start again." : {
+
+    },
+    "%@ may be left without a keyboard until this one connects again." : {
+
+    },
+    "%@ may be left without a mouse or trackpad until this one connects again." : {
+
+    },
     "A dashboard has at most 4 pages. Delete a page to make room." : {
 
     },
     "A page holds at most 30 widgets." : {
+
+    },
+    "Apps that use it lose their connection. It can’t be started again from here." : {
+
+    },
+    "Apps that use this database lose their connection. It can’t be started again from here." : {
 
     },
     "Ask the Mac for a new one." : {
@@ -64,12 +79,6 @@
     "Couldn’t reach %@." : {
 
     },
-    "Couldn’t restart %@." : {
-
-    },
-    "Couldn’t restart the server." : {
-
-    },
     "Couldn’t run “%@”." : {
 
     },
@@ -97,26 +106,13 @@
     "Couldn’t verify this Mac." : {
 
     },
-    "Disconnect" : {
+    "Disconnect %@" : {
 
     },
-    "Disconnect “%@” from %@?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Disconnect “%1$@” from %2$@?"
-          }
-        }
-      }
-    },
-    "Disconnect this device from %@?" : {
+    "Disconnect %@?" : {
 
     },
     "Do this on %@?" : {
-
-    },
-    "If it’s the only keyboard, mouse or trackpad, you may need to reconnect it at %@ (press a key or click)." : {
 
     },
     "It points outside your local network." : {
@@ -146,39 +142,19 @@
     "Quit this app on %@?" : {
 
     },
-    "Restart" : {
+    "Restart %@" : {
 
     },
-    "Restart “%@” on %@?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Restart “%1$@” on %2$@?"
-          }
-        }
-      }
-    },
-    "Restart this server on %@?" : {
+    "Restart %@?" : {
 
     },
     "Something went wrong while pairing (%@)." : {
 
     },
-    "Stop “%@” on %@?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Stop “%1$@” on %2$@?"
-          }
-        }
-      }
-    },
-    "Stop Server" : {
+    "Stop %@" : {
 
     },
-    "Stop this server on %@?" : {
+    "Stop %@?" : {
 
     },
     "That didn’t work." : {
@@ -205,7 +181,7 @@
     "The Mac refused: %@" : {
 
     },
-    "The server and the command that started it stop. Anything using it loses its connection." : {
+    "The server didn’t start again." : {
 
     },
     "The server stops, then its command runs again in a new Terminal window on %@." : {
@@ -217,6 +193,9 @@
     "This code has expired." : {
 
     },
+    "this device" : {
+
+    },
     "This device’s key isn’t available: %@" : {
 
     },
@@ -224,6 +203,15 @@
 
     },
     "This happens on %@. Unsaved work in the app may be lost." : {
+
+    },
+    "this server" : {
+
+    },
+    "This stops the server and the command that started it." : {
+
+    },
+    "This stops the server on port %@ and the command that started it." : {
 
     },
     "Too many attempts." : {

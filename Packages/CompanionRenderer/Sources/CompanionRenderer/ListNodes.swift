@@ -11,7 +11,12 @@ struct ListView: View {
     let source: any WidgetDataSource
     /// In the "All N" sheet: every row, no header.
     var inSheet = false
+    /// In the sheet, one group's rows (`ListNode.groupField`).
+    var rowsOverride: [Row]? = nil
     @Environment(\.widgetTitle) private var widgetTitle
+    @Environment(\.cardsGrow) private var cardsGrow
+    @State private var width: CGFloat = 0
+    @State private var detailsRowID: DetailsRowID?
     @Environment(\.showAllRows) private var showAllRows
     @Environment(\.appColour) private var appColour
     @Environment(\.displayScale) private var displayScale
@@ -32,9 +37,22 @@ struct ListView: View {
     /// A one-row list with more behind it: the row, then "Change" (WOutput small).
     private var isCompactChoice: Bool { !inSheet && node.showsAll == true && node.limit == 1 }
 
+    /// Level 8: more rows where cards grow (iPhone); in columns, `limit`
+    /// counts lines, so 5 lines of 2 show 10 rows (iPad large).
+    private var limit: Int {
+        let lines = (cardsGrow ? node.growLimit : nil) ?? node.limit ?? Self.defaultLimit
+        return columnCount > 1 ? lines * columnCount : lines
+    }
+
+    /// Level 8: columns on a wide card (iPad large); one elsewhere.
+    private var columnCount: Int {
+        guard let columns = node.columns, columns > 1, width >= 560 else { return 1 }
+        return columns
+    }
+
     var body: some View {
-        let all = allRows
-        let rows = inSheet ? all : ListRows.shown(all, limit: node.limit ?? Self.defaultLimit,
+        let all = rowsOverride ?? allRows
+        let rows = inSheet ? all : ListRows.shown(all, limit: limit,
                                                   pinnedField: node.pinned?.field, pinnedValue: pinnedValue)
         let hasMore = !inSheet && node.showsAll == true && all.count > rows.count
         let emptyText = node.emptyText ?? String(localized: "Nothing to show", bundle: .module)
@@ -50,18 +68,66 @@ struct ListView: View {
                         .foregroundStyle(Theme.secondaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    rowView(row, all: all)
-                        .frame(minHeight: Theme.minimumTarget)
-                    if index < rows.count - 1 {
-                        // One device pixel: 1/3 pt was 0.67 px on a 2x screen (iPad) and
-                        // rounded away under some rows.
-                        Rectangle().fill(Theme.separator).frame(height: 1 / displayScale).accessibilityHidden(true)
+                if columnCount > 1 {
+                    columns(rows, all: all)
+                } else {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                        tappable(row, all: all)
+                        if index < rows.count - 1 { separator }
                     }
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .environment(\.rowSpokenField, node.spokenField)
+            .environment(\.openRowDetails, node.details == nil ? nil
+                         : OpenRowDetailsAction { [selection = $detailsRowID] row in
+                             if let id = row.stableID { selection.wrappedValue = DetailsRowID(id: id) }
+                         })
             .preference(key: AllRowsPreference.self,
                         value: hasMore && !isCompactChoice ? AllRowsOffer(list: node, count: all.count) : nil)
+            .modifier(DetailsPresentation(list: node, source: source, pushed: inSheet, selection: $detailsRowID))
+        }
+    }
+
+    /// One device pixel: 1/3 pt was 0.67 px on a 2x screen (iPad) and
+    /// rounded away under some rows.
+    private var separator: some View {
+        Rectangle().fill(Theme.separator).frame(height: 1 / displayScale).accessibilityHidden(true)
+    }
+
+    /// A row, at least 44 pt; with details, tapping its text opens them
+    /// (its buttons stay buttons).
+    @ViewBuilder
+    private func tappable(_ row: Row, all: [Row]) -> some View {
+        let view = rowView(row, all: all).frame(minHeight: Theme.minimumTarget)
+        if node.details != nil, node.rowAction == nil, let id = row.stableID {
+            view.contentShape(Rectangle())
+                .onTapGesture { detailsRowID = DetailsRowID(id: id) }
+        } else {
+            view
+        }
+    }
+
+    /// Level 8: rows side by side, a separator under all but the last line.
+    private func columns(_ rows: [Row], all: [Row]) -> some View {
+        let count = columnCount
+        let lines = stride(from: 0, to: rows.count, by: count).map { Array(rows[$0..<min($0 + count, rows.count)]) }
+        return Grid(alignment: .leading, horizontalSpacing: Theme.Spacing.margin, verticalSpacing: 0) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                GridRow {
+                    ForEach(0..<count, id: \.self) { column in
+                        VStack(spacing: 0) {
+                            if column < line.count {
+                                tappable(line[column], all: all)
+                            } else {
+                                Color.clear.frame(height: 0)
+                            }
+                            if index < lines.count - 1 { separator }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
         }
     }
 
@@ -242,11 +308,22 @@ struct AllRowsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.related) {
-                    ListView(node: list, source: source, inSheet: true)
-                        .padding(.horizontal, Theme.Spacing.margin)
-                        .padding(.vertical, Theme.Spacing.close)
-                        .background(Theme.sheetCard, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
-                    if let footer = list.emptyText, !footer.isEmpty, hasRows {
+                    if let groups = groups {
+                        ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
+                            if !group.title.isEmpty {
+                                Text(group.title)
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(Theme.secondaryLabel)
+                                    .padding(.horizontal, Theme.Spacing.margin)
+                                    .padding(.top, index == 0 ? 0 : Theme.Spacing.related)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
+                            card(ListView(node: list, source: source, inSheet: true, rowsOverride: group.rows))
+                        }
+                    } else {
+                        card(ListView(node: list, source: source, inSheet: true))
+                    }
+                    if let footer = list.footer ?? list.emptyText, !footer.isEmpty, hasRows {
                         // How to get more in the list.
                         Text(footer)
                             .font(.footnote)
@@ -274,6 +351,28 @@ struct AllRowsSheet: View {
     private var hasRows: Bool {
         guard case let .collection(id) = list.bind else { return false }
         return !source.collection(for: id).isEmpty
+    }
+
+    private func card(_ content: some View) -> some View {
+        content
+            .padding(.horizontal, Theme.Spacing.margin)
+            .padding(.vertical, Theme.Spacing.close)
+            .background(Theme.sheetCard, in: RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous))
+    }
+
+    /// Level 8: the rows under their group's title, in the order they come.
+    private var groups: [(title: String, rows: [Row])]? {
+        guard let field = list.groupField, case let .collection(id) = list.bind else { return nil }
+        var groups: [(title: String, rows: [Row])] = []
+        for row in source.collection(for: id).prefix(RendererLimits.standard.maxListRows) {
+            let title = row[field]?.plainText ?? ""
+            if let last = groups.indices.last, groups[last].title == title {
+                groups[last].rows.append(row)
+            } else {
+                groups.append((title, [row]))
+            }
+        }
+        return groups.isEmpty ? nil : groups
     }
 
     /// Fitted to the rows (plus the bar), medium and large.

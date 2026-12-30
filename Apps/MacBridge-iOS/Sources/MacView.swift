@@ -68,7 +68,7 @@ struct MacView: View {
 
     private var dashboard: some View {
         DashboardView(controller: controller, connected: isConnected, title: name,
-                      status: StatusChip.text(StatusChip(screen: screen).state), more: more) {
+                      chip: chipState, more: more) {
             statusHeader
         } sidebarHeader: {
             sidebarHeader
@@ -93,10 +93,17 @@ struct MacView: View {
     /// the build expiry banner, a notice and why the last action failed.
     private var statusHeader: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.block) {
-            HStack(spacing: Theme.Spacing.related) {
-                PageStatusChip(screen: screen)
-                Spacer(minLength: 0)
-                UpdatedLine(widgets: controller.widgets)
+            // The status is in the navigation bar; at the largest text sizes, here.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.Spacing.related) {
+                    PageStatusChip(state: chipState)
+                    UpdatedLine(widgets: controller.widgets)
+                    Spacer(minLength: 0)
+                }
+                VStack(alignment: .leading, spacing: Theme.Spacing.tight) {
+                    PageStatusChip(state: chipState)
+                    UpdatedLine(widgets: controller.widgets)
+                }
             }
             if let macMessage {
                 MacMessageCard(kind: macMessage, macName: name) { act(on: macMessage) }
@@ -117,7 +124,7 @@ struct MacView: View {
                 .accessibilityAddTraits(.isHeader)
             // The sidebar is too narrow for the chip at the largest sizes; it stays on the page.
             if !typeSize.isAccessibilitySize {
-                StatusChip(screen: screen)
+                StatusChip(state: chipState)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -125,6 +132,10 @@ struct MacView: View {
     }
 
     private var isConnected: Bool { if case .connected = screen { true } else { false } }
+
+    private var chipState: StatusChip.State {
+        StatusChip.state(screen, localNetworkDenied: controller.localNetworkDenied)
+    }
 
     /// The S10 card for the current state; nil while connected or (re)connecting.
     private var macMessage: MacMessageCard.Kind? {
@@ -155,17 +166,16 @@ struct MacView: View {
     }
 }
 
-/// The status chip above the page; while the iPad sidebar shows it, the
-/// chip is there, under the Mac's name (P19Activity), except at the
-/// largest text sizes.
+/// The status on the page, only at the largest text sizes: the navigation
+/// bar's text doesn't grow there (S20ActivityAX). Elsewhere it is in the
+/// bar, or under the Mac's name in the iPad sidebar (P19Activity).
 private struct PageStatusChip: View {
-    let screen: CompanionController.MacScreen
-    @Environment(\.tabBarPlacement) private var placement
+    let state: StatusChip.State
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        if placement != .sidebar || typeSize.isAccessibilitySize {
-            StatusChip(screen: screen)
+        if typeSize.isAccessibilitySize {
+            StatusChip(state: state)
         }
     }
 }

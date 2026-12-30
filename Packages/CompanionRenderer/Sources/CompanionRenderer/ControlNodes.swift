@@ -7,6 +7,7 @@ struct ButtonView: View {
     let source: any WidgetDataSource
     let row: Row?
     @Environment(\.appColour) private var appColour
+    @Environment(\.detailButtons) private var detailButtons
 
     /// Red means something stops, closes or is deleted (D6). The Mac says so
     /// (`ButtonNode.role`, level 7); these guess it for older Mac apps.
@@ -39,7 +40,7 @@ struct ButtonView: View {
             case .failed: failed
             }
         }
-        .frame(minHeight: Theme.minimumTarget)
+        .frame(maxWidth: detailButtons ? .infinity : nil, minHeight: detailButtons ? 52 : Theme.minimumTarget)
         .animation(.default, value: state)
     }
 
@@ -63,7 +64,8 @@ struct ButtonView: View {
                 .disabled(unavailable || node.disabled == true)
         } else {
             // Text in a glass capsule (Open, Quit, Run, Start, Stop).
-            GlassCapsuleButton(Text(node.label), placement: row == nil ? .card : .row, destructive: isDestructive, action: perform)
+            GlassCapsuleButton(Text(node.label), placement: detailButtons ? .sheet : (row == nil ? .card : .row),
+                               destructive: isDestructive, action: perform)
                 .disabled(unavailable || node.disabled == true)
         }
     }

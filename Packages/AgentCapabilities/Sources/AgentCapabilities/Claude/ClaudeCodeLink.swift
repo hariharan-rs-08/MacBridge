@@ -87,6 +87,18 @@ public struct ClaudeCodeLink: Sendable {
 
     """
 
+    /// Whether Claude Code is on this Mac: its command in a usual place, or
+    /// its `~/.claude` folder (made on first run, whatever installed it).
+    public var isInstalled: Bool {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let files = FileManager.default
+        let commands = ["\(home)/.local/bin/claude", "\(home)/.claude/local/claude", "/opt/homebrew/bin/claude",
+                        "/usr/local/bin/claude", "\(home)/.npm-global/bin/claude", "\(home)/.bun/bin/claude"]
+        if commands.contains(where: { files.isExecutableFile(atPath: $0) }) { return true }
+        var folder: ObjCBool = false
+        return files.fileExists(atPath: settingsFile.deletingLastPathComponent().path, isDirectory: &folder) && folder.boolValue
+    }
+
     public var status: Status {
         guard let settings = try? readSettings() else { return .unreadableSettings }
         return isOurs(settings["statusLine"]) ? .connected : .notConnected

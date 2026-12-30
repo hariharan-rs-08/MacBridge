@@ -179,6 +179,7 @@ enum MacAlerts {
 /// own automations may use (docs 6.8: `localUser`).
 enum LocalOwner {
     static let base: [PermissionID] = [.metricsRead, .processesRead, .applicationsLaunch, .mediaControl, .shortcutsExecute,
-                                       .processesSignal, .developerStatusRead, .developerControl, .automationManage]
+                                       .processesSignal, .developerStatusRead, .developerControl, .automationManage,
+                                       .systemPower]
     static let grants: Set<PermissionID> = Set(base + base.map(PermissionID.unattended))
 }

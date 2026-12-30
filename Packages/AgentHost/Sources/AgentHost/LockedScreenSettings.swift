@@ -11,6 +11,8 @@ final class LockedScreenSettings {
     static let defaults: [PermissionID: Bool] = [
         .metricsRead: true, .processesRead: true, .mediaControl: true, .developerStatusRead: true,
         .applicationsLaunch: false, .shortcutsExecute: false, .processesSignal: false, .developerControl: false,
+        // Wake is what a locked Mac needs; Lock does nothing more there.
+        .systemPower: true,
     ]
 
     /// The switches the Mac user changed, by permission.

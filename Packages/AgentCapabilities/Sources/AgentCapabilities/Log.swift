@@ -11,4 +11,5 @@ enum Log {
     static let antigravity = Logger(subsystem: "com.macbridge", category: "antigravity")
     static let servers = Logger(subsystem: "com.macbridge", category: "servers")
     static let bluetooth = Logger(subsystem: "com.macbridge", category: "bluetooth")
+    static let macLock = Logger(subsystem: "com.macbridge", category: "maclock")
 }

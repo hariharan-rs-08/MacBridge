@@ -15,20 +15,33 @@ enum ActionWording {
                     String(localized: "This happens on \(mac). Unsaved work in the app may be lost.", bundle: .module),
                     app.map { String(localized: "Quit \($0)", bundle: .module) } ?? String(localized: "Quit App", bundle: .module))
         case "servers.stop":
-            let server = rowName(row)
-            return (server.map { String(localized: "Stop “\($0)” on \(mac)?", bundle: .module) } ?? String(localized: "Stop this server on \(mac)?", bundle: .module),
-                    String(localized: "The server and the command that started it stop. Anything using it loses its connection.", bundle: .module),
-                    String(localized: "Stop Server", bundle: .module))
+            // V5: a server named by its port; a background service can't come back from here.
+            let server = rowName(row) ?? String(localized: "this server", bundle: .module)
+            let title = String(localized: "Stop \(server)?", bundle: .module)
+            let button = String(localized: "Stop \(server)", bundle: .module)
+            if field(row, "canRestart") == "false" {
+                let body = field(row, "type") == "Database"
+                    ? String(localized: "Apps that use this database lose their connection. It can’t be started again from here.", bundle: .module)
+                    : String(localized: "Apps that use it lose their connection. It can’t be started again from here.", bundle: .module)
+                return (title, body, button)
+            }
+            let body = firstPort(row).map {
+                String(localized: "This stops the server on port \($0) and the command that started it.", bundle: .module)
+            } ?? String(localized: "This stops the server and the command that started it.", bundle: .module)
+            return (title, body, button)
         case "servers.restart":
-            let server = rowName(row)
-            return (server.map { String(localized: "Restart “\($0)” on \(mac)?", bundle: .module) } ?? String(localized: "Restart this server on \(mac)?", bundle: .module),
+            let server = rowName(row) ?? String(localized: "this server", bundle: .module)
+            return (String(localized: "Restart \(server)?", bundle: .module),
                     String(localized: "The server stops, then its command runs again in a new Terminal window on \(mac).", bundle: .module),
-                    String(localized: "Restart", bundle: .module))
+                    String(localized: "Restart \(server)", bundle: .module))
         case "bluetooth.disconnectInput":
-            let device = rowName(row)
-            return (device.map { String(localized: "Disconnect “\($0)” from \(mac)?", bundle: .module) } ?? String(localized: "Disconnect this device from \(mac)?", bundle: .module),
-                    String(localized: "If it’s the only keyboard, mouse or trackpad, you may need to reconnect it at \(mac) (press a key or click).", bundle: .module),
-                    String(localized: "Disconnect", bundle: .module))
+            // X5: what the Mac may be left without.
+            let device = rowName(row) ?? String(localized: "this device", bundle: .module)
+            let body = field(row, "symbol") == "keyboard"
+                ? String(localized: "\(mac) may be left without a keyboard until this one connects again.", bundle: .module)
+                : String(localized: "\(mac) may be left without a mouse or trackpad until this one connects again.", bundle: .module)
+            return (String(localized: "Disconnect \(device)?", bundle: .module), body,
+                    String(localized: "Disconnect \(device)", bundle: .module))
         default:
             return (String(localized: "Do this on \(mac)?", bundle: .module),
                     String(localized: "This happens on \(mac).", bundle: .module),
@@ -63,13 +76,32 @@ enum ActionWording {
         case "developer.simulators.boot": name.map { String(localized: "Couldn’t boot \($0).", bundle: .module) } ?? String(localized: "Couldn’t boot the simulator.", bundle: .module)
         case "developer.simulators.shutdown": name.map { String(localized: "Couldn’t shut down \($0).", bundle: .module) } ?? String(localized: "Couldn’t shut down the simulator.", bundle: .module)
         case "servers.stop": name.map { String(localized: "Couldn’t stop \($0).", bundle: .module) } ?? String(localized: "Couldn’t stop the server.", bundle: .module)
-        case "servers.restart": name.map { String(localized: "Couldn’t restart \($0).", bundle: .module) } ?? String(localized: "Couldn’t restart the server.", bundle: .module)
+        case "servers.restart": name.map { String(localized: "\($0) didn’t start again.", bundle: .module) } ?? String(localized: "The server didn’t start again.", bundle: .module)
         case "bluetooth.connect": name.map { String(localized: "Couldn’t connect \($0).", bundle: .module) } ?? String(localized: "Couldn’t connect the device.", bundle: .module)
         case "bluetooth.disconnect", "bluetooth.disconnectInput":
             name.map { String(localized: "Couldn’t disconnect \($0).", bundle: .module) } ?? String(localized: "Couldn’t disconnect the device.", bundle: .module)
         case "audio.setOutput": name.map { String(localized: "Couldn’t switch to \($0).", bundle: .module) } ?? String(localized: "Couldn’t switch the sound output.", bundle: .module)
         default: String(localized: "That didn’t work.", bundle: .module)
         }
+    }
+
+    /// Actions that don't stop or remove anything: the confirm button is
+    /// the app colour, not red (V6Restart).
+    static func isDestructive(_ op: String) -> Bool { op != "servers.restart" }
+
+    private static func field(_ row: Row?, _ name: String) -> String? {
+        switch row?[name] {
+        case let .string(text)?: text
+        case let value?: value.description
+        case nil: nil
+        }
+    }
+
+    /// "5173" from ":5173, :24678".
+    private static func firstPort(_ row: Row?) -> String? {
+        guard let ports = field(row, "ports"), let first = ports.split(separator: ",").first else { return nil }
+        let port = first.trimmingCharacters(in: CharacterSet(charactersIn: ": "))
+        return port.isEmpty ? nil : port
     }
 
     private static func rowName(_ row: Row?) -> String? {

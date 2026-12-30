@@ -12,13 +12,18 @@ import Testing
 @Suite("Catalog bindings are subscribable")
 struct CatalogBindingTests {
     static let widgets = MonitoringWidgets.all + ControlWidgets.all + DeveloperWidgets.all + ClaudeWidgets.all
-        + AntigravityWidgets.all + [AutomationWidgets.macros]
+        + AntigravityWidgets.all + ServersWidgets.all + BluetoothWidgets.all + MacLockWidgets.all + [AutomationWidgets.macros]
+
+    static let noBluetooth = BluetoothHandler.Sources(
+        availability: { .off }, devices: { [] }, kind: { _ in nil }, connect: { _ throws(BluetoothDevices.Failure) in },
+        disconnect: { _ throws(BluetoothDevices.Failure) in }, watch: { _ in })
 
     static var topics: Set<String> {
         let engine = AutomationEngine(storage: InMemoryAutomationStorage(), hooks: AutomationEngine.Hooks(grants: { _ in nil }))
         let providers: [any StateProvider] = [
             ControlsHandler(controls: FakeSystemControls(), settings: { ControlSettings() }), DeveloperHandler(settings: { DeveloperSettings() }),
             DiskVolumeState(volumes: { [] }, watchMounts: false), ClaudeUsageState(), AntigravityUsageState(), MacroState(engine: engine),
+            ServersHandler(scan: { [] }), BluetoothHandler(sources: noBluetooth), MacLockHandler(),
         ]
         return Set(providers.flatMap(\.topics.keys))
     }

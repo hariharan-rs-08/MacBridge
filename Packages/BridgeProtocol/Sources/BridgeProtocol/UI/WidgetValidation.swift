@@ -230,11 +230,16 @@ private struct Walker {
             guard (1...limits.maxGridColumns).contains(grid.columns) else {
                 throw Violation(message: "grid columns must be 1–\(limits.maxGridColumns) at \(path)")
             }
+            if let width = grid.minColumnWidth, !(width.isFinite && (80...800).contains(width)) {
+                throw Violation(message: "grid minColumnWidth must be 80–800 at \(path)")
+            }
             for (i, child) in grid.children.enumerated() { try walk(child, depth: depth + 1, path: "\(path).children[\(i)]") }
         case let .text(text):
             try check(text.text, path)
         case let .value(value):
             try check(value.label, path); try check(value.bind, path); try check(value.thresholds, path)
+            if let tone = value.tone { try check(tone, path) }
+            try check(value.inline, path)
         case let .gauge(gauge):
             try check(gauge.label, path); try check(gauge.bind, path); try checkRange(gauge.range, path); try check(gauge.thresholds, path)
         case let .chart(chart):
@@ -264,6 +269,24 @@ private struct Walker {
             defer { inRow = false }
             if let action = list.rowAction { try check(action, "\(path).rowAction") }
             try walk(list.row, depth: depth + 1, path: "\(path).row")
+            // Level 8.
+            if let grow = list.growLimit, !(1...limits.maxListRows).contains(grow) {
+                throw Violation(message: "list growLimit must be 1–\(limits.maxListRows) at \(path)")
+            }
+            if let columns = list.columns, !(1...3).contains(columns) {
+                throw Violation(message: "list columns must be 1–3 at \(path)")
+            }
+            try check(list.spokenField, path); try check(list.footer, path); try check(list.groupField, path)
+            if let details = list.details {
+                guard details.groups.count <= 8, details.groups.allSatisfy({ $0.lines.count <= 12 }) else {
+                    throw Violation(message: "row details allow 8 groups of 12 lines at \(path)")
+                }
+                try check(details.noteField, path)
+                for line in details.groups.flatMap(\.lines) {
+                    try check(line.label, path); try check(line.field, path); try check(line.noteField, path)
+                }
+                if let actions = details.actions { try walk(actions, depth: depth + 1, path: "\(path).details.actions") }
+            }
         case let .picker(picker):
             try check(picker.label, path); try check(picker.bind, path); try check(picker.action, path)
             guard case .state = picker.options else { throw Violation(message: "picker options must be a state binding at \(path)") }
@@ -272,12 +295,16 @@ private struct Walker {
             try check(progress.label, path); try check(progress.bind, path)
             if let range = progress.range { try checkRange(range, path) }
             if let levelBind = progress.levelBind { try check(levelBind, path) }
+            try check(progress.caption, path)
+            if let spoken = progress.spoken { try check(spoken, path) }
         case let .badge(badge):
             try check(badge.text, path); try check(badge.thresholds, path)
             if let bind = badge.bind { try check(bind, path) }
             guard badge.text != nil || badge.bind != nil else { throw Violation(message: "a badge needs text or a binding at \(path)") }
             for (text, name) in badge.symbols ?? [:] { try check(text, path); try checkSymbol(name, path) }
             for text in (badge.levels ?? [:]).keys { try check(text, path) }
+            if let tone = badge.tone { try check(tone, path) }
+            try check(badge.inline, path)
         case let .symbol(symbol):
             try check(symbol.label, path); try checkSymbol(symbol.name, path); try checkSymbol(symbol.image, path)
             if let bind = symbol.bind { try check(bind, path) }
@@ -295,6 +322,14 @@ private struct Walker {
             try check(type, path)
             warnings.append("\(path): \"\(type)\" isn't a level-1 element; shown as a placeholder")
         }
+    }
+
+    private func check(_ inline: InlineSymbol?, _ path: String) throws {
+        guard let inline else { return }
+        try check(inline.bind, path)
+        if let text = inline.text { try check(text, path) }
+        if let tone = inline.tone { try check(tone, path) }
+        if let spoken = inline.spoken { try check(spoken, path) }
     }
 
     private func check(_ text: String?, _ path: String) throws {

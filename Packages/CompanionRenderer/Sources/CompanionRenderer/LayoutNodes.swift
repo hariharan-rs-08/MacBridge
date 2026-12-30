@@ -11,6 +11,8 @@ struct StackView: View {
     @Environment(\.rowFailureText) private var failureText
     @Environment(\.inGlassGroup) private var inGlassGroup
     @Environment(\.hasTitleRow) private var hasTitleRow
+    @Environment(\.rowSpokenField) private var spokenField
+    @Environment(\.openRowDetails) private var openDetails
 
     /// The children drawn here: title-row chips go to the card's title.
     private var placed: [UINode] {
@@ -94,6 +96,7 @@ struct StackView: View {
                     HStack(spacing: spacing) { children(Array(nodes.dropLast())) }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     NodeView(node: last, source: source, row: row, depth: depth + 1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             } else {
                 HStack(spacing: spacing) { children(nodes) }
@@ -135,6 +138,7 @@ struct StackView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(RowTextAccessibility(spoken: spokenField.flatMap { row?[$0]?.plainText }, row: row, open: openDetails))
             children(split.rest)
         }
         .frame(minHeight: Theme.minimumTarget)
@@ -197,15 +201,58 @@ struct GridView: View {
     let row: Row?
     let depth: Int
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var width: CGFloat = 0
 
     var body: some View {
         // At the largest text sizes the grid becomes one column (S20).
-        let count = typeSize.isAccessibilitySize ? 1 : max(1, node.columns)
-        let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.medium, alignment: .leading), count: count)
+        let count = typeSize.isAccessibilitySize ? 1 : fitting(max(1, node.columns))
+        let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.medium, alignment: .topLeading), count: count)
         LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.Spacing.related) {
             ForEach(Array(node.children.enumerated()), id: \.offset) { _, child in
                 NodeView(node: child, source: source, row: row, depth: depth + 1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    /// Level 9: as many columns as are at least `minColumnWidth` wide.
+    private func fitting(_ columns: Int) -> Int {
+        guard let minimum = node.minColumnWidth, minimum > 0, width > 0 else { return columns }
+        let gap = Theme.Spacing.medium
+        return max(1, min(columns, Int((width + gap) / (CGFloat(minimum) + gap))))
+    }
+}
+
+/// Level 8: the row's text read as one sentence ("my-app, port 5173, …"),
+/// with "Details" as its action when the row has a details sheet.
+private struct RowTextAccessibility: ViewModifier {
+    let spoken: String?
+    let row: Row?
+    let open: OpenRowDetailsAction?
+
+    func body(content: Content) -> some View {
+        if let spoken, !spoken.isEmpty {
+            details(content.accessibilityElement(children: .ignore).accessibilityLabel(spoken))
+        } else {
+            details(content)
+        }
+    }
+
+    @ViewBuilder
+    private func details(_ view: some View) -> some View {
+        if let open, let row {
+            view.accessibilityAction(named: Text("Details", bundle: .module)) { open(row) }
+        } else {
+            view
+        }
+    }
+}
+
+extension ParamValue {
+    /// The value as text without quotes.
+    var plainText: String {
+        if case let .string(text) = self { return text }
+        return description
     }
 }

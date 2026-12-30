@@ -39,6 +39,8 @@ enum FeatureHandlers {
         let bluetooth = BluetoothHandler(sources: .system(bluetoothDevices))
         bluetoothDevices.onChange = { bluetooth.deviceChanged() }
         controller.register(bluetooth)
+        let macLock = MacLockHandler()
+        controller.register(macLock)
         Task {
             await state.add(controls)
             await state.add(developerHandler)
@@ -47,6 +49,7 @@ enum FeatureHandlers {
             await state.add(antigravityUsage)
             await state.add(servers)
             await state.add(bluetooth)
+            await state.add(macLock)
         }
         controller.register(state)
         // Automations (FR-10, docs 6.8).
@@ -80,7 +83,7 @@ enum FeatureHandlers {
         do {
             let catalog = try CatalogHandler(widgets: MonitoringWidgets.all + ControlWidgets.all + DeveloperWidgets.all
                                              + ClaudeWidgets.all + AntigravityWidgets.all + ServersWidgets.all
-                                             + BluetoothWidgets.all + [AutomationWidgets.macros])
+                                             + BluetoothWidgets.all + MacLockWidgets.all + [AutomationWidgets.macros])
             controller.register(catalog)
         } catch {
             Log.app.fault("The widget catalog couldn't be encoded; ui.catalog is not registered: \(String(describing: error), privacy: .public)")

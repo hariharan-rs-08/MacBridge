@@ -10,9 +10,11 @@ import UniformTypeIdentifiers
 /// dashboard (Activity, Controls, …), each a scrolling grid of widgets laid
 /// out in columns (2 on iPhone, 4 on iPad, 1 at the largest text sizes).
 ///
-/// At rest the toolbar has Edit on the leading side and Dashboards and More
-/// on the trailing side. Once the status chip scrolls away, the connection
-/// status shows as the navigation subtitle (iOS 26).
+/// At rest the toolbar has Edit on the leading side, the connection status
+/// in the middle (`.principal`, S06Activity) and Dashboards and More on the
+/// trailing side. At the largest text sizes, where bar text doesn't grow,
+/// the status sits on the page and becomes the navigation subtitle once it
+/// scrolls away (iOS 26).
 /// In Edit it has the Page menu, Add Widget and Done (S08Edit); cards get a
 /// remove button and a resize handle, can be dragged to move and tapped for
 /// their options.
@@ -26,8 +28,8 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
     let controller: CompanionController
     let connected: Bool
     let title: String
-    /// "Connected · USB" and so on, for the navigation subtitle.
-    let status: String
+    /// "Connected · USB" and so on: the navigation bar's status.
+    let chip: StatusChip.State
     let more: MoreActions
     /// Status, banners and notices, shown at the top of every tab.
     @ViewBuilder let header: () -> Header
@@ -49,6 +51,7 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
     @State private var layout: DashboardLayout = .compact
     /// A card's resize handle is held: the page stops scrolling.
     @State private var resizing = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var model: DashboardsModel { controller.dashboards }
     private var widgets: LiveWidgets { controller.widgets }
@@ -282,11 +285,11 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
                 .padding()
             }
             .scrollDisabled(resizing)
-            .modifier(StatusSubtitle(status: status))
+            .modifier(StatusSubtitle(status: typeSize.isAccessibilitySize ? StatusChip.text(chip) : ""))
             .background(Theme.background.ignoresSafeArea())
             .modifier(DashboardTitle(macName: title, pageName: inSidebar ? pageName : title,
                                      sidebarShown: { if inSidebar { sidebarShown = $0 } }))
-            .toolbar { toolbar(showsMore: !inSidebar) }
+            .toolbar { toolbar(showsMore: !inSidebar, showsStatus: !(inSidebar && sidebarShown)) }
         }
         .background {
             if inSidebar { SidebarProbe(bridge: sidebar) }
@@ -344,7 +347,7 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
     /// Every item can be held for the large-content viewer at the largest
     /// text sizes, where bar text doesn't grow (S20ActivityAX).
     @ToolbarContentBuilder
-    private func toolbar(showsMore: Bool) -> some ToolbarContent {
+    private func toolbar(showsMore: Bool, showsStatus: Bool) -> some ToolbarContent {
         if model.editing {
             ToolbarItem(placement: .topBarLeading) { pageMenu.accessibilityShowsLargeContentViewer() }
             ToolbarItem(placement: .topBarTrailing) {
@@ -360,6 +363,14 @@ struct DashboardView<Header: View, SidebarHeader: View>: View {
                 Button("Edit") { startEditing() }
                     .disabled(model.selected == nil)
                     .accessibilityShowsLargeContentViewer()
+            }
+            // The sidebar shows it under the Mac's name; at the largest text
+            // sizes it is on the page.
+            if showsStatus, !typeSize.isAccessibilitySize {
+                ToolbarItem(placement: .principal) {
+                    StatusChip(state: chip)
+                        .accessibilityShowsLargeContentViewer()
+                }
             }
             // Dashboards and More share one group on the trailing side.
             ToolbarItem(placement: .topBarTrailing) { dashboardsMenu.accessibilityShowsLargeContentViewer() }

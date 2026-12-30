@@ -71,7 +71,9 @@ struct ClaudeTests {
         #expect(items["claude.status"] == .text("ready"))
         #expect(items["claude.fiveHour"] == .number(80))
         #expect(items["claude.fiveHourBand"] == .text("warning"))
-        #expect(items["claude.weeklyBand"] == .text("critical"))
+        #expect(items["claude.fiveHourSpoken"] == .text("Almost out"))
+        #expect(items["claude.fiveHourReset"] == .text("Resets in 1 h"))
+        #expect(items["claude.weeklyBand"] == .text("warning"), "95% is almost out; red only at 100%")
         guard case let .rows(rows)? = items["claude.sessions"] else { Issue.record("no sessions"); return }
         #expect(rows.count == 2)
         #expect(rows.first?["project"] == .string("MacBridge"))
@@ -83,23 +85,37 @@ struct ClaudeTests {
                               updated: now.addingTimeInterval(-7200))
         let items = ClaudeUsageState.items(connected: true, sessions: [old], now: now)
         #expect(items["claude.fiveHour"] == .number(0))
-        #expect(items["claude.fiveHourBand"] == .text("normal"))
+        #expect(items["claude.fiveHourBand"] == .text("calm"))
+        #expect(items["claude.fiveHourReset"] == .text("Starts when you use it"))
+    }
+
+    @Test func resetWording() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(UsageLimit.resetText(now.addingTimeInterval(7800), used: 34, weekly: false, now: now) == "Resets in 2 h 10 min")
+        #expect(UsageLimit.resetText(now.addingTimeInterval(1500), used: 34, weekly: false, now: now) == "Resets in 25 min")
+        #expect(UsageLimit.resetText(nil, used: 0, weekly: false, now: now) == "Starts when you use it")
+        #expect(UsageLimit.resetText(now.addingTimeInterval(600), used: 100, weekly: false, now: now).hasPrefix("Resets "))
+        #expect(UsageLimit.band(79) == "calm")
+        #expect(UsageLimit.band(80) == "warning")
+        #expect(UsageLimit.band(100) == "critical")
+        #expect(UsageLimit.spoken(100) == "Used up")
     }
 
     @Test func statusWithoutLimitsOrConnection() {
         #expect(ClaudeUsageState.items(connected: true, sessions: [], now: Date())["claude.status"] == .text("waiting"))
         #expect(ClaudeUsageState.items(connected: false, sessions: [], now: Date())["claude.status"] == .text("off"))
+        #expect(ClaudeUsageState.items(connected: false, installed: false, sessions: [], now: Date())["claude.status"] == .text("notInstalled"))
     }
 
-    @Test func widgetValidatesAndFallsBackBeforeLevel6() throws {
+    @Test func widgetValidatesAndFallsBackBeforeLevel9() throws {
         let data = try JSONEncoder().encode(WidgetCatalog(catalogVersion: 1, widgets: ClaudeWidgets.all))
-        for level in [3, 5, 6] {
+        for level in [3, 6, 8, 9] {
             let report = CatalogLoader.load(data, rendererLevel: level)
             #expect(report.catalogError == nil)
             for widget in report.widgets {
                 switch widget.status {
-                case .ready: #expect(level >= 6, "level \(level) \(widget.id)")
-                case .fallback: #expect(level < 6, "level \(level) \(widget.id)")
+                case .ready: #expect(level >= 9, "level \(level) \(widget.id)")
+                case .fallback: #expect(level < 9, "level \(level) \(widget.id)")
                 default: Issue.record("level \(level) \(widget.id): \(widget.status)")
                 }
             }

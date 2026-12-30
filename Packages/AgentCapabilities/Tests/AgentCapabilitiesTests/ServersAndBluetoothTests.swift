@@ -54,14 +54,34 @@ struct ServersTests {
     @Test func rows() {
         let server = ListeningServer(pid: 42, started: 1_000, name: "node", path: "/opt/homebrew/bin/node", folder: "/Users/me/web",
                                      ports: [5173, 24678], network: false, restart: nil)
-        let row = ServersHandler.row(server, now: Date(timeIntervalSince1970: 1_000 + 7_300))
+        let row = ServerRow.row(server, id: server.id, cpu: nil, restarting: false,
+                                now: Date(timeIntervalSince1970: 1_000 + 7_300), home: "/Users/me").fields
         #expect(row["id"] == .string("42:1000"))
+        #expect(row["ref"] == .string("42:1000"))
         #expect(row["label"] == .string("web"))
-        #expect(row["detail"] == .string("node · :5173, :24678 · 2 h"))
+        #expect(row["detail"] == .string(":5173 +1 · node · 2 h"))
+        #expect(row["ports"] == .string(":5173, :24678"))
+        #expect(row["kindSymbol"] == .string("macwindow"))
+        #expect(row["scopeSymbol"] == .string("laptopcomputer") && row["scopeTone"] == .string("secondary"))
         #expect(row["canRestart"] == .bool(false))
+        #expect(row["startedFrom"] == .string("Background service"))
         var home = server
         home.folder = "/Users/me"
         #expect(ServersHandler.label(home, home: "/Users/me") == "node")
+    }
+
+    @Test func restartKeepsTheRow() {
+        let source = RestartSource(pid: 40, processGroup: 40, shellPID: 39, shellProcessGroup: 39,
+                                   arguments: ["npm", "run", "dev"], folder: "/Users/me/web")
+        let old = ListeningServer(pid: 42, started: 1_000, name: "node", path: "/opt/homebrew/bin/node", folder: "/Users/me/web",
+                                  ports: [5173], network: true, restart: source)
+        var new = old
+        new.pid = 77
+        new.started = 2_000
+        #expect(ServerRow.stableID(old) == ServerRow.stableID(new))
+        let rows = ServerRow.rows([], restarts: [old], cpu: [:], now: Date(timeIntervalSince1970: 2_000), home: "/Users/me")
+        #expect(rows.count == 1 && rows[0].restarting)
+        #expect(rows[0].fields["idle"] == .bool(false) && rows[0].fields["detail"] == .string("Opening Terminal on the Mac"))
     }
 }
 
@@ -112,18 +132,31 @@ struct BluetoothTests {
         let headphones = BluetoothDeviceInfo(address: "aa-bb-cc-dd-ee-06", name: "Buds", kind: .headphones, connected: false)
         #expect(BluetoothHandler.row(headphones)["status"] == .string("Not connected"))
         #expect(BluetoothHandler.row(headphones)["input"] == .bool(false))
+        #expect(BluetoothHandler.row(headphones)["nameTone"] == .string("secondary"))
+        #expect(headphones.symbol == "earbuds")
+        let mouse = BluetoothDeviceInfo(address: "aa-bb-cc-dd-ee-07", name: "Magic Mouse", kind: .pointer, connected: true,
+                                        battery: BluetoothBattery(main: 15))
+        let mouseRow = BluetoothHandler.row(mouse)
+        #expect(mouseRow["battery"] == .string("15%") && mouseRow["batteryLow"] == .string("Low"))
+        #expect(mouseRow["batterySymbol"] == .string("battery.25percent") && mouseRow["batteryTone"] == .string("critical"))
+        #expect(mouse.symbol == "magicmouse")
+        #expect(BluetoothBattery(main: 64).symbol == "battery.75percent")
+        #expect(BluetoothBattery(left: 80, right: 75).symbol.isEmpty)
     }
 }
 
 @Suite("Servers and Bluetooth catalog")
 struct ServersBluetoothCatalogTests {
-    @Test func validAtLevels3And6() throws {
+    /// Level 8 draws the design; levels 3–7 the fallback.
+    @Test func validAtLevels3To8() throws {
         let data = try JSONEncoder().encode(WidgetCatalog(catalogVersion: 1, widgets: ServersWidgets.all + BluetoothWidgets.all))
-        for level in [3, 6] {
+        for level in [3, 6, 8] {
             let report = CatalogLoader.load(data, rendererLevel: level)
             #expect(report.catalogError == nil)
             for widget in report.widgets {
-                guard case .ready = widget.status else {
+                switch widget.status {
+                case .ready where level == 8, .fallback where level < 8: continue
+                default:
                     Issue.record("level \(level) \(widget.id): \(widget.status)")
                     continue
                 }

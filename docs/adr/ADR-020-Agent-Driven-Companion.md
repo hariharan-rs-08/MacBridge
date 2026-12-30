@@ -148,6 +148,29 @@ translated action needed an iPhone update. The definition now says it:
 - The companion's tables stay as the fallback for Mac apps before level 7. Older companions ignore the fields, so no widget raises its `minRendererLevel`.
 - The confirmation sheet's words stay native: a definition must not be able to change or fake them.
 
+## Level 8 (2026-12-29, Running Servers and Bluetooth, design V15)
+
+Five building blocks the two widgets need, all optional fields:
+
+- **Row details:** `ListNode.details` (`RowDetails`): tapping a row's text opens a sheet with groups of label and value lines read from the row (`DetailLine.field`, `noteField` for a line under it), then `actions` (the row's buttons, full width, 52 pt) and a note. From a card it is a sheet; inside "All N" it is pushed. It closes when the row goes, so a stopped server closes it and a restarting one (same `id`) keeps it open.
+- **A row that stays while it restarts:** no new field. The Mac keeps sending the row with the same `id` for up to 15 s, marked `restarting`, and the definition shows "Restarting…" (`BadgeNode.busy`, a spinner) in place of the buttons.
+- **Cards that grow:** `ListNode.growLimit` replaces `limit` where cards are as tall as their content (`EnvironmentValues.cardsGrow`, set by the app in the iPhone's 2 columns).
+- **Columns:** `ListNode.columns` (1–3) lays rows side by side on a card at least 560 pt wide (iPad large); `limit` then counts lines.
+- **Inside a row's text:** `ValueNode.tone` / `BadgeNode.tone` (a `Tone` word: label, secondary, normal, warning, critical) and `inline` (`InlineSymbol`: a symbol before or after the text, a second piece of text, their tone, and what VoiceOver says for it).
+- Also: `ListNode.spokenField` (the row's VoiceOver sentence, with a "Details" action), `footer` (under the "All N" sheet's rows, instead of `emptyText`) and `groupField` (the sheet's rows grouped under that field's text).
+- Running Servers and Bluetooth raise `minRendererLevel` to 8 and send their level 3 layout as `fallback`, so older companions keep working.
+
+## Level 9 (2026-12-30, Claude and Antigravity usage)
+
+Small, optional fields for the AI usage cards' new design:
+
+- `ProgressNode.caption`: the word after the number ("34% used"); `label` is then only spoken. Older companions draw the label there.
+- `ProgressNode.spoken`: words VoiceOver reads after the value ("Almost out", "Used up"), so the card shows no warning words or icons.
+- `GridNode.minColumnWidth`: a narrower card gets fewer columns (Antigravity's two groups of models side by side on iPad, stacked on iPhone).
+- `SymbolNode.small`: footnote size and the secondary colour, beside a short name.
+- Also, with no new field: in a `spread` stack the last child keeps its own width; a level word the renderer doesn't know (the AI cards send `calm`) draws the app colour.
+- Claude and Antigravity raise `minRendererLevel` to 9 and send their 2026-12-26 (level 6) card as `fallback`.
+
 ## Consequences
 
 - Most features (new metrics, controls, developer views, automations UI) need only an agent update.
